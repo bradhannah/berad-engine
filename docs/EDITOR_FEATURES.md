@@ -1032,6 +1032,15 @@ What the engine provides to games, as far as decided:
   Ultima V Redux does; a held key steps every 10 ticks, the slide taking 8
   ([increment 14](increments/0014-launch.md)). *Open:* whether a game chooses
   these timings or the engine fixes them.
+- **Agreed (2026-11-28):** a key pressed while a step is under way cuts it
+  short and takes its own step at once, the same key or another, as Ultima V
+  Redux does, so quick taps are all taken and tapping can outrun holding. The
+  step cut short is drawn carrying on from where the player is. The key
+  pressed decides its step alone, whatever is still held; two keys held
+  still walk diagonally once it ends, and two pressed within 4 ticks still
+  make one diagonal step ([increment 67](increments/0067-quick-taps.md)).
+  (Rejected: keeping the fixed step and remembering every tap, which plays
+  them out at six a second, so the player walks on after the tapping stops.)
 - **Agreed:** uniform pixel scaling is guaranteed (no stretching), and layout
   supports several popular aspect ratios rather than one fixed layout. Text uses
   TTF fonts.
