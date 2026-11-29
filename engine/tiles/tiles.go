@@ -5,7 +5,11 @@
 // definition editor; until then a floor stores stand-in IDs.
 package tiles
 
-import "image"
+import (
+	"image"
+
+	"github.com/bradhannah/berad-engine/engine/ids"
+)
 
 // Layer is where a tile sits on a cell. Every cell has a ground tile and at
 // most one tile on top of it.
@@ -45,6 +49,10 @@ type Definition struct {
 	Passable    bool
 	BlocksSight bool
 	Gettable    bool
+	// Sprite is the sprite that shows the definition, once its author has
+	// chosen one; until then it is drawn in its flat colour. A built-in
+	// stand-in has none of its own.
+	Sprite ids.ULID
 }
 
 // IsWall reports whether the tile is a wall of some family.
@@ -92,7 +100,7 @@ func StandIns() []Definition {
 		wall("wall.c", "Wall family C", colorWallC),
 		{
 			ID: "door", Name: "Door", Layer: LayerTop, Category: CategoryDoor, Color: colorDoor,
-			Passable: true, BlocksSight: true, Gettable: false,
+			Passable: true, BlocksSight: true, Gettable: false, Sprite: ids.ULID{},
 		},
 		stairs("stairs.up", "Stairs up", CategoryStairsUp, colorStairsUp),
 		stairs("stairs.down", "Stairs down", CategoryStairsDown, colorStairsDn),
@@ -130,28 +138,28 @@ func Joins(id string) bool { return builtIn.Joins(id) }
 func ground(id, name string, color uint32, passable bool) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerGround, Category: CategoryGround, Color: color,
-		Passable: passable, BlocksSight: false, Gettable: false,
+		Passable: passable, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func wall(id, name string, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: CategoryWall, Color: color,
-		Passable: false, BlocksSight: true, Gettable: false,
+		Passable: false, BlocksSight: true, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func stairs(id, name string, category Category, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: category, Color: color,
-		Passable: true, BlocksSight: false, Gettable: false,
+		Passable: true, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func pickup(id, name string, category Category, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: category, Color: color,
-		Passable: true, BlocksSight: false, Gettable: true,
+		Passable: true, BlocksSight: false, Gettable: true, Sprite: ids.ULID{},
 	}
 }
 

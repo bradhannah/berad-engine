@@ -10,7 +10,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // A floor that shrinks lists all it gives up (increment 58): besides its
@@ -70,7 +69,7 @@ func (s *State) goesHere(floorData *floor.Floor, next image.Rectangle) shrinking
 	}
 	bounds := floorData.Bounds()
 	eachCell(bounds, func(cell image.Point) {
-		if top, err := floorData.Top(cell.X, cell.Y); err == nil && !cell.In(next) && tiles.Climb(top) != 0 {
+		if top, err := floorData.Top(cell.X, cell.Y); err == nil && !cell.In(next) && floorData.Kinds().Climb(top) != 0 {
 			going.stairs = append(going.stairs, cell)
 		}
 	})
@@ -98,7 +97,7 @@ func (s *State) leadingInto(docs frame.Docs, bounds, next image.Rectangle) []str
 			}
 			eachCell(other.Floor.Bounds(), func(cell image.Point) {
 				top, err := other.Floor.Top(cell.X, cell.Y)
-				if err == nil && cell.In(bounds) && !cell.In(next) && tiles.Climb(top) == beside.climb {
+				if err == nil && cell.In(bounds) && !cell.In(next) && other.Floor.Kinds().Climb(top) == beside.climb {
 					leading = append(leading, fmt.Sprintf("the stairs on %s at %d,%d, which lead %s into them",
 						name, cell.X, cell.Y, beside.way))
 				}

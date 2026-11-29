@@ -26,6 +26,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/ui/textedit"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/zonepalettes"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
@@ -130,10 +131,24 @@ func toolListRows() []ui.Row {
 	return rows
 }
 
-// tilesFor returns the stand-ins a tool paints with.
-func tilesFor(tool Tool) []tiles.Definition {
+// useKinds takes the project's definitions from the window's documents and
+// gives them to the zone's floors, which are then read by them: what is a
+// wall, what walls join, where stairs lead.
+func (s *State) useKinds(docs frame.Docs) {
+	s.kinds = kinds.Of(docs)
+	for _, floorID := range s.floors {
+		docs.View(floorID, func(document client.Document) {
+			if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
+				floorDoc.Floor.Use(s.kinds)
+			}
+		})
+	}
+}
+
+// tilesFor returns the definitions a tool paints with.
+func (s *State) tilesFor(tool Tool) []tiles.Definition {
 	var offered []tiles.Definition
-	for _, definition := range tiles.StandIns() {
+	for _, definition := range s.kinds.All() {
 		switch {
 		case tool == ToolGround && definition.Layer == tiles.LayerGround,
 			(tool == ToolWalls || tool == ToolSelect) && definition.IsWall(),
@@ -144,7 +159,7 @@ func tilesFor(tool Tool) []tiles.Definition {
 	if tool == ToolGround {
 		offered = append(offered, tiles.Definition{
 			ID: "", Name: "Unassigned", Layer: tiles.LayerGround, Category: tiles.CategoryGround,
-			Color: tiles.ColorOf(""), Passable: true, BlocksSight: false, Gettable: false,
+			Color: s.kinds.ColorOf(""), Passable: true, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
 		})
 	}
 
@@ -276,6 +291,10 @@ type State struct {
 	toolList *ui.List
 	// fold is the left panel's fold button and its rail (increment 43).
 	fold frame.Rail
+	// kinds is the project's definitions, which the zone's floors are read
+	// by: its own, or the built-in stand-ins while it has none (increment
+	// 71). It is taken from the window's documents each frame.
+	kinds *tiles.Set
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
 	left      int
@@ -331,7 +350,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		pick: nil, picking: newPickParts(), wheel: 0, lastPan: image.Pt(0, 0), panning: false, framed: false, resizing: nil,
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
-		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), left: 0,
+		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
 		below:     &ui.Toggle{ID: "below", Label: "Show floor below", Rect: ui.Zero(), On: true},
@@ -617,6 +636,7 @@ func onStage(point image.Point) image.Point { return pen.CanvasPoint(point) }
 
 // layoutWidgets places the panel widgets for the window size.
 func (s *State) layoutWidgets(docs frame.Docs) {
+	s.useKinds(docs)
 	s.camera.setTile(projectTileSize(docs))
 	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
@@ -746,7 +766,7 @@ func (s *State) tileRows() []ui.Row {
 		// Select offers the wall families only for walls it has selected.
 		return nil
 	}
-	offered := tilesFor(s.tool)
+	offered := s.tilesFor(s.tool)
 	rows := make([]ui.Row, 0, len(offered))
 	for index, definition := range offered {
 		swatch := ui.Hex(definition.Color)
@@ -1222,14 +1242,14 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	}
 	s.stroke.cells += len(changed)
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
-	says := paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
+	says := s.paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
 		underWall(s.stroke.cells, s.stroke.under)
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
 // paintSentence says a stroke: how many cells it painted, with what, on
 // which floor (increment 51).
-func paintSentence(tile string, cells int, floorName string) string {
+func (s *State) paintSentence(tile string, cells int, floorName string) string {
 	counted := strconv.Itoa(cells) + " cells"
 	if cells == 1 {
 		counted = "1 cell"
@@ -1238,7 +1258,7 @@ func paintSentence(tile string, cells int, floorName string) string {
 		return "Cleared " + counted + " on " + floorName
 	}
 
-	return "Painted " + counted + " of " + tileName(tile) + " on " + floorName
+	return "Painted " + counted + " of " + s.tileName(tile) + " on " + floorName
 }
 
 // underWall says how much of a stroke of ground went under a wall, where it
@@ -1531,7 +1551,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 		}
 		cells := []tilefloor.Cell{}
 		for _, cell := range s.selected {
-			if top, err := floorDoc.Floor.Top(cell.X, cell.Y); err == nil && tiles.IsWall(top) && top != family {
+			if top, err := floorDoc.Floor.Top(cell.X, cell.Y); err == nil && s.kinds.IsWall(top) && top != family {
 				cells = append(cells, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: family})
 			}
 		}
@@ -1539,7 +1559,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 			return
 		}
 		name := family
-		if definition, found := tiles.Lookup(family); found {
+		if definition, found := s.kinds.Lookup(family); found {
 			name = definition.Name
 		}
 		s.paintTogether(ctx, cells, func() {
@@ -1602,7 +1622,7 @@ func (s *State) openReplace(ctx *frame.Context) {
 		s.subscribe(id, ctx)
 	}
 	list := ui.NewList("families", "")
-	for _, family := range tiles.WallFamilies() {
+	for _, family := range s.kinds.Walls() {
 		if family.ID != from {
 			swatch := ui.Hex(family.Color)
 			row := ui.NewRow(family.ID, family.Name)
@@ -1614,7 +1634,7 @@ func (s *State) openReplace(ctx *frame.Context) {
 		list.Selected = list.Rows[0].ID
 	}
 	fromName := from
-	if definition, found := tiles.Lookup(from); found {
+	if definition, found := s.kinds.Lookup(from); found {
 		fromName = definition.Name
 	}
 	s.dialog = ui.NewDialog("Replace “"+fromName+"” everywhere with:", nil,

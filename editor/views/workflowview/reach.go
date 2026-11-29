@@ -10,10 +10,10 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	zoneplugin "github.com/bradhannah/berad-engine/editor/plugins/zone"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/places"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -182,6 +182,7 @@ func stairsLead(docs frame.Docs, floors []ids.ULID, from, target ids.ULID) bool 
 // once.
 func climbs(docs frame.Docs, floorID ids.ULID) []int {
 	var found []int
+	defined := kinds.Of(docs)
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloor.Document)
 		if !ok {
@@ -191,7 +192,7 @@ func climbs(docs frame.Docs, floorID ids.ULID) []int {
 		for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 			for col := bounds.Min.X; col < bounds.Max.X; col++ {
 				top, err := floorDoc.Floor.Top(col, row)
-				if climb := tiles.Climb(top); err == nil && climb != 0 && !slices.Contains(found, climb) {
+				if climb := defined.Climb(top); err == nil && climb != 0 && !slices.Contains(found, climb) {
 					found = append(found, climb)
 				}
 			}

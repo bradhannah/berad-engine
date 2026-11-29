@@ -16,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -84,6 +85,8 @@ type loader struct {
 	source   Source
 	ready    bool
 	standIns map[string]ids.ULID
+	// owns is whether the project has definitions of its own.
+	owns bool
 }
 
 // Load gathers what a game plays. It reports false while a document the
@@ -93,14 +96,14 @@ type loader struct {
 func Load(source Source, from *game.Start) (Loaded, bool) {
 	loaded := Loaded{
 		Project: game.Project{
-			Settings: game.DefaultSettings(), Zone: nil, Floors: map[ids.ULID]*tilefloor.Floor{},
+			Settings: game.DefaultSettings(), Zone: nil, Floors: map[ids.ULID]*tilefloor.Floor{}, Definitions: nil,
 			NPCs: map[ids.ULID]npc.NPC{}, Workflows: map[ids.ULID]*flow.Workflow{}, Values: nil, Seconds: 0, Seed: 0,
 			Names: NewNames(source), Signals: nil,
 		},
 		TileSize: art.DefaultTileSize, Tiles: map[string]ids.ULID{}, Sprites: map[string]art.Sprite{},
 		NPCSprites: map[ids.ULID]ids.ULID{}, Cues: nil,
 	}
-	load := &loader{source: source, ready: true, standIns: map[string]ids.ULID{}}
+	load := &loader{source: source, ready: true, standIns: map[string]ids.ULID{}, owns: false}
 	load.settings(&loaded.Project, from)
 	// The values are asked for before the workflows that read them. A source
 	// whose documents arrive in the order they were asked for, as an editor
@@ -109,6 +112,7 @@ func Load(source Source, from *game.Start) (Loaded, bool) {
 	// as a preview does, finds them (increment 63).
 	load.values(&loaded.Project)
 	load.zone(&loaded.Project)
+	load.definitions(&loaded.Project)
 	load.npcs(&loaded)
 	loaded.TileSize = load.art()
 	loaded.Tiles, loaded.Sprites = load.tiles(loaded)
@@ -165,6 +169,37 @@ func (l *loader) zone(project *game.Project) {
 				project.Floors[floorID] = held.Clone()
 			}
 		})
+	}
+}
+
+// definitions reads the project's own definitions and gives them to its
+// floors, which are then read by them, and notes the sprite that shows
+// each. A project that has made none leaves its floors to the built-in
+// stand-ins and its sprites to the record of which shows each stand-in, as
+// before increment 71.
+func (l *loader) definitions(project *game.Project) {
+	listed := l.source.List(tiles.FormatName)
+	if len(listed) == 0 {
+		return
+	}
+	l.owns = true
+	held := make([]tiles.Definition, 0, len(listed))
+	for _, documentID := range listed {
+		l.need(documentID, func(document Document) {
+			definition, ok := document.Value.(tiles.Definition)
+			if !ok {
+				return
+			}
+			definition = definition.Held(documentID, l.source.Name(documentID))
+			held = append(held, definition)
+			if !definition.Sprite.IsZero() {
+				l.standIns[definition.ID] = definition.Sprite
+			}
+		})
+	}
+	project.Definitions = tiles.NewSet(held)
+	for _, floor := range project.Floors {
+		floor.Use(project.Definitions)
 	}
 }
 
@@ -239,6 +274,11 @@ func (l *loader) art() int {
 	l.need(art.StandInsID(), func(document Document) {
 		if standIns, ok := document.Value.(*art.StandInSprites); ok {
 			for _, standIn := range standIns.StandIns() {
+				// A project with definitions of its own takes only the
+				// player's sprite from the record.
+				if l.owns && standIn != art.Player {
+					continue
+				}
 				l.standIns[standIn], _ = standIns.Sprite(standIn)
 			}
 		}

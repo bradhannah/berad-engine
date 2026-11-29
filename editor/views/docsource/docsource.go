@@ -10,6 +10,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/model"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
@@ -110,6 +111,8 @@ func valueOf(document model.Document) any {
 		return held.Zone
 	case *tilefloor.Document:
 		return held.Floor
+	case *definition.Document:
+		return held.Definition
 	case *npcplugin.Document:
 		return held.NPC
 	case *workflowplugin.Document:

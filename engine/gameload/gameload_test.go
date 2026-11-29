@@ -10,6 +10,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -348,5 +349,56 @@ func TestCatalogWaitsForTheWorldState(t *testing.T) {
 	}
 	if !slices.Equal(gameload.Owners(source), []ids.ULID{id(clerkID), id(townID), id(elsewhere)}) {
 		t.Fatalf("NPCs, then zones: %v", gameload.Owners(source))
+	}
+}
+
+// TestLoadReadsTheProjectsOwnDefinitions gives a project definitions of its
+// own (increment 71): its floors are read by them, by the name a stand-in
+// had or by the document's ID for one its author made, and a definition's
+// sprite shows it. The record of stand-in sprites then gives only the
+// player's. A definition that has not arrived is waited for.
+func TestLoadReadsTheProjectsOwnDefinitions(t *testing.T) {
+	t.Parallel()
+	project := town(t)
+	if loaded, ready := gameload.Load(project, nil); !ready || loaded.Project.Definitions != nil ||
+		loaded.Project.Floors[id(groundID)].Kinds() != tiles.BuiltIn() {
+		t.Fatal("a project with no definitions of its own is read by the built-in stand-ins")
+	}
+	const mossID, grassID = 20, 21
+	project[id(mossID)] = held{name: "Moss", format: tiles.FormatName, waiting: false, value: tiles.Definition{
+		Category: tiles.CategoryGround, Color: 0x335533, Passable: false, Sprite: id(spriteID),
+	}}
+	project[id(grassID)] = held{name: "Meadow", format: tiles.FormatName, waiting: false, value: tiles.Definition{
+		ID: "grass", Category: tiles.CategoryGround, Color: 0x88cc66, Passable: true,
+	}}
+	standIns := art.NewStandInSprites()
+	for _, shown := range []string{art.Player, "water"} {
+		if _, err := standIns.Set(shown, id(spriteID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project[art.StandInsID()] = held{name: "Stand-in sprites", format: art.StandInsFormatName, value: standIns, waiting: false}
+	loaded, ready := gameload.Load(project, nil)
+	kinds := loaded.Project.Definitions
+	if !ready || kinds == nil || len(kinds.All()) != 2 {
+		t.Fatalf("the project's two definitions are read: %v %+v", ready, kinds)
+	}
+	moss := id(mossID).String()
+	if meadow, known := kinds.Lookup("grass"); !known || meadow.Name != "Meadow" || kinds.Passable(moss) ||
+		kinds.IsWall("wall") {
+		t.Fatal("a definition is known by its old name or its document's ID, and nothing built in is")
+	}
+	if loaded.Project.Floors[id(groundID)].Kinds() != kinds || loaded.Project.Floors[id(upperID)].Kinds() != kinds {
+		t.Fatal("every floor is read by the project's definitions")
+	}
+	if loaded.Tiles[moss] != id(tileID) || loaded.Tiles[art.Player] != id(tileID) {
+		t.Fatalf("a definition's sprite shows it, and the player's still shows the player: %v", loaded.Tiles)
+	}
+	if _, shown := loaded.Tiles["water"]; shown {
+		t.Fatal("the record of stand-in sprites no longer shows anything but the player")
+	}
+	project.wait(true, mossID)
+	if _, ready := gameload.Load(project, nil); ready {
+		t.Fatal("a definition that has not arrived is waited for")
 	}
 }

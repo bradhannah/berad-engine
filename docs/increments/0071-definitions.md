@@ -79,8 +79,8 @@ Chosen while planning, for its author to check:
 
 | Step | Builds | Done when | Status |
 | --- | --- | --- | --- |
-| 1. A set of definitions | In the engine's `tiles`: a set that answers what the fixed list answered; a floor carries one; walking, stairs, joins, the ground behind a wall and both painters ask the floor's | Every existing test passes unchanged; tests of a floor given a set of its own | Planned |
-| 2. A definition as a document | Its saved format, version 1; a plug-in with the edit that sets it; a game and the editor's views build the set from the project's definitions, and a definition's sprite shows it | Tests of the format, of the edit's undo, of a game loading a project's own definitions, and of one that has none | Planned |
+| 1. A set of definitions | In the engine's `tiles`: a set that answers what the fixed list answered; a floor carries one; walking, stairs, joins, the ground behind a wall and both painters ask the floor's | Every existing test passes unchanged; tests of a floor given a set of its own | Built |
+| 2. A definition as a document | Its saved format, version 1; a plug-in with the edit that sets it; a game and the editor's views build the set from the project's definitions, and a definition's sprite shows it | Tests of the format, of the edit's undo, of a game loading a project's own definitions, and of one that has none | Built |
 | 3. The first definitions | The orchestrator's once-only step for a project made before and for a new one; the player's sprite in the game's settings, saved as version 2 | Tests that no cell changes, sprites are carried, families come only where used, and a deleted definition is not made again | Planned |
 | 4. The Project window | The Definitions section, five lines in New ▾, an inspector for each kind, where it is used, and Delete once nothing uses it | View tests of the section and of each inspector | Planned |
 | 5. Shows goes | The Pixel editor says what uses a sprite; Settings chooses the player's sprite | View tests | Planned |

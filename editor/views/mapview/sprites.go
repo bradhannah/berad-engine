@@ -16,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/tileart"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
@@ -49,6 +50,15 @@ func npcKey(npcID ids.ULID) string { return "npc:" + npcID.String() }
 // sprite each NPC shows now, when its workflows have set one.
 func (s *State) shownSprites(docs frame.Docs) map[string]ids.ULID {
 	record := standInSprites(docs)
+	if kinds.Owned(docs) {
+		// A project with definitions of its own takes only the player's
+		// sprite from the record of stand-in sprites (increment 71).
+		player, shown := record[art.Player]
+		record = kinds.Sprites(docs)
+		if shown {
+			record[art.Player] = player
+		}
+	}
 	for _, npcID := range s.placedNPCs(docs) {
 		docs.View(npcID, func(document client.Document) {
 			if npcDoc, ok := document.Model.(*npcplugin.Document); ok && !npcDoc.NPC.Sprite.IsZero() {
@@ -273,6 +283,9 @@ func (s *State) syncArt(ctx *frame.Context) {
 		if exists(npcID) {
 			s.subscribe(npcID, ctx)
 		}
+	}
+	for _, definitionID := range kinds.Documents(ctx.Docs) {
+		s.subscribe(definitionID, ctx)
 	}
 	for gone := range s.sprites.subscribed {
 		if !exists(gone) {

@@ -14,6 +14,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 func registry(t *testing.T) *plugin.Registry {
@@ -340,7 +341,7 @@ func TestPlacementEditsMeetUndoContract(t *testing.T) {
 	})); !errors.Is(err, model.ErrArgs) {
 		t.Fatalf("one NPC per cell: %v", err)
 	}
-	references := document.References()
+	references := placed(document.References())
 	if len(references) != 1 || references[0].Document != clerk.NPC || references[0].Label != "placed at 0, 0" {
 		t.Fatalf("references %+v", references)
 	}
@@ -436,7 +437,7 @@ func TestSoundEditsMeetUndoContract(t *testing.T) {
 			t.Fatalf("%s: %v", check.kind.Name(), err)
 		}
 	}
-	references := document.References()
+	references := placed(document.References())
 	if len(references) != 1 || references[0].Document != model.AudioLibraryID() ||
 		references[0].Item != "town/fountain" {
 		t.Fatalf("references %+v", references)
@@ -488,7 +489,7 @@ func TestPortalEditsMeetUndoContract(t *testing.T) {
 			t.Fatalf("%s: %v", check.kind.Name(), err)
 		}
 	}
-	references := document.References()
+	references := placed(document.References())
 	if len(references) != 1 || references[0].Document != leads.Floor || references[0].Item != leads.Anchor.String() ||
 		references[0].Label != tilefloor.PortalLabel+"2, 0" {
 		t.Fatalf("references %+v", references)
@@ -504,5 +505,45 @@ func TestPortalEditsMeetUndoContract(t *testing.T) {
 	}), func() (ids.ULID, error) { return anchorID(30), nil })
 	if err != nil || !strings.Contains(string(prepared), anchorID(30).String()) {
 		t.Fatalf("a new portal gets its ID when prepared: %s %v", prepared, err)
+	}
+}
+
+// placed leaves out a floor's references to the definitions its cells name
+// (increment 71), which every floor with any ground has, so a test can count
+// the rest.
+func placed(references []model.Reference) []model.Reference {
+	var rest []model.Reference
+	for _, reference := range references {
+		if !strings.HasPrefix(reference.Label, tilefloor.CellsLabel) {
+			rest = append(rest, reference)
+		}
+	}
+
+	return rest
+}
+
+// TestAFloorRefersToTheDefinitionsItsCellsName lists each definition a
+// floor's cells name, with how many cells, by the document that holds it:
+// a built-in stand-in's own, or the one a cell holds the ID of.
+func TestAFloorRefersToTheDefinitionsItsCellsName(t *testing.T) {
+	t.Parallel()
+	document, err := tilefloor.NewDocument(3, 2, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := anchorID(40)
+	if _, err := document.Floor.SetTop(1, 1, own.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := document.Floor.SetGround(0, 0, "no-such-thing"); err != nil {
+		t.Fatal(err)
+	}
+	grass, _ := tiles.BuiltInID("grass")
+	found := map[ids.ULID]string{}
+	for _, reference := range document.References() {
+		found[reference.Document] = reference.Label
+	}
+	if len(found) != 2 || found[grass] != tilefloor.CellsLabel+"5" || found[own] != tilefloor.CellsLabel+"1" {
+		t.Fatalf("the floor names grass on 5 cells and its author's own thing on 1: %v", found)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/play"
 	"github.com/bradhannah/berad-engine/engine/show"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -31,11 +32,15 @@ var ErrStart = errors.New("the player cannot start there")
 // their behaviours, the zone's loop, and the values the project declares.
 // Nothing in it changes while the game runs.
 type Project struct {
-	Settings  Settings
-	Zone      *zone.Zone
-	Floors    map[ids.ULID]*tilefloor.Floor
-	NPCs      map[ids.ULID]npc.NPC
-	Workflows map[ids.ULID]*flow.Workflow
+	Settings Settings
+	Zone     *zone.Zone
+	Floors   map[ids.ULID]*tilefloor.Floor
+	// Definitions are the project's own grounds, walls and the rest, which
+	// its floors are read by; nil for a project that has made none, whose
+	// floors are read by the built-in stand-ins (increment 71).
+	Definitions *tiles.Set
+	NPCs        map[ids.ULID]npc.NPC
+	Workflows   map[ids.ULID]*flow.Workflow
 	// Values are the project's declared values; nil when it declares none,
 	// so the value nodes carry on.
 	Values *worldstate.Catalog

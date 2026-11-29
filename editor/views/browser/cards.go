@@ -14,10 +14,10 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
@@ -57,6 +57,7 @@ type minimap struct {
 
 // floorMap returns a floor drawn a pixel a cell, from its tiles' colours.
 func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
+	defined := kinds.Of(docs)
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloorplugin.Document)
 		if cached := s.maps[floorID]; !ok || cached != nil && cached.revision == document.Revision {
@@ -66,7 +67,7 @@ func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool
 		drawn := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 		for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 			for col := bounds.Min.X; col < bounds.Max.X; col++ {
-				drawn.SetRGBA(col-bounds.Min.X, row-bounds.Min.Y, ui.Hex(tiles.ColorOf(cellTile(floorDoc.Floor, col, row))))
+				drawn.SetRGBA(col-bounds.Min.X, row-bounds.Min.Y, ui.Hex(defined.ColorOf(cellTile(floorDoc.Floor, col, row))))
 			}
 		}
 		if cached := s.maps[floorID]; cached != nil {

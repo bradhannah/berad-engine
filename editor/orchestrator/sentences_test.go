@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/orchestrator"
 	"github.com/bradhannah/berad-engine/editor/plugin"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
@@ -61,7 +62,7 @@ func TestEveryEditHasWords(t *testing.T) {
 	t.Parallel()
 	registry, err := plugin.NewRegistry(
 		project.Plugin(), tilefloor.Plugin(), zone.Plugin(), workflow.Plugin(), npc.Plugin(), artplugin.Plugin(),
-		gameplugin.Plugin(), stateplugin.Plugin(), viewsplugin.Plugin(),
+		gameplugin.Plugin(), stateplugin.Plugin(), viewsplugin.Plugin(), definition.Plugin(),
 	)
 	if err != nil {
 		t.Fatal(err)

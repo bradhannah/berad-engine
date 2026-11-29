@@ -365,6 +365,22 @@ func (f *Floor) Clone() *Floor {
 	}
 }
 
+// Counts returns how many of the floor's cells name each definition, as
+// their ground or as what stands on them. Cells with nothing are not
+// counted.
+func (f *Floor) Counts() map[string]int {
+	counts := map[string]int{}
+	for _, layer := range [][]string{f.ground, f.top} {
+		for _, tile := range layer {
+			if tile != "" {
+				counts[tile]++
+			}
+		}
+	}
+
+	return counts
+}
+
 // Use gives the floor the definitions its cells are read by. A nil set is
 // the built-in stand-ins.
 func (f *Floor) Use(kinds *tiles.Set) { f.kinds = kinds }

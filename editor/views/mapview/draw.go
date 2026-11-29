@@ -216,7 +216,7 @@ func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell C
 func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
 	picture, shown := s.sprites.imageAt(part.Ground, cell)
 	if !shown {
-		ui.FillRect(area, part.Rect, tint(part.Ground, alpha))
+		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 
 		return
 	}
@@ -269,8 +269,8 @@ func (s *State) drawOrigin(area *ebiten.Image, grid image.Rectangle) {
 	s.theme.DrawText(area, label, labelX, labelY, ui.ColorInk())
 }
 
-func tint(id string, alpha uint8) color.RGBA {
-	return ui.HexAlpha(tiles.ColorOf(id), alpha)
+func (s *State) tint(id string, alpha uint8) color.RGBA {
+	return ui.HexAlpha(s.kinds.ColorOf(id), alpha)
 }
 
 // drawTop draws what sits on a cell: the sprite that shows it, filling the
@@ -285,8 +285,8 @@ func (s *State) drawTop(
 
 		return
 	}
-	definition, known := tiles.Lookup(top)
-	fill := ui.HexAlpha(tiles.ColorOf(top), alpha)
+	definition, known := s.kinds.Lookup(top)
+	fill := s.tint(top, alpha)
 	size := rect.Dx()
 	switch {
 	case known && definition.Joins():
@@ -297,8 +297,8 @@ func (s *State) drawTop(
 		if definition.Category == tiles.CategoryDoor && size >= minGridSize {
 			ui.StrokeRect(area, parts[0], ui.Hairline, ui.HexAlpha(0, alpha))
 		}
-	case known && tiles.Climb(top) != 0:
-		s.drawStairs(area, rect.Inset(size*otherObject/eighths), fill, tiles.Climb(top) > 0, alpha)
+	case known && s.kinds.Climb(top) != 0:
+		s.drawStairs(area, rect.Inset(size*otherObject/eighths), fill, s.kinds.Climb(top) > 0, alpha)
 	default:
 		ui.FillRect(area, rect.Inset(size*objectInset(definition.Category)/eighths), fill)
 	}
@@ -618,13 +618,13 @@ func (s *State) drawHover(screen *ebiten.Image, floorData *floor.Floor, textX in
 	ground, _ := floorData.Ground(s.hover.X, s.hover.Y) //nolint:errcheck // The hover cell is on the floor.
 	top, _ := floorData.Top(s.hover.X, s.hover.Y)       //nolint:errcheck // The hover cell is on the floor.
 	line(fmt.Sprintf("Cell %d, %d", s.hover.X, s.hover.Y), ui.ColorInk())
-	line("Ground: "+tileName(ground), ui.ColorInk())
-	line("On top: "+tileName(top), ui.ColorInk())
+	line("Ground: "+s.tileName(ground), ui.ColorInk())
+	line("On top: "+s.tileName(top), ui.ColorInk())
 	shown := ground
 	if top != "" {
 		shown = top
 	}
-	if definition, ok := tiles.Lookup(shown); ok {
+	if definition, ok := s.kinds.Lookup(shown); ok {
 		properties := fmt.Sprintf("passable %s, blocks sight %s", yesNo(definition.Passable), yesNo(definition.BlocksSight))
 		line(properties, ui.ColorMuted())
 		line("can be picked up "+yesNo(definition.Gettable), ui.ColorMuted())
@@ -636,11 +636,11 @@ func outsideLine(cell Cell) string {
 	return fmt.Sprintf("Cell %d, %d · outside the floor", cell.X, cell.Y)
 }
 
-func tileName(tileID string) string {
+func (s *State) tileName(tileID string) string {
 	if tileID == "" {
 		return "nothing"
 	}
-	if definition, ok := tiles.Lookup(tileID); ok {
+	if definition, ok := s.kinds.Lookup(tileID); ok {
 		return definition.Name
 	}
 

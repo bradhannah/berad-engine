@@ -82,7 +82,7 @@ func (s *State) menuItems(floorData *floor.Floor, cell Cell, onFloor bool) []ui.
 		here = append(here, menuItem(menuPlaceNPC, "Place an NPC here", true))
 	}
 	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // The cell is on the floor.
-		here = append(here, menuItem(menuClearTop, "Remove “"+tileName(top)+"”", false))
+		here = append(here, menuItem(menuClearTop, "Remove “"+s.tileName(top)+"”", false))
 	}
 	remove, add := s.markItems(floorData, cell)
 	items = append(items, remove...)

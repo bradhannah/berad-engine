@@ -16,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -76,6 +77,7 @@ func formats() []reads {
 		{format: game.SettingsFormat(), decode: decoding(game.DecodeSettings)},
 		{format: zone.Format(), decode: decoding(zone.Decode)},
 		{format: tilefloor.Format(), decode: decoding(tilefloor.Decode)},
+		{format: tiles.Format(), decode: decoding(tiles.Decode)},
 		{format: npc.Format(), decode: decoding(npc.Decode)},
 		{format: flow.Format(), decode: decoding(flow.Decode)},
 		{format: worldstate.Format(), decode: decoding(worldstate.Decode)},
