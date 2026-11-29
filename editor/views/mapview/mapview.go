@@ -275,7 +275,7 @@ type State struct {
 
 	toolList *ui.List
 	// fold is the left panel's fold button and its rail (increment 43).
-	fold foldState
+	fold frame.Rail
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
 	left      int
@@ -331,7 +331,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		pick: nil, picking: newPickParts(), wheel: 0, lastPan: image.Pt(0, 0), panning: false, framed: false, resizing: nil,
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
-		toolList: ui.NewList("tools", string(ToolGround)), fold: newFoldState(), left: 0,
+		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), left: 0,
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
 		below:     &ui.Toggle{ID: "below", Label: "Show floor below", Rect: ui.Zero(), On: true},
@@ -798,7 +798,7 @@ func chipName(definition tiles.Definition) string {
 func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.size = ctx.Size
 	s.cursor = onStage(input.Cursor)
-	s.fold.folded = !ctx.Frame.ShowLeft.On
+	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layoutWidgets(ctx.Docs)
 	// The status bar names what is in hand once the frame has moved it.
 	defer func() { ctx.Frame.SetHand(s.handLine(ctx.Docs)) }()

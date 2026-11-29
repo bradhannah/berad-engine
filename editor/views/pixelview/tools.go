@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // Tool is what pressing on the tile does.
@@ -18,8 +19,18 @@ type Tool string
 const (
 	ToolPencil     Tool = "pencil"
 	ToolEraser     Tool = "eraser"
+	ToolLine       Tool = "line"
+	ToolRectangle  Tool = "rectangle"
+	ToolEllipse    Tool = "ellipse"
 	ToolFill       Tool = "fill"
 	ToolEyedropper Tool = "eyedropper"
+)
+
+// The tools' groups, by job, as the left panel heads them (increment 69).
+const (
+	groupDraw   = "DRAW"
+	groupShapes = "SHAPES"
+	groupFill   = "FILL AND PICK"
 )
 
 type toolInfo struct {
@@ -27,18 +38,31 @@ type toolInfo struct {
 	label string
 	key   ui.Key
 	help  string
+	group string
 }
 
-// tools lists the tools in toolbar order, each with the letter that chooses
-// it.
+// tools lists the tools in the left panel's order, each with the letter
+// that chooses it and the group it is listed under.
 func tools() []toolInfo {
 	return []toolInfo{
-		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour."},
-		{ToolEraser, "Eraser", "E", "Drag to clear pixels."},
-		{ToolFill, "Fill", "G", "Click to fill the pixels of one colour that touch, side by side."},
-		{ToolEyedropper, "Eyedropper", "I", "Click a pixel to paint with its colour."},
+		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour.", groupDraw},
+		{ToolEraser, "Eraser", "E", "Drag to clear pixels.", groupDraw},
+		{ToolLine, "Line", "L", "Drag to draw a line. Shift keeps it flat, upright or at 45 degrees.", groupShapes},
+		{ToolRectangle, "Rectangle", "R", "Drag to draw a rectangle. Shift keeps it square.", groupShapes},
+		{ToolEllipse, "Ellipse", "O", "Drag to draw an ellipse. Shift keeps it a circle.", groupShapes},
+		{ToolFill, "Fill", "G", "Click to fill the pixels of one colour that touch, side by side.", groupFill},
+		{ToolEyedropper, "Eyedropper", "I", "Click a pixel to paint with its colour.", groupFill},
 	}
 }
+
+// isShape reports whether a tool draws a shape by dragging it out, and
+// hasFill whether its shape can be filled.
+func isShape(tool Tool) bool { return tool == ToolLine || hasFill(tool) }
+
+func hasFill(tool Tool) bool { return tool == ToolRectangle || tool == ToolEllipse }
+
+// paints reports whether a tool paints with the chosen colour.
+func paints(tool Tool) bool { return tool == ToolPencil || tool == ToolFill || isShape(tool) }
 
 // toolHelp says what a tool does.
 func toolHelp(tool Tool) string {
@@ -94,10 +118,23 @@ func (s *State) updateStroke(input *ui.Input, ctx *frame.Context, pixel image.Po
 // paint sends one command for the pixels on the tile whose colour would
 // change, skipping those the sprite's template does not allow.
 func (s *State) paint(ctx *frame.Context, pixels []image.Point) {
+	tileID, changed := s.changes(ctx, pixels)
+	if len(changed) == 0 {
+		return
+	}
+	s.stroke.pixels += len(changed)
+	says := s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels)
+	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: changed}, nil)
+}
+
+// changes returns the tile and those of the pixels on it whose colour the
+// current tool would change, leaving out, and telling the author of, those
+// the sprite's template does not allow.
+func (s *State) changes(ctx *frame.Context, pixels []image.Point) (ids.ULID, []artplugin.Pixel) {
 	tileID, ok := s.tileID(ctx.Docs)
 	size, sized := s.tileSize(ctx.Docs)
 	if !ok || !sized {
-		return
+		return tileID, nil
 	}
 	color := s.paintColor()
 	limits := s.barrier(ctx.Docs, size)
@@ -120,12 +157,8 @@ func (s *State) paint(ctx *frame.Context, pixels []image.Point) {
 		}
 	})
 	s.skipped(ctx, skipped)
-	if len(changed) == 0 {
-		return
-	}
-	s.stroke.pixels += len(changed)
-	says := s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels)
-	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: changed}, nil)
+
+	return tileID, changed
 }
 
 // paintSentence says a stroke or a fill: how many pixels, in which colour,

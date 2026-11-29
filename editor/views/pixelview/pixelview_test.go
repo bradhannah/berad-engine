@@ -560,25 +560,24 @@ func longID(number int) ids.ULID {
 	return ids.MustParse(fmt.Sprintf("01ARZ3NDEKTSV4RRFFQ69G%04d", number))
 }
 
-// TestTheToolbarWrapsInASmallWindow lays the Pixel editor out at 800 × 555
-// points, as a 1200 × 832 window is at 150%: the tools and the zoom do not
-// fit on one line, so the zoom and Grid go on a line below, and the canvas
-// starts under both, nothing drawn over anything else (increment 61).
-func TestTheToolbarWrapsInASmallWindow(t *testing.T) {
+// TestTheToolsFitASmallWindow lays the Pixel editor out at 800 × 555
+// points, as a 1200 × 832 window is at 150%, and at 1200 × 800: the tools
+// are in the left panel with Outline and Filled under them, the zoom and
+// Grid are on one line beside it, and the canvas is under those, nothing
+// drawn over anything else (increments 61 and 69).
+func TestTheToolsFitASmallWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.resize(image.Pt(800, 555))
-	parts := f.state.Toolbar()
-	if wrong := frametest.Apart(image.Rect(0, 0, 800, 555), parts...); wrong != "" {
-		t.Fatal(wrong)
-	}
-	if parts[0].Rect.Min.Y == parts[len(parts)-2].Rect.Min.Y {
-		t.Fatalf("the toolbar did not wrap: %v", parts)
-	}
-	f.resize(image.Pt(1200, 800))
-	parts = f.state.Toolbar()
-	if parts[0].Rect.Min.Y != parts[len(parts)-2].Rect.Min.Y {
-		t.Fatalf("a wide toolbar wrapped: %v", parts)
+	f.keys("R")
+	for _, size := range []image.Point{{800, 555}, {1200, 800}} {
+		f.resize(size)
+		parts := f.state.Toolbar()
+		if wrong := frametest.Apart(image.Rectangle{Min: image.Point{}, Max: size}, parts...); wrong != "" {
+			t.Fatal(wrong)
+		}
+		if parts[1].Rect.Empty() || parts[3].Rect.Min.Y != parts[6].Rect.Min.Y {
+			t.Fatalf("at %v: Outline shows, and the zoom and Grid share a line: %v", size, parts)
+		}
 	}
 }
 

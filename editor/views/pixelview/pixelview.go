@@ -1,6 +1,7 @@
 // Package pixelview is the Pixel editor: a sprite's tile, magnified by a
 // whole number over a checkerboard, painted with a pencil, an eraser, a fill
-// and an eyedropper (increment 11). Its palette panel only picks colours, from
+// and an eyedropper (increment 11), and with a line, a rectangle and an
+// ellipse, the tools listed by job in a panel down the left (increment 69). Its palette panel only picks colours, from
 // every palette of the project; the Palette Editor edits them (increment 12).
 //
 // A stroke is one undo step, shared by every view of the sprite, and other
@@ -77,14 +78,24 @@ type State struct {
 	pan    image.Point
 	wheel  float64
 	stroke stroke
+	// shape is the line, rectangle or ellipse being dragged out, and filled
+	// whether the rectangle and the ellipse are drawn filled, each its own.
+	shape  shape
+	filled map[Tool]bool
 	// hover is the tile pixel under the cursor, when hovering.
 	hover    image.Point
 	hovering bool
 
-	tools   []*ui.Button
-	zoomOut *ui.Button
-	zoomIn  *ui.Button
-	zoomFit *ui.Button
+	// toolList lists the tools by job in the left panel; fold folds the
+	// panel to a rail, and left is the panel's width as dragged. outline and
+	// solid choose how the rectangle or the ellipse in hand is drawn.
+	toolList       *ui.List
+	fold           frame.Rail
+	left           int
+	outline, solid *ui.Button
+	zoomOut        *ui.Button
+	zoomIn         *ui.Button
+	zoomFit        *ui.Button
 	// toolbarBottom is where the toolbar's last line ends, as last laid out:
 	// the canvas starts below it.
 	toolbarBottom int
@@ -119,8 +130,11 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		kept: protocol.PixelColours{Sprites: nil},
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
-		hover:  image.Pt(0, 0), hovering: false,
-		tools: nil, zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
+		shape:  noShape(), filled: map[Tool]bool{},
+		hover: image.Pt(0, 0), hovering: false,
+		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
+		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
+		zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
 		zoomFit: ui.NewButton("zoom-fit", "Fit"), toolbarBottom: 0,
 		grid:  &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
 		marks: &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
@@ -133,9 +147,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 	}
 	view.shows.Caret = true
 	view.templateChoice.Caret = true
-	for _, info := range tools() {
-		view.tools = append(view.tools, ui.NewButton("tool-"+string(info.tool), info.label))
-	}
+	view.toolList.Rows, view.toolList.InHand = toolListRows(), true
 
 	return view
 }
@@ -363,6 +375,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	defer func() { ctx.Frame.SetHand(s.handLine(ctx.Docs)) }()
 	s.size = ctx.Size
 	s.cursor = input.Cursor
+	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layout(ctx.Docs)
 	if s.showsMenu.IsOpen() {
 		s.updateShows(input, ctx)
@@ -376,6 +389,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	}
 	s.keys(input, ctx)
 	frame.CommonKeys(input, ctx)
+	s.updateLeft(input, ctx)
 	s.updateToolbar(input, ctx)
 	s.marks.Update(input)
 	if s.clearThem.Update(input) {
@@ -386,9 +400,13 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.keepColour(ctx)
 }
 
-// keys handles the window's own keys while no text field has focus: a
-// tool's letter, and zooming.
+// keys handles the window's own keys while no text field has focus: Escape
+// while a shape is dragged out, which drops it; a tool's letter; and
+// zooming.
 func (s *State) keys(input *ui.Input, ctx *frame.Context) {
+	if s.shape.active && input.Consume(ui.KeyEscape, ui.Plain()) {
+		s.shape = noShape()
+	}
 	for _, info := range tools() {
 		if input.Consume(info.key, ui.Plain()) {
 			s.setTool(info.tool)
@@ -404,13 +422,8 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	}
 }
 
-// updateToolbar handles the tool buttons, the zoom buttons and the grid.
+// updateToolbar handles the zoom buttons and the grid.
 func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
-	for index, button := range s.tools {
-		if button.Update(input) {
-			s.setTool(tools()[index].tool)
-		}
-	}
 	switch {
 	case s.zoomOut.Update(input):
 		s.zoomBy(-1)
@@ -426,6 +439,7 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 func (s *State) setTool(tool Tool) {
 	s.tool = tool
 	s.stroke.active = false
+	s.shape = noShape()
 }
 
 // Draw renders the window.
@@ -434,6 +448,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.layout(docs)
 	screen.Fill(ui.ColorPage())
 	s.drawCanvas(screen, docs)
+	s.drawLeft(screen)
 	s.drawToolbar(screen)
 	s.drawReadout(screen, docs)
 	s.drawPanel(screen, docs)
@@ -442,9 +457,10 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.templateMenu.Draw(screen, s.theme)
 }
 
-// layout places everything for the window's size: the toolbar, the canvas,
-// the readout's toggle and the palette panel.
+// layout places everything for the window's size: the left panel, the
+// toolbar, the canvas, the readout's toggle and the palette panel.
 func (s *State) layout(docs frame.Docs) {
+	s.layoutLeft()
 	s.layoutToolbar(docs)
 	s.layoutReadout(docs)
 	s.layoutPanel(docs)

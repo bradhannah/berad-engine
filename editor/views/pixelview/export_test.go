@@ -29,15 +29,21 @@ func (s *State) Note(docs frame.Docs) string { return s.templateNote(docs) }
 // EditTemplateItem is the Template menu's Edit template… item.
 func EditTemplateItem() string { return editTemplateItem }
 
-// Toolbar names the toolbar's controls' places, and the canvas's.
+// Toolbar names the places of the left panel's tools and its choice of
+// outline or filled, of the toolbar's controls, and of the canvas.
 func (s *State) Toolbar() []frametest.Part {
-	parts := make([]frametest.Part, 0, len(s.tools)+5)
-	for _, button := range s.tools {
-		parts = append(parts, frametest.Part{Name: button.Label, Rect: button.Rect})
-	}
 	zoom := image.Rect(s.zoomOut.Rect.Min.X, s.zoomOut.Rect.Min.Y, s.zoomIn.Rect.Max.X, s.zoomIn.Rect.Max.Y)
 
-	return append(parts, frametest.Part{Name: "zoom", Rect: zoom}, frametest.Part{Name: "Fit", Rect: s.zoomFit.Rect},
-		frametest.Part{Name: "template", Rect: s.overlay.Rect}, frametest.Part{Name: "Grid", Rect: s.grid.Rect},
-		frametest.Part{Name: "canvas", Rect: s.canvas()})
+	return []frametest.Part{
+		{Name: "tools", Rect: s.toolList.Rect}, {Name: "Outline", Rect: s.outline.Rect},
+		{Name: "Filled", Rect: s.solid.Rect}, {Name: "zoom", Rect: zoom}, {Name: "Fit", Rect: s.zoomFit.Rect},
+		{Name: "template", Rect: s.overlay.Rect}, {Name: "Grid", Rect: s.grid.Rect},
+		{Name: "canvas", Rect: s.canvas()},
+	}
 }
+
+// ShapePixels and Regular expose the shape tools' pixels to tests.
+var (
+	ShapePixels = shapePixels
+	Regular     = regular
+)

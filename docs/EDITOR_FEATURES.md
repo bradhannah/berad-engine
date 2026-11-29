@@ -456,6 +456,19 @@ under consideration), **open** (undecided).
   tools (pencil, line, rectangle, circle, ellipse, fill, select, eyedropper),
   with filled and outline modes. Gradients and similar come later.
 - **Agreed:** no vector art; shape tools produce pixel art.
+- **Agreed (2026-11-29):** the Pixel editor's **tools are listed down the
+  left, grouped by job** (Draw, Shapes, Fill and pick), each with its key,
+  in a panel that folds to a rail and is as wide as it is dragged, as the
+  Map's is. (Rejected: more buttons in the row above the canvas.)
+- **Agreed (2026-11-29):** a **line, a rectangle and an ellipse** are
+  dragged out and painted on letting go, as one step of undo; the pixels
+  show while dragging and Escape drops the shape. Each is one pixel thick;
+  the rectangle and the ellipse are in outline or filled, each its own;
+  Shift keeps a shape regular, which is how a circle is drawn. The chosen
+  colour paints and clear cuts out, and a template's refused pixels are
+  left out and counted. Select, thicker lines and a shape drawn from its
+  middle are not built. See
+  [increment 69](increments/0069-shapes-and-a-tool-rail.md).
 - **Agreed (2026-10-25):** art is drawn only in the built-in pixel editor.
   Nothing is imported from, or round-tripped with, other tools such as
   Aseprite. (Changed on 2026-11-01: art may be **imported one way**, such

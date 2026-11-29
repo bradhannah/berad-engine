@@ -427,12 +427,12 @@ func (s *State) floorsHeadingTop() int { return s.floorList.Rect.Min.Y - heading
 
 // drawPanel draws the tools, tiles and floors on the left.
 func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
-	if s.fold.folded {
+	if s.fold.Folded {
 		s.drawRail(screen)
 
 		return
 	}
-	defer s.fold.button.Draw(screen, s.theme)
+	defer s.fold.Button.Draw(screen, s.theme)
 	height := s.size.Y - frame.StatusHeight
 	ui.FillRect(screen, image.Rect(0, 0, s.panelFull(), height), ui.ColorPage())
 	ui.Divider(screen, image.Pt(s.panelFull()-ui.Outline, 0), image.Pt(s.panelFull()-ui.Outline, height))

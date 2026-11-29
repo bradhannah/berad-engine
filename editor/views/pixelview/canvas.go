@@ -18,7 +18,6 @@ import (
 
 // Toolbar and canvas geometry, in screen pixels.
 const (
-	toolWidth   = 88
 	zoomStep    = 30
 	zoomLabel   = 56
 	zoomFitW    = 44
@@ -48,29 +47,20 @@ func zoomSteps() []int { return []int{1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 
 // toolbarTop is the top of the toolbar; the canvas starts below it.
 func toolbarTop() int { return ui.Inset }
 
-// layoutToolbar places the tool buttons at the left of the toolbar, and the
-// zoom, the template toggle, while the sprite has a template, and the grid
-// toggle at its right. When they do not fit on one line, the zoom and the
-// toggles go on a line of their own below, and the canvas starts below that
-// (increment 61).
+// layoutToolbar places the zoom, the template toggle, while the sprite has
+// a template, and the grid toggle at the right of the toolbar, which runs
+// from the left panel. The tools themselves are in that panel
+// (increment 69).
 func (s *State) layoutToolbar(docs frame.Docs) {
 	content := frame.Content(s.size)
-	widths := make([]int, len(s.tools))
-	for index := range s.tools {
-		widths[index] = toolWidth
-	}
 	_, templated := s.templateID(docs)
 	trail := []int{zoomStep + zoomLabel + zoomStep, zoomFitW}
 	if templated {
 		trail = append(trail, templateWidth)
 	}
 	trail = append(trail, gridApart+gridWidth)
-	row := image.Rect(ui.Inset, toolbarTop(), content.Max.X-ui.Inset, toolbarTop())
-	leads, trails, bottom := ui.WrapRow(row, widths, trail, ui.Gap)
-	for index, button := range s.tools {
-		button.Rect = leads[index]
-		button.On = tools()[index].tool == s.tool
-	}
+	row := image.Rect(s.panelWidth()+ui.Inset, toolbarTop(), content.Max.X-ui.Inset, toolbarTop())
+	_, trails, bottom := ui.WrapRow(row, nil, trail, ui.Gap)
 	zoom := trails[0]
 	s.zoomOut.Rect = image.Rect(zoom.Min.X, zoom.Min.Y, zoom.Min.X+zoomStep, zoom.Max.Y)
 	s.zoomIn.Rect = image.Rect(zoom.Max.X-zoomStep, zoom.Min.Y, zoom.Max.X, zoom.Max.Y)
@@ -95,7 +85,7 @@ func (s *State) canvas() image.Rectangle {
 	content := frame.Content(s.size)
 	top := max(s.toolbarBottom, toolbarTop()+ui.ButtonH) + ui.Inset
 
-	return image.Rect(0, top, content.Max.X, max(top, content.Max.Y-readoutSpace))
+	return image.Rect(s.panelWidth(), top, content.Max.X, max(top, content.Max.Y-readoutSpace))
 }
 
 // stage is the canvas in its own points, where the tile is placed: the
@@ -197,6 +187,8 @@ func (s *State) updateCanvas(input *ui.Input, ctx *frame.Context) {
 	switch s.tool {
 	case ToolPencil, ToolEraser:
 		s.updateStroke(input, ctx, pixel, onTile)
+	case ToolLine, ToolRectangle, ToolEllipse:
+		s.updateShape(input, ctx, pixel, onTile)
 	case ToolFill:
 		if input.Pressed && onTile {
 			s.fill(ctx, pixel)
@@ -328,6 +320,9 @@ func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 		s.drawMarks(area, docs, size)
 		s.drawTemplateMarks(area, docs, size)
 	}
+	if s.shape.active {
+		s.drawPending(area, docs, size)
+	}
 	if s.hovering {
 		ui.StrokeRect(area, s.pixelRect(s.hover, size), hoverWidth, ui.ColorSelect())
 	}
@@ -357,11 +352,8 @@ func (s *State) drawMarks(screen *ebiten.Image, docs frame.Docs, size int) {
 	})
 }
 
-// drawToolbar draws the tool buttons, the zoom and the grid toggle.
+// drawToolbar draws the zoom and the grid toggle.
 func (s *State) drawToolbar(screen *ebiten.Image) {
-	for _, button := range s.tools {
-		button.Draw(screen, s.theme)
-	}
 	s.zoomOut.Draw(screen, s.theme)
 	s.zoomIn.Draw(screen, s.theme)
 	s.zoomFit.Draw(screen, s.theme)
@@ -386,7 +378,9 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 		return
 	}
 	line := toolHelp(s.tool)
-	if s.hovering {
+	if s.shape.active {
+		line = s.shapeReadout(docs)
+	} else if s.hovering {
 		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y)
 		if ref, found := s.pixelColor(docs, s.hover); found {
 			if name, named := s.colorName(docs, ref); named {
@@ -394,19 +388,20 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 			}
 		}
 	}
-	s.theme.DrawText(screen, line, ui.Inset, top, ui.ColorInk())
+	left := canvas.Min.X + ui.Inset
+	s.theme.DrawText(screen, line, left, top, ui.ColorInk())
 	measure := fmt.Sprintf("%d × %d pixels", size, size)
 	s.theme.DrawText(screen, measure, canvas.Max.X-ui.Inset-s.theme.TextWidth(measure), top, ui.ColorMuted())
 	room := canvas.Dx() - ui.Half*ui.Inset
 	for _, widget := range []image.Rectangle{s.clearThem.Rect, s.marks.Rect} {
 		if !widget.Empty() {
-			room = min(room, widget.Min.X-ui.Gap-ui.Inset)
+			room = min(room, widget.Min.X-ui.Gap-left)
 		}
 	}
 	if problem := s.problem(docs, size); problem != "" {
-		s.theme.DrawText(screen, s.theme.FitText(problem, room), ui.Inset, top+ui.LineHeight, ui.ColorWarn())
+		s.theme.DrawText(screen, s.theme.FitText(problem, room), left, top+ui.LineHeight, ui.ColorWarn())
 	} else if note := s.templateNote(docs); note != "" {
-		s.theme.DrawText(screen, s.theme.FitText(note, room), ui.Inset, top+ui.LineHeight, ui.ColorMuted())
+		s.theme.DrawText(screen, s.theme.FitText(note, room), left, top+ui.LineHeight, ui.ColorMuted())
 	}
 	if !s.clearThem.Rect.Empty() {
 		s.clearThem.Draw(screen, s.theme)
