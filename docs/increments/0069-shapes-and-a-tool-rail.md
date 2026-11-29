@@ -6,9 +6,9 @@ The Pixel editor draws a line, a rectangle and an ellipse, each dragged out
 and painted on letting go, and lists its tools down the left, grouped by
 job, as the Map does. Until now it had four tools in a row above the canvas
 and a shape had to be drawn a pixel at a time. It builds on the Pixel editor
-of [increment 11](0011-pixel-editor.md), the templates of
+of [increment 11](0011-drawing-tiles.md), the templates of
 [increment 16](0016-templates.md), the folding left panel of
-[increment 43](0043-fold-the-left-panel.md) and the grouped tools of
+[increment 43](0043-panels-fold.md) and the grouped tools of
 [increment 66](0066-a-calmer-editor.md). It is held to the same strict checks
 as [increment 1](0001-foundation.md).
 
