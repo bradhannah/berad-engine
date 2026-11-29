@@ -3,6 +3,7 @@ package paletteview
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strconv"
 	"time"
 
@@ -112,7 +113,7 @@ func useName(docs frame.Docs, use protocol.Use) string {
 		shows := false
 		docs.View(sprite, func(document client.Document) {
 			spriteDoc, ok := document.Model.(*artplugin.SpriteDocument)
-			shows = ok && spriteDoc.Sprite.Tile == use.Document
+			shows = ok && slices.Contains(spriteDoc.Sprite.Tiles(), use.Document)
 		})
 		if shows {
 			return documentName(docs, sprite, use.Name)

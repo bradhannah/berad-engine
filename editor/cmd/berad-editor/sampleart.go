@@ -107,7 +107,7 @@ func sampleLantern(orch *orchestrator.Orchestrator) (sampleArt, error) {
 	if err != nil {
 		return none, fmt.Errorf("sample lantern: %w", err)
 	}
-	sprite := &artplugin.SpriteDocument{Sprite: art.Sprite{Tile: tileID, Template: pickup}}
+	sprite := &artplugin.SpriteDocument{Sprite: art.OneTile(tileID, pickup)}
 	spriteID, err := orch.CreateDocument(lanternName, sprite)
 	if err != nil {
 		return none, fmt.Errorf("sample lantern: %w", err)

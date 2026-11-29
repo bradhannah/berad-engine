@@ -61,6 +61,10 @@ type Loaded struct {
 	// its NPCKey, and each sprite a workflow switches an NPC to under its
 	// SpriteKey.
 	Tiles map[string]ids.ULID
+	// Sprites is the sprite that shows each of them, under the same keys:
+	// its first tile is the one in Tiles, and a ground or a thing on a cell
+	// shows whichever of its tiles the cell chooses (increment 70).
+	Sprites map[string]art.Sprite
 	// NPCSprites is the sprite each NPC shows as its details name it.
 	NPCSprites map[ids.ULID]ids.ULID
 	// Cues are the cues the workflows' Play sounds play, to have ready before
@@ -93,7 +97,8 @@ func Load(source Source, from *game.Start) (Loaded, bool) {
 			NPCs: map[ids.ULID]npc.NPC{}, Workflows: map[ids.ULID]*flow.Workflow{}, Values: nil, Seconds: 0, Seed: 0,
 			Names: NewNames(source), Signals: nil,
 		},
-		TileSize: art.DefaultTileSize, Tiles: map[string]ids.ULID{}, NPCSprites: map[ids.ULID]ids.ULID{}, Cues: nil,
+		TileSize: art.DefaultTileSize, Tiles: map[string]ids.ULID{}, Sprites: map[string]art.Sprite{},
+		NPCSprites: map[ids.ULID]ids.ULID{}, Cues: nil,
 	}
 	load := &loader{source: source, ready: true, standIns: map[string]ids.ULID{}}
 	load.settings(&loaded.Project, from)
@@ -106,7 +111,7 @@ func Load(source Source, from *game.Start) (Loaded, bool) {
 	load.zone(&loaded.Project)
 	load.npcs(&loaded)
 	loaded.TileSize = load.art()
-	loaded.Tiles = load.tiles(loaded)
+	loaded.Tiles, loaded.Sprites = load.tiles(loaded)
 	loaded.Cues = cuesOf(loaded.Project.Workflows)
 
 	return loaded, load.ready
@@ -243,9 +248,9 @@ func (l *loader) art() int {
 }
 
 // tiles returns the tile each stand-in, the player and each NPC shows, and
-// each sprite the workflows switch an NPC to, once its sprite, its tile and
-// the tile's palettes have arrived.
-func (l *loader) tiles(loaded Loaded) map[string]ids.ULID {
+// each sprite the workflows switch an NPC to, with the sprite itself, once
+// the sprite, every tile of it and the tiles' palettes have arrived.
+func (l *loader) tiles(loaded Loaded) (map[string]ids.ULID, map[string]art.Sprite) {
 	shows := map[string]ids.ULID{}
 	for standIn, sprite := range l.standIns {
 		shows[standIn] = sprite
@@ -258,26 +263,33 @@ func (l *loader) tiles(loaded Loaded) map[string]ids.ULID {
 			shows[SpriteKey(sprite)] = sprite
 		}
 	}
-	tiles := map[string]ids.ULID{}
+	tiles, sprites := map[string]ids.ULID{}, map[string]art.Sprite{}
 	for key, sprite := range shows {
-		var tileID ids.ULID
+		var held art.Sprite
 		if !l.need(sprite, func(document Document) {
-			if held, ok := document.Value.(art.Sprite); ok {
-				tileID = held.Tile
+			if found, ok := document.Value.(art.Sprite); ok {
+				held = found
 			}
-		}) {
+		}) || held.Tile.IsZero() {
 			continue
 		}
-		if !l.need(tileID, func(Document) {}) {
-			continue
+		arrived := true
+		for _, tileID := range held.Tiles() {
+			if !l.need(tileID, func(Document) {}) {
+				arrived = false
+
+				continue
+			}
+			for _, paletteID := range TilePalettes(l.source, tileID) {
+				l.need(paletteID, func(Document) {})
+			}
 		}
-		for _, paletteID := range TilePalettes(l.source, tileID) {
-			l.need(paletteID, func(Document) {})
+		if arrived {
+			tiles[key], sprites[key] = held.Tile, held
 		}
-		tiles[key] = tileID
 	}
 
-	return tiles
+	return tiles, sprites
 }
 
 // TilePalettes returns the palettes a tile is painted from: Default, and

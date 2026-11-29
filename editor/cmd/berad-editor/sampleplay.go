@@ -95,7 +95,7 @@ func sampleSprite(orch *orchestrator.Orchestrator, name string, tile *art.Tile, 
 	if err != nil {
 		return ids.ULID{}, fmt.Errorf("sample %s: %w", name, err)
 	}
-	sprite := &artplugin.SpriteDocument{Sprite: art.Sprite{Tile: tileID, Template: template}}
+	sprite := &artplugin.SpriteDocument{Sprite: art.OneTile(tileID, template)}
 	spriteID, err := orch.CreateDocument(name, sprite)
 	if err != nil {
 		return ids.ULID{}, fmt.Errorf("sample %s: %w", name, err)

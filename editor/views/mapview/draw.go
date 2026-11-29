@@ -201,7 +201,7 @@ func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell C
 	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
 		if part.Ground != "" {
-			s.drawGround(area, part, belowAlpha)
+			s.drawGround(area, part, cell, belowAlpha)
 		}
 	}
 	if top != "" {
@@ -213,8 +213,8 @@ func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell C
 // that shows it, over the window's background, or its flat colour. Behind a
 // wall a cell shows the ground of the cells beside it, a quarter each, as a
 // game draws it (increment 68).
-func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, alpha uint8) {
-	picture, shown := s.sprites.image(part.Ground)
+func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
+	picture, shown := s.sprites.imageAt(part.Ground, cell)
 	if !shown {
 		ui.FillRect(area, part.Rect, tint(part.Ground, alpha))
 
@@ -233,7 +233,7 @@ func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, 
 	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
 		switch {
 		case part.Ground != "":
-			s.drawGround(area, part, fullAlpha)
+			s.drawGround(area, part, cell, fullAlpha)
 		case !s.below.On:
 			ui.FillRect(area, part.Rect, ui.ColorPage())
 		}
@@ -280,7 +280,7 @@ func tint(id string, alpha uint8) color.RGBA {
 func (s *State) drawTop(
 	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, top string, alpha uint8,
 ) {
-	if picture, shown := s.sprites.image(top); shown {
+	if picture, shown := s.sprites.imageAt(top, cell); shown {
 		drawSprite(area, picture, rect, alpha)
 
 		return

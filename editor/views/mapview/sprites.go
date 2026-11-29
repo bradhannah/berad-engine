@@ -3,8 +3,8 @@ package mapview
 import (
 	"fmt"
 	"image"
-	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -22,16 +22,18 @@ import (
 )
 
 // spriteArt is what the Map draws in place of a stand-in's flat colour, the
-// player's disc or an NPC's token: the tile of its sprite, chosen under Shows
-// in the Pixel editor or in the NPC's inspector. Art is kept by what it shows:
-// a stand-in's ID, art.Player, or an NPC's key. Each picture is kept until
-// its tile or a palette changes, so a stroke shows as it is drawn.
+// player's disc or an NPC's token: a tile of its sprite, chosen under Shows
+// in the Pixel editor or in the NPC's inspector. A sprite of several tiles
+// shows on each cell the one that cell chooses, as a game does (increment
+// 70). Each tile's picture is kept until the tile or a palette changes, so
+// a stroke shows as it is drawn.
 type spriteArt struct {
-	pictures map[string]*tileart.Picture
-	// shown is this frame's art by what it shows: only tiles of the project's
-	// tile size, which every zoom level scales uniformly. Art whose tile is
+	pictures map[ids.ULID]*tileart.Picture
+	// shown is this frame's sprite by what it shows, a stand-in's ID,
+	// art.Player or an NPC's key: only sprites whose tiles are all of the
+	// project's tile size, which every zoom level scales uniformly. Art of
 	// another size is not shown.
-	shown map[string]*ebiten.Image
+	shown map[string]art.Sprite
 }
 
 // npcKey is what an NPC's art is kept under.
@@ -94,7 +96,7 @@ func (s *State) placedNPCs(docs frame.Docs) []ids.ULID {
 }
 
 func newSpriteArt() *spriteArt {
-	return &spriteArt{pictures: map[string]*tileart.Picture{}, shown: map[string]*ebiten.Image{}}
+	return &spriteArt{pictures: map[ids.ULID]*tileart.Picture{}, shown: map[string]art.Sprite{}}
 }
 
 // standInSprites returns which sprite shows each stand-in.
@@ -111,16 +113,16 @@ func standInSprites(docs frame.Docs) map[string]ids.ULID {
 	return record
 }
 
-// spriteTile returns a sprite's tile, once the sprite is loaded.
-func spriteTile(docs frame.Docs, sprite ids.ULID) (ids.ULID, bool) {
-	var tile ids.ULID
+// spriteOf returns a sprite, once it is loaded.
+func spriteOf(docs frame.Docs, sprite ids.ULID) (art.Sprite, bool) {
+	var held art.Sprite
 	docs.View(sprite, func(document client.Document) {
 		if spriteDoc, ok := document.Model.(*artplugin.SpriteDocument); ok {
-			tile = spriteDoc.Sprite.Tile
+			held = spriteDoc.Sprite
 		}
 	})
 
-	return tile, !tile.IsZero()
+	return held, !held.Tile.IsZero()
 }
 
 // projectTileSize returns the project's tile size, or the default until the
@@ -141,33 +143,69 @@ func projectTileSize(docs frame.Docs) int {
 // is viewed one at a time.
 func (a *spriteArt) refresh(docs frame.Docs, tileSize int, sprites map[string]ids.ULID) {
 	clear(a.shown)
-	for standIn, sprite := range sprites {
-		tileID, ok := spriteTile(docs, sprite)
+	used := map[ids.ULID]bool{}
+	for standIn, spriteID := range sprites {
+		sprite, ok := spriteOf(docs, spriteID)
 		if !ok {
 			continue
 		}
-		picture, made := a.pictures[standIn]
-		if !made {
-			picture = tileart.NewPicture()
-			a.pictures[standIn] = picture
+		whole := true
+		for _, tileID := range sprite.Tiles() {
+			used[tileID] = true
+			picture, made := a.pictures[tileID]
+			if !made {
+				picture = tileart.NewPicture()
+				a.pictures[tileID] = picture
+			}
+			whole = picture.Refresh(docs, tileID) && picture.Size() == tileSize && whole
 		}
-		if picture.Refresh(docs, tileID) && picture.Size() == tileSize {
-			a.shown[standIn] = picture.Image()
+		if whole {
+			a.shown[standIn] = sprite
 		}
 	}
-	for _, standIn := range slices.Collect(maps.Keys(a.pictures)) {
-		if _, shown := sprites[standIn]; !shown {
-			a.pictures[standIn].Deallocate()
-			delete(a.pictures, standIn)
+	for tileID, picture := range a.pictures {
+		if !used[tileID] {
+			picture.Deallocate()
+			delete(a.pictures, tileID)
 		}
 	}
 }
 
-// image returns the art that shows a stand-in this frame, if a sprite does.
+// image returns the art that shows a stand-in this frame, if a sprite does:
+// its first tile, which is what a character shows.
 func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
-	picture, ok := a.shown[standIn]
+	sprite, ok := a.shown[standIn]
+	if !ok {
+		return nil, false
+	}
 
-	return picture, ok
+	return a.pictures[sprite.Tile].Image(), true
+}
+
+// imageAt returns the art that shows a stand-in on a cell: the tile of its
+// sprite that cell chooses, by the sprite's pattern or at random.
+func (a *spriteArt) imageAt(standIn string, cell Cell) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok {
+		return nil, false
+	}
+
+	return a.pictures[sprite.TileAt(cell.X, cell.Y)].Image(), true
+}
+
+// tileAt answers "tile-at:<stand-in>:<col>,<row>=<number>" for input scripts:
+// whether that cell shows that tile of the stand-in's sprite, counted from
+// one.
+func (a *spriteArt) tileAt(value string) bool {
+	where, want, _ := strings.Cut(value, "=")
+	standIn, cell, _ := strings.Cut(where, ":")
+	sprite, shown := a.shown[standIn]
+	var col, row int
+	if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil || !shown {
+		return false
+	}
+
+	return strconv.Itoa(sprite.IndexAt(col, row)+1) == want
 }
 
 // artParts is how many parts "art:" names after it: a stand-in, a pixel and
@@ -182,10 +220,11 @@ func (a *spriteArt) hasPixel(value string) bool {
 	if len(parts) != artParts {
 		return false
 	}
-	picture, ok := a.pictures[parts[0]]
-	if _, shown := a.shown[parts[0]]; !ok || !shown {
+	sprite, shown := a.shown[parts[0]]
+	if !shown {
 		return false
 	}
+	picture := a.pictures[sprite.Tile]
 	var col, row int
 	if _, err := fmt.Sscanf(parts[1], "%d,%d", &col, &row); err != nil {
 		return false
@@ -228,19 +267,24 @@ func (s *State) syncArt(ctx *frame.Context) {
 			s.subscribe(npcID, ctx)
 		}
 	}
-	for _, sprite := range s.shownSprites(ctx.Docs) {
-		if !exists(sprite) {
+	for _, spriteID := range s.shownSprites(ctx.Docs) {
+		if !exists(spriteID) {
 			continue
 		}
-		s.subscribe(sprite, ctx)
-		tileID, ok := spriteTile(ctx.Docs, sprite)
-		if !ok || !exists(tileID) {
+		s.subscribe(spriteID, ctx)
+		sprite, ok := spriteOf(ctx.Docs, spriteID)
+		if !ok {
 			continue
 		}
-		s.subscribe(tileID, ctx)
-		for _, paletteID := range tileart.Palettes(ctx.Docs, tileID) {
-			if exists(paletteID) {
-				s.subscribe(paletteID, ctx)
+		for _, tileID := range sprite.Tiles() {
+			if !exists(tileID) {
+				continue
+			}
+			s.subscribe(tileID, ctx)
+			for _, paletteID := range tileart.Palettes(ctx.Docs, tileID) {
+				if exists(paletteID) {
+					s.subscribe(paletteID, ctx)
+				}
 			}
 		}
 	}
@@ -295,12 +339,16 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 
 // hasArt answers input scripts waiting for the Map's art:
 // "sprite:<stand-in>" once a sprite's tile is drawn in its place,
+// "tile-at:<stand-in>:<col>,<row>=<number>" for the tile a cell shows,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
 // pixel, and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {
 		return s.showsBehind(value, docs)
+	}
+	if kind == "tile-at" {
+		return s.sprites.tileAt(value)
 	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)

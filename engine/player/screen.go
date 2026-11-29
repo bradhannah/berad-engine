@@ -77,7 +77,7 @@ func NewScreen() *Screen {
 // its art, drawn now from the project's documents.
 func (s *Screen) Start(loaded gameload.Loaded, source gameload.Source) {
 	s.tile, s.npcSprites = loaded.TileSize, loaded.NPCSprites
-	s.art.Draw(source, loaded.Tiles, loaded.TileSize)
+	s.art.Draw(source, loaded.Sprites, loaded.TileSize)
 }
 
 // Art is the art the game shows.
@@ -179,14 +179,15 @@ func (s *Screen) drawCells(played *game.Game, view game.View) {
 // ground of the cells beside it, a quarter each (increment 68).
 func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rectangle) {
 	for _, part := range level.GroundParts(col, row, rect, s.tile) {
-		s.drawGroundPart(part)
+		s.drawGroundPart(part, col, row)
 	}
 }
 
-// drawGroundPart draws part of a cell with a ground: that part of the
-// ground's sprite, or its stand-in's colour. Unassigned ground stays dark.
-func (s *Screen) drawGroundPart(part tilefloor.GroundPart) {
-	if picture, shown := s.art.Image(part.Ground); shown {
+// drawGroundPart draws part of a cell with a ground: that part of the tile
+// of the ground's sprite the cell chooses, or its stand-in's colour.
+// Unassigned ground stays dark.
+func (s *Screen) drawGroundPart(part tilefloor.GroundPart, col, row int) {
+	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
 		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, part.Rect.Min)
 		}
@@ -202,7 +203,7 @@ func (s *Screen) drawGroundPart(part tilefloor.GroundPart) {
 // a wall or a door as a core with an arm towards each neighbour it joins,
 // and pickups smaller.
 func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectangle, top string) {
-	if picture, shown := s.art.Image(top); shown {
+	if picture, shown := s.art.ImageAt(top, col, row); shown {
 		drawArt(s.canvas, picture, rect.Min)
 
 		return

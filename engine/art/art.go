@@ -33,10 +33,12 @@ const (
 // Format versions this package writes. Version 2 of palettes added labels
 // and moved colours' shadow records, of tiles loose colours, and of sprites
 // the template a sprite is drawn to; each reads version 1 unchanged.
+// Version 3 of sprites added further tiles and how a cell chooses among
+// them (increment 70), and reads versions 1 and 2 unchanged.
 const (
 	PaletteVersion  = 2
 	TileVersion     = 2
-	SpriteVersion   = 2
+	SpriteVersion   = 3
 	SettingsVersion = 1
 	StandInsVersion = 1
 )
@@ -134,7 +136,12 @@ func unchanged() map[int]content.Migration {
 
 // SpriteFormat returns the sprite format registration.
 func SpriteFormat() content.Format {
-	return content.Format{Name: SpriteFormatName, Current: SpriteVersion, Migrations: unchanged()}
+	same := func(data json.RawMessage) (json.RawMessage, error) { return data, nil }
+	const first, second = 1, 2
+
+	return content.Format{
+		Name: SpriteFormatName, Current: SpriteVersion, Migrations: map[int]content.Migration{first: same, second: same},
+	}
 }
 
 // SettingsFormat returns the art settings format registration.
