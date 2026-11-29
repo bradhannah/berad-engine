@@ -16,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
@@ -35,7 +36,7 @@ func sectionNew(section string) string {
 	return map[string]string{
 		sectionZones: newZone, sectionWorkflows: newWorkflow, sectionNPCs: newNPC,
 		sectionAudio: newSound, sectionSprites: newSprite, sectionPalettes: newPalette,
-		sectionTemplates: newTemplate,
+		sectionTemplates: newTemplate, sectionDefinitions: newDefinitionPrefix + string(tiles.KindGround),
 	}[section]
 }
 
@@ -43,7 +44,7 @@ func sectionNew(section string) string {
 func newSection(item string) string {
 	for _, section := range []string{
 		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionPalettes,
-		sectionTemplates,
+		sectionTemplates, sectionDefinitions,
 	} {
 		if sectionNew(section) == item {
 			return section
@@ -59,7 +60,7 @@ func sectionFormat(section string) string {
 	return map[string]string{
 		sectionZones: zone.FormatName, sectionWorkflows: flow.FormatName, sectionNPCs: npc.FormatName,
 		sectionSprites: art.SpriteFormatName, sectionPalettes: art.PaletteFormatName,
-		sectionTemplates: artplugin.TemplateFormatName,
+		sectionTemplates: artplugin.TemplateFormatName, sectionDefinitions: tiles.FormatName,
 	}[section]
 }
 
@@ -67,6 +68,7 @@ func sectionFormat(section string) string {
 func formatSection(format string) string {
 	for _, section := range []string{
 		sectionZones, sectionWorkflows, sectionNPCs, sectionSprites, sectionPalettes, sectionTemplates,
+		sectionDefinitions,
 	} {
 		if sectionFormat(section) == format {
 			return section

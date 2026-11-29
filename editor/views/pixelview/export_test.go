@@ -47,3 +47,6 @@ var (
 	ShapePixels = shapePixels
 	Regular     = regular
 )
+
+// UsedBy is what the panel lists under Used by.
+func (s *State) UsedBy(docs frame.Docs) []string { return s.usedByLines(docs) }

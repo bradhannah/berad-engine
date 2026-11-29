@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/bradhannah/berad-engine/editor/model"
 	"github.com/bradhannah/berad-engine/editor/orchestrator"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/engine/art"
@@ -14,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // What makes the sample playable with Launch (increment 14): a player start
@@ -189,16 +192,18 @@ func samplePlayers(orch *orchestrator.Orchestrator, sample sampleArt) (ids.ULID,
 	if err != nil {
 		return ids.ULID{}, fmt.Errorf("sample clerk: %w", err)
 	}
-	err = orch.ChangeDocument(art.StandInsID(), func(document model.Document) error {
-		standIns, ok := document.(*artplugin.StandInsDocument)
+	if err := sampleShows(orch, brickShows, shows[brickShows]); err != nil {
+		return ids.ULID{}, fmt.Errorf("sample sprites: %w", err)
+	}
+	if err := sampleShows(orch, upperWalls, ids.ULID{}); err != nil {
+		return ids.ULID{}, fmt.Errorf("sample sprites: %w", err)
+	}
+	err = orch.ChangeDocument(game.SettingsID(), func(document model.Document) error {
+		settings, ok := document.(*gameplugin.SettingsDocument)
 		if !ok {
-			return fmt.Errorf("%w: the stand-in sprites", errSample)
+			return fmt.Errorf("%w: the game settings", errSample)
 		}
-		for _, shown := range []string{brickShows, art.Player} {
-			if _, err := standIns.Sprites.Set(shown, shows[shown]); err != nil {
-				return fmt.Errorf("sample shows %s: %w", shown, err)
-			}
-		}
+		settings.Settings.Player = shows[art.Player]
 
 		return nil
 	})
@@ -207,6 +212,41 @@ func samplePlayers(orch *orchestrator.Orchestrator, sample sampleArt) (ids.ULID,
 	}
 
 	return clerkID, nil
+}
+
+// upperWalls is the wall the sample's upper floor is built of, which has no
+// sprite.
+const upperWalls = "wall.b"
+
+// sampleShows has a sprite show one of the project's first definitions, by
+// the name floors hold for it. A lettered wall family, which a new project
+// does not start with, is made first, under the ID it always has; a zero
+// sprite only makes sure the definition is there.
+func sampleShows(orch *orchestrator.Orchestrator, key string, sprite ids.ULID) error {
+	documentID, known := tiles.BuiltInID(key)
+	standIn, _ := tiles.Lookup(key)
+	if !known {
+		return fmt.Errorf("%w: no stand-in is called %s", errSample, key)
+	}
+	err := orch.ChangeDocument(documentID, func(document model.Document) error {
+		held, ok := document.(*definition.Document)
+		if !ok {
+			return fmt.Errorf("%w: the definition of %s", errSample, key)
+		}
+		if !sprite.IsZero() {
+			held.Definition.Sprite = sprite
+		}
+
+		return nil
+	})
+	if !errors.Is(err, orchestrator.ErrUnknownDocument) {
+		return err //nolint:wrapcheck // Named by its caller.
+	}
+	standIn.Sprite = sprite
+
+	made := &definition.Document{Definition: standIn}
+
+	return orch.CreateDocumentAt(documentID, standIn.Name, made) //nolint:wrapcheck // Named by its caller.
 }
 
 // samplePlace puts the clerk by the desk, the hum in the building, the

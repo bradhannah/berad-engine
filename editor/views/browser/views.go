@@ -43,6 +43,8 @@ func viewsOf(place string) []string {
 	switch kindOfPlace(place) {
 	case sectionSprites, sectionPalettes, sectionTemplates:
 		return []string{viewPictures, viewRows, viewPreview}
+	case sectionDefinitions:
+		return []string{viewRows, viewPictures, viewPreview}
 	case sectionNPCs, sectionZones:
 		return []string{viewCards, viewRows, viewPreview}
 	case sectionWorkflows:

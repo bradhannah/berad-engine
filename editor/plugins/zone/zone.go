@@ -466,5 +466,6 @@ func Plugin() plugin.Plugin {
 			SetPath{}, SetNotes{}, SetLoop{},
 		}, stateplugin.OwnerEdits("zone", zone.FormatName, owned)...),
 		Required: nil,
+		Starters: nil,
 	}
 }

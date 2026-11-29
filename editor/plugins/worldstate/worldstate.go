@@ -445,5 +445,6 @@ func Plugin() plugin.Plugin {
 			ID: worldstate.ID(), Format: worldstate.FormatName, Name: worldstate.Name, Data: emptyState,
 			ReadOnly: false,
 		}},
+		Starters: nil,
 	}
 }

@@ -43,6 +43,7 @@ func TestEditsMeetUndoContract(t *testing.T) {
 	}{
 		{gameplugin.SetScreen{}, encode(t, gameplugin.ScreenArgs{Columns: 15, Rows: 11})},
 		{gameplugin.SetStart{}, encode(t, gameplugin.StartArgs{Start: start})},
+		{gameplugin.SetPlayer{}, encode(t, gameplugin.PlayerArgs{Sprite: id(7)})},
 	} {
 		if err := model.VerifyUndo(document, check.kind, check.args, registry.Edit); err != nil {
 			t.Fatalf("%s: %v", check.kind.Name(), err)
@@ -55,8 +56,9 @@ func TestEditsMeetUndoContract(t *testing.T) {
 		t.Fatalf("settings %+v", document.Settings)
 	}
 	references := document.References()
-	if len(references) != 2 || references[0].Document != id(1) || references[1].Document != id(2) {
-		t.Fatalf("the start refers to its zone and floor: %+v", references)
+	if len(references) != 3 || references[0].Document != id(1) || references[1].Document != id(2) ||
+		references[2].Document != id(7) || document.Settings.Player != id(7) {
+		t.Fatalf("the settings refer to the start's zone and floor and the player's sprite: %+v", references)
 	}
 	even := encode(t, gameplugin.ScreenArgs{Columns: 16, Rows: 11})
 	if _, err := (gameplugin.SetScreen{}).Apply(document, even); !errors.Is(err, model.ErrArgs) {

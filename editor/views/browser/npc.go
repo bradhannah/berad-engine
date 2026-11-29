@@ -26,6 +26,8 @@ const (
 	panelGap    = 18
 	noBehaviour = "none"
 	noSprite    = "none"
+	// spriteList is the ID of the list in a dialog that chooses a sprite.
+	spriteList = "sprites"
 )
 
 // npcPanel is the inspector's part for a selected NPC: the zone it lives in
@@ -183,7 +185,7 @@ func (s *State) updateNPC(input *ui.Input, ctx *frame.Context) {
 func (s *State) chooseSprite(ctx *frame.Context) {
 	found, _ := s.npcOf(ctx.Docs, s.npc.npc)
 	s.choose(ctx, npcChoice{
-		title: "Which sprite does this NPC show?", list: "sprites", none: noSprite,
+		title: "Which sprite does this NPC show?", list: spriteList, none: noSprite,
 		noneLabel: "No sprite", format: art.SpriteFormatName, icon: ui.IconSprite, kind: dialogSprite,
 	}, found.Sprite)
 }

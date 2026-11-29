@@ -239,7 +239,7 @@ func (o *Orchestrator) load() error {
 	unreadFiles := slices.Clone(o.project.unread)
 	o.folders = o.foldersOnDisk(dirs)
 	beforeZones := o.decodeStored(stored)
-	if err := o.addRequired(); err != nil {
+	if err := o.startProject(); err != nil {
 		return err
 	}
 	entries, skipped, replayErr := o.replay()
@@ -249,7 +249,7 @@ func (o *Orchestrator) load() error {
 		o.project.unread = unreadFiles
 		o.folders = o.foldersOnDisk(dirs)
 		beforeZones = o.decodeStored(stored)
-		if err := o.addRequired(); err != nil {
+		if err := o.startProject(); err != nil {
 			return err
 		}
 	}
@@ -396,16 +396,27 @@ func (o *Orchestrator) Documents() ([]DocumentInfo, error) {
 
 // CreateDocument adds a new document and saves it immediately. Call before Run.
 func (o *Orchestrator) CreateDocument(name string, document model.Document) (ids.ULID, error) {
-	if o.running.Load() {
-		return ids.ULID{}, ErrRunning
-	}
-	documentType, ok := o.cfg.Registry.Document(document.Format())
-	if !ok {
-		return ids.ULID{}, fmt.Errorf("%w: %s", content.ErrUnknownFormat, document.Format())
-	}
 	documentID, err := o.ids.New()
 	if err != nil {
 		return ids.ULID{}, fmt.Errorf("document id: %w", err)
+	}
+
+	return documentID, o.CreateDocumentAt(documentID, name, document)
+}
+
+// CreateDocumentAt adds a new document under an ID that is the same in
+// every project, such as a built-in stand-in's own definition, and saves it
+// immediately. It refuses an ID the project already holds. Call before Run.
+func (o *Orchestrator) CreateDocumentAt(documentID ids.ULID, name string, document model.Document) error {
+	if o.running.Load() {
+		return ErrRunning
+	}
+	documentType, ok := o.cfg.Registry.Document(document.Format())
+	if !ok {
+		return fmt.Errorf("%w: %s", content.ErrUnknownFormat, document.Format())
+	}
+	if _, holds := o.docs[documentID]; holds || documentID.IsZero() {
+		return fmt.Errorf("%w: %s is already held", model.ErrArgs, documentID)
 	}
 	path := documentPath(document.Format(), "", name, documentID)
 	entry := &documentEntry{
@@ -420,12 +431,12 @@ func (o *Orchestrator) CreateDocument(name string, document model.Document) (ids
 		unknown:  nil,
 	}
 	if err := o.save(entry); err != nil {
-		return ids.ULID{}, err
+		return err
 	}
 	o.docs[documentID] = entry
 	o.buildIndex()
 
-	return documentID, nil
+	return nil
 }
 
 // ChangeDocument changes a document in place and saves it immediately, for

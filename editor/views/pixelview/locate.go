@@ -21,11 +21,8 @@ import (
 func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	s.layout(docs)
 	kind, value, _ := strings.Cut(name, ":")
-	if kind == "menu" && s.templateMenu.IsOpen() {
-		return s.templateMenu.Locate(value)
-	}
 	if kind == "menu" {
-		return s.showsMenu.Locate(value)
+		return s.templateMenu.Locate(value)
 	}
 	switch kind {
 	case "ui":
@@ -98,7 +95,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		return at, true
 	}
 	buttons := append([]*ui.Button{
-		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.shows, s.templateChoice, s.clearThem, s.outline, s.solid,
+		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.templateChoice, s.clearThem, s.outline, s.solid,
 	}, s.strip.buttons()...)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
@@ -146,7 +143,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case "pixel":
 		return s.hasPixel(value, docs)
 	case "shows":
-		return s.shownStandIn(docs) == value
+		return s.shows(docs, value)
 	case "template":
 		return s.templateName(docs) == value
 	case "painted":

@@ -142,6 +142,9 @@ func (l *loader) settings(project *game.Project, from *game.Start) {
 	l.need(game.SettingsID(), func(document Document) {
 		if settings, ok := document.Value.(game.Settings); ok {
 			project.Settings = settings
+			if !settings.Player.IsZero() {
+				l.standIns[art.Player] = settings.Player
+			}
 		}
 	})
 	if from != nil {
@@ -190,7 +193,7 @@ func (l *loader) definitions(project *game.Project) {
 			if !ok {
 				return
 			}
-			definition = definition.Held(documentID, l.source.Name(documentID))
+			definition = definition.Held(documentID, document.Name)
 			held = append(held, definition)
 			if !definition.Sprite.IsZero() {
 				l.standIns[definition.ID] = definition.Sprite
@@ -275,8 +278,9 @@ func (l *loader) art() int {
 		if standIns, ok := document.Value.(*art.StandInSprites); ok {
 			for _, standIn := range standIns.StandIns() {
 				// A project with definitions of its own takes only the
-				// player's sprite from the record.
-				if l.owns && standIn != art.Player {
+				// player's sprite from the record, and that only while
+				// its settings name none.
+				if _, chosen := l.standIns[standIn]; chosen || (l.owns && standIn != art.Player) {
 					continue
 				}
 				l.standIns[standIn], _ = standIns.Sprite(standIn)

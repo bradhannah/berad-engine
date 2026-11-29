@@ -19,6 +19,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/content"
 	"github.com/bradhannah/berad-engine/engine/game"
+	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
@@ -163,17 +164,32 @@ func TestHeadlessOpenCreatesAndSavesSample(t *testing.T) {
 	if want, _ := art.DefaultPalette(); err != nil || !defaults.Equal(want) {
 		t.Fatalf("Default is saved as the engine made it: %v", err)
 	}
-	standIns, err := art.DecodeStandInSprites(readEnvelope(t, project, "standin-sprites/*.json").Data)
-	if shown, ok := standIns.Sprite("pickup.small"); err != nil || !ok || shown != lantern.ID {
-		t.Fatalf("the lantern shows the small pickup: %v %v %v", shown, ok, err)
+	if shown := shownBy(t, project, "small-pickup"); shown != lantern.ID {
+		t.Fatalf("the lantern shows the small pickup: %v", shown)
 	}
-	checkSamplePlays(t, project, ground, zoneDoc.(*zoneplugin.Document).Zone, standIns)
+	standIns, err := art.DecodeStandInSprites(readEnvelope(t, project, "standin-sprites/*.json").Data)
+	if err != nil || len(standIns.StandIns()) != 0 {
+		t.Fatalf("the record of stand-in sprites is left empty: %v %v", standIns, err)
+	}
+	checkSamplePlays(t, project, ground, zoneDoc.(*zoneplugin.Document).Zone)
+}
+
+// shownBy returns the sprite that shows one of a project's definitions, read
+// from its saved file, named as its file is.
+func shownBy(t *testing.T, project, file string) ids.ULID {
+	t.Helper()
+	held, err := tiles.Decode(readEnvelope(t, project, "definitions/"+file+"--*.json").Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return held.Sprite
 }
 
 // checkSamplePlays checks what Launch plays in the sample: a player start
 // inside the door, brick walls, figures for the player and the clerk by the
 // desk, the hum in the building and the tune throughout.
-func checkSamplePlays(t *testing.T, project string, ground *floor.Floor, sampleZone *zone.Zone, standIns *art.StandInSprites) {
+func checkSamplePlays(t *testing.T, project string, ground *floor.Floor, sampleZone *zone.Zone) {
 	t.Helper()
 	settings, err := game.DecodeSettings(readEnvelope(t, project, "game-settings/*.json").Data)
 	if err != nil || settings.Start.Col != 0 || settings.Start.Row != 2 || settings.Start.Floor != sampleZone.Floors()[0] {
@@ -187,10 +203,13 @@ func checkSamplePlays(t *testing.T, project string, ground *floor.Floor, sampleZ
 	}
 	brick := readEnvelope(t, project, "sprites/brick--*.json")
 	hero := readEnvelope(t, project, "sprites/hero--*.json")
-	if shown, _ := standIns.Sprite("wall.a"); shown != brick.ID {
+	if shown := shownBy(t, project, "wall-family-a"); shown != brick.ID {
 		t.Fatal("brick shows the walls of family A")
 	}
-	if shown, _ := standIns.Sprite(art.Player); shown != hero.ID {
+	if shown := shownBy(t, project, "wall-family-b"); !shown.IsZero() {
+		t.Fatal("the upper floor's walls have a definition, and no sprite")
+	}
+	if settings.Player != hero.ID {
 		t.Fatal("the hero shows the player")
 	}
 	clerk, err := npc.Decode(readEnvelope(t, project, "npcs/clerk--*.json").Data)
@@ -425,6 +444,17 @@ func runEditor(t *testing.T, binary, project string, panes scripts) {
 	runEditorWith(t, binary, project, panes)
 }
 
+// showWith is the project browser choosing the sprite that shows one of the
+// project's definitions (increment 71): in Definitions, the definition is
+// selected, Choose… asks which sprite, and Use takes the one named.
+func showWith(definition, sprite string) []step {
+	return script(
+		click("place:Definitions"), must("row:"+definition, 600), click("row:"+definition), wait(10),
+		click("ui:definition-choose-sprite"), must("state:dialog-row="+sprite, 300), click("row:"+sprite), wait(5),
+		click("ui:use"), wait(30),
+	)
+}
+
 // openZone is the project browser opening the sample zone in a Map: the
 // editor opens with the project browser alone.
 func openZone() []step {
@@ -502,7 +532,10 @@ func TestMapPaintsDrawsAndUndoes(t *testing.T) {
 
 // TestWallFamiliesForARoomAndARun selects a room by double-clicking inside it
 // and changes its walls' family in one go; then, on the upper floor, selects
-// a connected run of walls by clicking one and changes that run.
+// a connected run of walls by clicking one and changes that run. The room
+// takes the upper floor's family: a lettered family is a definition of the
+// project only where a floor uses it (increment 71), and the sample's
+// floors use two.
 func TestWallFamiliesForARoomAndARun(t *testing.T) {
 	requireGUI(t)
 	binary := buildEditor(t)
@@ -510,7 +543,7 @@ func TestWallFamiliesForARoomAndARun(t *testing.T) {
 	shot := filepath.Join(t.TempDir(), "upper.png")
 	mapScript := script(
 		expect("state:loaded", 600), wait(5),
-		keys("S"), doubleClick("cell:0,0"), wait(5), click("tile:wall.c"), wait(20),
+		keys("S"), doubleClick("cell:0,0"), wait(5), click("tile:wall.b"), wait(20),
 		keys("PageUp"), expect("state:floor:2", 300), expect("state:loaded", 300), wait(10),
 		click("cell:-6,-4"), wait(5), click("tile:wall"), wait(20),
 		shoot(shot), wait(10), quit(),
@@ -520,7 +553,7 @@ func TestWallFamiliesForARoomAndARun(t *testing.T) {
 	ground, _ := readFloor(t, project, "ground-floor")
 	upper, _ := readFloor(t, project, "upper-floor")
 	for _, cell := range buildingWalls() {
-		if got := cellOf(t, ground, tilefloor.LayerTop, cell[0], cell[1]); got != "wall.c" {
+		if got := cellOf(t, ground, tilefloor.LayerTop, cell[0], cell[1]); got != "wall.b" {
 			t.Fatalf("room wall %v = %q, want the new family", cell, got)
 		}
 	}
@@ -776,7 +809,8 @@ func TestSpriteShowsOnTheMap(t *testing.T) {
 	browserScript := script(
 		openZone(), wait(30),
 		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
-		must("row:Sprite 1", 300), wait(30), click("ui:open"), quitWhenAlone(),
+		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(30),
+		showWith("Small pickup", "Sprite 1"), quitWhenAlone(),
 	)
 	ramp := func(name, colour, opacity string) []step {
 		return script(
@@ -797,8 +831,7 @@ func TestSpriteShowsOnTheMap(t *testing.T) {
 	)
 	spriteScript := script(
 		must("state:loaded", 600), wait(5),
-		click("ui:shows"), must("menu:standin:pickup.small", 60), click("menu:standin:pickup.small"),
-		must("state:shows:pickup.small", 120),
+		must("state:shows:pickup.small", 1200),
 		click("swatch:gloomy / glass 1"), must("state:color:gloomy / glass 1", 60), click("ui:edit-palette"),
 		must("swatch:gloomy / ink 1", 1200), click("swatch:gloomy / ink 1"),
 		drag("pixel:0,4", "pixel:23,4"), must("state:pixel:23,4:gloomy / ink 1", 120),
@@ -833,12 +866,8 @@ func TestSpriteShowsOnTheMap(t *testing.T) {
 		t.Fatalf("the floor shows through the glass: %d pixels", got)
 	}
 	sprite := readEnvelope(t, project, "sprites/sprite-1--*.json")
-	standIns, err := art.DecodeStandInSprites(readEnvelope(t, project, "standin-sprites/*.json").Data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shown, ok := standIns.Sprite("pickup.small"); !ok || shown != sprite.ID {
-		t.Fatalf("Sprite 1 shows the small pickup: %s %v", shown, ok)
+	if shown := shownBy(t, project, "small-pickup"); shown != sprite.ID {
+		t.Fatalf("Sprite 1 shows the small pickup: %s", shown)
 	}
 	t.Logf("screenshots: %s %s %s %s %s", lanternShot, stroke, recoloured, glassShot, paletteShot)
 }

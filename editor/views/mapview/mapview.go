@@ -1785,7 +1785,7 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 		case "tool":
 			return s.toolList.Locate(value)
 		case "tile":
-			return s.tileList.Locate(value)
+			return s.locateTile(value)
 		case "npc":
 			return s.locateNPC(value)
 		}
@@ -1799,6 +1799,22 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 	s.layoutWidgets(docs)
 
 	return find()
+}
+
+// locateTile finds a definition in the list of the tool in hand by the ID
+// floors hold for it, or else by its name, as a script names one its author
+// made, whose ID is its document's.
+func (s *State) locateTile(value string) (image.Point, bool) {
+	if point, found := s.tileList.Locate(value); found {
+		return point, true
+	}
+	for _, row := range s.tileList.Rows {
+		if row.Label == value && !row.Heading {
+			return s.tileList.Locate(row.ID)
+		}
+	}
+
+	return image.Pt(0, 0), false
 }
 
 // locateInspector finds a widget for an input script, scrolling the

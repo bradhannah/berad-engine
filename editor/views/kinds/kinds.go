@@ -6,6 +6,8 @@
 package kinds
 
 import (
+	"slices"
+
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
@@ -35,8 +37,33 @@ func Documents(docs frame.Docs) []ids.ULID {
 	return listed
 }
 
+// Watched lists the documents a view subscribes to so as to read floors by
+// the project's definitions: each definition, and the order they are
+// listed in.
+func Watched(docs frame.Docs) []ids.ULID {
+	return append(Documents(docs), definition.OrderID())
+}
+
+// order returns the place each definition has in the order its author
+// keeps them in, by the name floors hold for it.
+func order(docs frame.Docs) map[string]int {
+	places := map[string]int{}
+	docs.View(definition.OrderID(), func(document client.Document) {
+		if kept, ok := document.Model.(*definition.OrderDocument); ok {
+			for place, name := range kept.Listed {
+				places[name] = place
+			}
+		}
+	})
+
+	return places
+}
+
 // All returns the project's definitions that have arrived, each named as
-// its document is and known by the name floors hold for it.
+// its document is and known by the name floors hold for it. They come in
+// the order their author keeps them in, which the first definitions start
+// in the order the built-in stand-ins had; one not yet given a place comes
+// after those, in the order the project index lists it.
 func All(docs frame.Docs) []Held {
 	listed := Documents(docs)
 	held := make([]Held, 0, len(listed))
@@ -49,6 +76,15 @@ func All(docs frame.Docs) []Held {
 			}
 		})
 	}
+	places := order(docs)
+	placeOf := func(each Held) int {
+		if place, placed := places[each.Definition.ID]; placed {
+			return place
+		}
+
+		return len(places)
+	}
+	slices.SortStableFunc(held, func(one, other Held) int { return placeOf(one) - placeOf(other) })
 
 	return held
 }

@@ -365,5 +365,6 @@ func Plugin() plugin.Plugin {
 				Data: art.NewStandInSprites().Encode, ReadOnly: false,
 			},
 		},
+		Starters: nil,
 	}
 }

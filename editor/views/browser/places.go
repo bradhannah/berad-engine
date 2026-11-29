@@ -35,6 +35,7 @@ const (
 func placeKinds() []string {
 	return []string{
 		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionPalettes, sectionTemplates,
+		sectionDefinitions,
 	}
 }
 

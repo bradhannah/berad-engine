@@ -11,6 +11,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
@@ -29,7 +30,7 @@ func typeLabel(format string) string {
 	return map[string]string{
 		zone.FormatName: "zone", flow.FormatName: "workflow", npc.FormatName: npcLabel,
 		art.SpriteFormatName: "sprite", art.PaletteFormatName: "palette",
-		artplugin.TemplateFormatName: "template",
+		artplugin.TemplateFormatName: "template", tiles.FormatName: "definition",
 	}[format]
 }
 
@@ -38,7 +39,7 @@ func typeIcon(format string) ui.Icon {
 	return map[string]ui.Icon{
 		zone.FormatName: ui.IconZone, flow.FormatName: ui.IconWorkflow, npc.FormatName: ui.IconNPC,
 		art.SpriteFormatName: ui.IconSprite, art.PaletteFormatName: ui.IconPalette,
-		artplugin.TemplateFormatName: ui.IconTemplate,
+		artplugin.TemplateFormatName: ui.IconTemplate, tiles.FormatName: ui.IconGround,
 	}[format]
 }
 

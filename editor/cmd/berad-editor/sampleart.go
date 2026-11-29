@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/bradhannah/berad-engine/editor/model"
 	"github.com/bradhannah/berad-engine/editor/orchestrator"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/engine/art"
@@ -112,18 +111,7 @@ func sampleLantern(orch *orchestrator.Orchestrator) (sampleArt, error) {
 	if err != nil {
 		return none, fmt.Errorf("sample lantern: %w", err)
 	}
-	err = orch.ChangeDocument(art.StandInsID(), func(document model.Document) error {
-		standIns, ok := document.(*artplugin.StandInsDocument)
-		if !ok {
-			return fmt.Errorf("%w: the stand-in sprites", errSample)
-		}
-		if _, err := standIns.Sprites.Set(lanternShows, spriteID); err != nil {
-			return fmt.Errorf("lantern shows %s: %w", lanternShows, err)
-		}
-
-		return nil
-	})
-	if err != nil {
+	if err := sampleShows(orch, lanternShows, spriteID); err != nil {
 		return none, fmt.Errorf("sample lantern: %w", err)
 	}
 

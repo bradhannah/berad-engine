@@ -353,6 +353,22 @@ under consideration), **open** (undecided).
   later.
 - **Agreed:** stand-ins are **built in** for now; editable definitions arrive
   with the definition editor.
+- **Agreed (2026-11-29):** **definitions are the project's own.** Its author
+  asked on 2026-11-28 "to be able to dynamicaly describe create different
+  wall types, ground types etc.", and on 2026-11-29 for "a new project
+  resource type where we have specific menus for configuring them". The
+  Project window has a place, Definitions, listing the grounds, walls,
+  doors, stairs and pickups; each is a document with a name, a folder and
+  tags. Its inspector shows only what fits its kind: a ground can be walked
+  on or not and can block sight, a wall always blocks walking and can block
+  sight, a door is walked through, stairs lead up or down, a pickup is
+  small or medium. Each has a flat colour and the sprite that shows it,
+  chosen there. A project made before opens with the built-in ten as its
+  own, each keeping the name its floors hold, and a lettered wall family
+  only where a floor uses it. A definition a map uses is not deleted. The
+  Pixel editor's Shows menu is gone: it says what a sprite is used by, and
+  the sprite that shows the player is chosen in Settings. See
+  [increment 71](increments/0071-definitions.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

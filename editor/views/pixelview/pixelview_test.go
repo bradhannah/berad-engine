@@ -13,6 +13,8 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/model"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	"github.com/bradhannah/berad-engine/editor/plugins/definition"
+	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
@@ -21,7 +23,9 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
 	"github.com/bradhannah/berad-engine/editor/views/pixelview"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 const tileSize = 8
@@ -495,59 +499,58 @@ func itoa(value int) string {
 	return string(rune('0' + value))
 }
 
-// TestShowsChoosesTheStandInItReplaces makes the sprite show the small
-// pickup, then the medium pickup, taking it over from Chest in one step that
-// also puts the small pickup back to its flat colour, then nothing. Walls
-// are offered too.
-func TestShowsChoosesTheStandInItReplaces(t *testing.T) {
+// TestUsedBySaysWhatASpriteShows lists what a sprite shows, to read and not
+// to choose (increment 71). In a project not yet given its first
+// definitions, that is what the record of stand-in sprites says. In one
+// with definitions of its own, it is the definitions that chose the sprite,
+// in their order, and the player when the game's settings did; the record
+// is no longer read.
+func TestUsedBySaysWhatASpriteShows(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	if !f.has("shows:") {
-		t.Fatal("a new sprite shows nothing")
+	if !f.has("shows:") || f.state.UsedBy(f.docs)[0] != "Nothing uses this sprite yet." {
+		t.Fatalf("a new sprite shows nothing: %v", f.state.UsedBy(f.docs))
 	}
-	f.click("ui:shows")
-	if _, offered := f.state.Locate("menu:standin:wall.a", f.docs); !offered {
-		t.Fatal("a wall family can be shown by a sprite")
+	f.docs.View(art.StandInsID(), func(document client.Document) {
+		if _, err := document.Model.(*artplugin.StandInsDocument).Sprites.Set("pickup.small", spriteID); err != nil {
+			t.Fatal(err)
+		}
+	})
+	f.docs.Touch(art.StandInsID())
+	if used := f.state.UsedBy(f.docs); !f.has("shows:pickup.small") || len(used) != 1 || used[0] != "Small pickup · a pickup" {
+		t.Fatalf("with no definitions of its own, the record says what it shows: %v", used)
 	}
-	f.click("menu:standin:pickup.small")
-	f.applyAll()
-	if !f.has("shows:pickup.small") || f.status() != "Shows Small pickup on every map" {
-		t.Fatalf("shows the small pickup: %q", f.status())
+
+	meadowID, brickID, otherID := frametest.ID(70), frametest.ID(71), frametest.ID(72)
+	meadow, brick := definition.New(tiles.KindGround, 0x88cc66), definition.New(tiles.KindWall, 0x9b5a48)
+	meadow.Definition.ID, meadow.Definition.Sprite, brick.Definition.Sprite = "grass", spriteID, spriteID
+	f.docs.Put(meadowID, "Meadow", meadow)
+	f.docs.Put(brickID, "Old brick", brick)
+	f.docs.Put(otherID, "Road", definition.New(tiles.KindGround, 0xa8aba4))
+	f.docs.Put(game.SettingsID(), game.SettingsName, &gameplugin.SettingsDocument{Settings: game.Settings{
+		Columns: game.DefaultColumns, Rows: game.DefaultRows, Player: spriteID,
+	}})
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		index := document.Model.(*project.Index)
+		*index = *project.NewIndex(append(index.Entries(),
+			project.Entry{ID: meadowID, Name: "Meadow", Format: tiles.FormatName},
+			project.Entry{ID: brickID, Name: "Old brick", Format: tiles.FormatName},
+			project.Entry{ID: otherID, Name: "Road", Format: tiles.FormatName}))
+	})
+	f.docs.Touch(project.IndexID())
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	used := f.state.UsedBy(f.docs)
+	if len(used) != 3 || used[0] != "The player" || used[1] != "Meadow · a ground" || used[2] != "Old brick · a wall" {
+		t.Fatalf("the player and the two definitions that chose it: %v", used)
 	}
-	before := len(f.requests.Commands)
-	f.click("ui:shows")
-	f.click("menu:standin:pickup.medium")
-	sent := f.requests.Commands[before:]
-	var cleared, set artplugin.StandInArgs
-	if len(sent) != 2 || sent[0].Command.Gesture != sent[1].Command.Gesture ||
-		sent[0].Decode(&cleared) != nil || sent[1].Decode(&set) != nil {
-		t.Fatalf("one step of two commands: %+v", sent)
-	}
-	if cleared.StandIn != "pickup.small" || !cleared.Sprite.IsZero() || set.StandIn != "pickup.medium" ||
-		set.Sprite != spriteID {
-		t.Fatalf("cleared %+v, set %+v", cleared, set)
-	}
-	f.applyAll()
-	if !f.has("shows:pickup.medium") || !strings.Contains(f.status(), "in place of Chest") {
-		t.Fatalf("takes over the medium pickup: %q", f.status())
-	}
-	f.click("ui:shows")
-	f.click("menu:standin:")
-	f.applyAll()
-	if !f.has("shows:") || f.status() != "Shows nothing: Medium pickup is its flat colour again" {
-		t.Fatalf("shows nothing: %q", f.status())
-	}
-	f.click("ui:shows")
-	f.click("menu:standin:player")
-	f.applyAll()
-	if !f.has("shows:player") || f.status() != "Shows the player" {
-		t.Fatalf("shows the player: %q", f.status())
+	if !f.has("shows:player") || !f.has("shows:grass") || !f.has("shows:"+brickID.String()) || f.has("shows:pickup.small") {
+		t.Fatal("it shows the player, the ground by its old name and the wall by its document, and not what the record said")
 	}
 }
 
 // TestALongPaletteScrolls gives gloomy sixteen more ramps of sixteen shades,
 // too many to fit. The swatches scroll with the wheel, between the top and
-// their last row, while Edit palette… and Shows stay below them; a swatch out
+// their last row, while Edit palette… and Template stay below them; a swatch out
 // of view is scrolled to and chosen.
 func TestALongPaletteScrolls(t *testing.T) {
 	t.Parallel()
@@ -584,7 +587,7 @@ func TestALongPaletteScrolls(t *testing.T) {
 		t.Fatal("the last swatch is chosen")
 	}
 	area = f.state.PanelArea()
-	for _, widget := range []string{"ui:edit-palette", "ui:shows"} {
+	for _, widget := range []string{"ui:edit-palette", "ui:template-choice"} {
 		if at := f.at(widget); at.Y <= area.Max.Y {
 			t.Fatalf("%s stays below the swatches: %v, area %v", widget, at, area)
 		}

@@ -31,6 +31,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/window"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
 
@@ -240,8 +241,8 @@ func openConfig(options openOptions, stderr io.Writer) (orchestrator.Config, fun
 
 // ensureDocuments returns the first zone by name, creating the sample project,
 // with its audio, in an empty project when asked to. A project is empty when
-// it holds only the documents every project holds; without the sample it
-// opens as it is, with no zone.
+// it holds only the documents every project holds and the definitions every
+// project starts with; without the sample it opens as it is, with no zone.
 func ensureDocuments(
 	orch *orchestrator.Orchestrator, registry *plugin.Registry, sample bool, projectDir string,
 ) (ids.ULID, error) {
@@ -250,7 +251,9 @@ func ensureDocuments(
 		return ids.ULID{}, fmt.Errorf("list documents: %w", err)
 	}
 	authored := slices.ContainsFunc(documents, func(document orchestrator.DocumentInfo) bool {
-		return !registry.IsRequired(document.ID)
+		_, started := tiles.BuiltInKey(document.ID)
+
+		return !registry.IsRequired(document.ID) && (!started || document.Format != tiles.FormatName)
 	})
 	if !authored {
 		if !sample {

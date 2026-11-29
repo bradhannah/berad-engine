@@ -23,9 +23,11 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/paletteview"
 	"github.com/bradhannah/berad-engine/editor/views/tileart"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
@@ -124,9 +126,6 @@ type State struct {
 	scroll int
 	// edit opens the chosen colour's palette in the Palette Editor.
 	edit *ui.Button
-	// shows opens showsMenu, which chooses the stand-in the sprite shows.
-	shows     *ui.Button
-	showsMenu ui.Menu
 	// templateChoice opens templateMenu, which chooses the template the
 	// sprite is drawn to; overlay shows its marks and guides, and clearThem
 	// clears what is painted where it does not allow it.
@@ -158,13 +157,11 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		grid:  &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
 		marks: &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
 		panel: newPanelLayout(), scroll: 0, edit: ui.NewButton("edit-palette", "Edit palette…"),
-		shows: ui.NewButton("shows", "Nothing"), showsMenu: ui.Menu{Items: nil, Width: 0},
 		templateChoice: ui.NewButton("template-choice", "None"), templateMenu: ui.Menu{Items: nil, Width: 0},
 		overlay:   &ui.Toggle{ID: "template", Label: "Template", Rect: ui.Zero(), On: true},
 		clearThem: ui.NewButton("clear-them", "Clear them"),
 		cursor:    image.Pt(0, 0), picture: newPicture(),
 	}
-	view.shows.Caret = true
 	view.templateChoice.Caret = true
 	view.toolList.Rows, view.toolList.InHand = toolListRows(), true
 
@@ -202,6 +199,7 @@ func (s *State) Start(ctx *frame.Context) {
 	s.subscribe(project.IndexID(), ctx)
 	s.subscribe(art.SettingsID(), ctx)
 	s.subscribe(art.StandInsID(), ctx)
+	s.subscribe(game.SettingsID(), ctx)
 	s.syncSubscriptions(ctx)
 }
 
@@ -256,6 +254,9 @@ func (s *State) syncSubscriptions(ctx *frame.Context) {
 	}
 	if templateID, drawn := s.templateID(ctx.Docs); drawn {
 		s.subscribe(templateID, ctx)
+	}
+	for _, definitionID := range kinds.Watched(ctx.Docs) {
+		s.subscribe(definitionID, ctx)
 	}
 	s.syncPalettes(ctx.Docs)
 	for _, palette := range s.palettes {
@@ -440,11 +441,6 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.cursor = input.Cursor
 	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layout(ctx.Docs)
-	if s.showsMenu.IsOpen() {
-		s.updateShows(input, ctx)
-
-		return
-	}
 	if s.templateMenu.IsOpen() {
 		s.updateTemplates(input, ctx)
 
@@ -518,7 +514,6 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.drawReadout(screen, docs)
 	s.drawPanel(screen, docs)
 	s.drawTip(screen, docs, s.cursor)
-	s.showsMenu.Draw(screen, s.theme)
 	s.templateMenu.Draw(screen, s.theme)
 }
 

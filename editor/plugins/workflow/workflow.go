@@ -745,5 +745,6 @@ func Plugin() plugin.Plugin {
 		Edits: append([]model.EditKind{Add{}, Remove{}, Replace{}, Move{}, Tint{}, SetRunsIn{}},
 			stateplugin.Change{Kind: ChangeLocalsEdit, On: flow.FormatName, List: localValues}),
 		Required: nil,
+		Starters: nil,
 	}
 }

@@ -73,6 +73,88 @@ func (o *Orchestrator) addRequired() error {
 	return nil
 }
 
+// startProject adds the documents every project holds, then runs the
+// starters, which read them.
+func (o *Orchestrator) startProject() error {
+	if err := o.addRequired(); err != nil {
+		return err
+	}
+
+	return o.runStarters()
+}
+
+// runStarters runs each plug-in's starters, which make a project's first
+// documents of some kind once (increment 71): what a starter adds is held
+// under its fixed ID unless the project already holds that, and what it
+// changes replaces the document held. All are saved at the next save.
+func (o *Orchestrator) runStarters() error {
+	for _, starter := range o.cfg.Registry.Starters() {
+		started, err := starter.Run(heldDocuments{orchestrator: o})
+		if err != nil {
+			return fmt.Errorf("start %s: %w", starter.Name, err)
+		}
+		for _, add := range started.Add {
+			if _, holds := o.docs[add.ID]; holds {
+				continue
+			}
+			documentType, ok := o.cfg.Registry.Document(add.Document.Format())
+			if !ok {
+				return fmt.Errorf("start %s: %w: %s", starter.Name, ErrUnknownDocument, add.Document.Format())
+			}
+			path := documentPath(add.Document.Format(), "", add.Name, add.ID)
+			o.docs[add.ID] = &documentEntry{
+				info: DocumentInfo{
+					ID: add.ID, Name: add.Name, Format: add.Document.Format(), Revision: 0, Path: path,
+					Folder: folderOf(add.Document.Format(), path), Tags: nil, Changed: time.Time{},
+				},
+				version:  documentType.Format.Current,
+				document: add.Document,
+				dirty:    true,
+				standIn:  false,
+				unknown:  nil,
+			}
+			o.cfg.Logger.Info("made one of a project's first documents", "starter", starter.Name, "name", add.Name)
+		}
+		for documentID, changed := range started.Change {
+			if entry, holds := o.docs[documentID]; holds {
+				entry.document, entry.dirty = changed, true
+			}
+		}
+	}
+
+	return nil
+}
+
+// heldDocuments shows a starter the project's documents.
+type heldDocuments struct {
+	orchestrator *Orchestrator
+}
+
+// Document returns a document the project holds.
+//
+//nolint:ireturn // Documents are polymorphic.
+func (h heldDocuments) Document(documentID ids.ULID) (model.Document, bool) {
+	entry, ok := h.orchestrator.docs[documentID]
+	if !ok {
+		return nil, false
+	}
+
+	return entry.document, true
+}
+
+// OfFormat lists the documents of a format, in the order of their IDs.
+func (h heldDocuments) OfFormat(format string) []ids.ULID {
+	var listed []ids.ULID
+	for documentID, entry := range h.orchestrator.docs {
+		if entry.info.Format == format {
+			listed = append(listed, documentID)
+		}
+	}
+	slices.SortFunc(listed, func(a, b ids.ULID) int { return a.Compare(b) })
+
+	return listed
+}
+
 // restoreReadOnly puts back the engine's data for a read-only document whose
 // saved copy differs, keeping its folder and tags.
 func (o *Orchestrator) restoreReadOnly(held *documentEntry, document model.Document, data json.RawMessage) {

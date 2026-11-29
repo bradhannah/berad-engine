@@ -13,7 +13,9 @@ import (
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // The Settings inspector shows the game settings below the tile size: the
@@ -42,6 +44,55 @@ func (s *State) layoutScreen(left int) {
 	s.screenCols.Rect = image.Rect(left, top, left+tileSizeWidth, top+ui.ButtonH)
 	rowsLeft := s.screenCols.Rect.Max.X + ui.Gap*ui.Half + s.theme.TextWidth("×") + ui.Gap*ui.Half
 	s.screenRows.Rect = image.Rect(rowsLeft, top, rowsLeft+tileSizeWidth, top+ui.ButtonH)
+	top = s.playerTop() + ui.Half*ui.LineHeight + ui.Gap
+	width := frame.Inspector(s.size).Dx() - ui.Half*ui.Inset
+	half := (width - buttonGap) / ui.Half
+	s.playerChoose.Rect = image.Rect(left, top, left+half, top+ui.ButtonH)
+	s.playerOpen.Rect = image.Rect(left+half+buttonGap, top, left+width, top+ui.ButtonH)
+}
+
+// startTop is where the player start's heading goes, below the screen's
+// fields and their note, and playerTop where the player's heading goes,
+// below the start.
+func (s *State) startTop() int {
+	return s.screenRows.Rect.Max.Y + ui.Gap + ui.LineHeight + panelGap
+}
+
+func (s *State) playerTop() int { return s.startTop() + ui.Half*ui.LineHeight + panelGap }
+
+// updatePlayer handles the Settings inspector's buttons for the sprite that
+// shows the player (increment 71).
+func (s *State) updatePlayer(input *ui.Input, ctx *frame.Context) {
+	if s.playerChoose.Rect.Empty() {
+		return
+	}
+	settings, _ := s.gameSettings(ctx.Docs)
+	s.playerOpen.Disabled = settings.Player.IsZero()
+	switch {
+	case s.playerChoose.Update(input):
+		s.choose(ctx, npcChoice{
+			title: "Which sprite shows the player?", list: spriteList, none: noSprite,
+			noneLabel: "No sprite: a disc", format: art.SpriteFormatName, icon: ui.IconSprite, kind: dialogPlayerSprite,
+		}, settings.Player)
+	case s.playerOpen.Update(input):
+		if !settings.Player.IsZero() {
+			ctx.Requests.Open(spriteView, settings.Player, false)
+		}
+	}
+}
+
+// setPlayerSprite saves the sprite chosen in the dialog for the player.
+func (s *State) setPlayerSprite(ctx *frame.Context, chosen string) {
+	sprite, err := ids.Parse(chosen)
+	if chosen == noSprite || err != nil {
+		sprite = ids.ULID{}
+	}
+	said := "The player is drawn as a disc"
+	if !sprite.IsZero() {
+		said = "The player is shown by " + s.index(ctx.Docs).Name(sprite, "the sprite")
+	}
+	s.command(ctx, game.SettingsID(), gameplugin.PlayerEdit, "", gameplugin.PlayerArgs{Sprite: sprite},
+		func(protocol.Result, error) { ctx.Frame.Status(said) }, nil)
 }
 
 // commitScreen saves the typed screen size, an odd number of cells across
@@ -90,7 +141,7 @@ func (s *State) drawScreen(screen *ebiten.Image, docs frame.Docs, left int) {
 	s.theme.DrawText(screen, "cells", s.screenRows.Rect.Max.X+ui.Gap*ui.Half, textY, ui.ColorMuted())
 	top := s.screenRows.Rect.Max.Y + ui.Gap
 	s.theme.DrawText(screen, "Odd numbers, so the player is in the middle.", left, top, ui.ColorSubdued())
-	top += ui.LineHeight + panelGap
+	top = s.startTop()
 	s.theme.Heading(screen, "PLAYER START", left, top)
 	top += ui.LineHeight
 	settings, _ := s.gameSettings(docs)
@@ -102,4 +153,13 @@ func (s *State) drawScreen(screen *ebiten.Image, docs frame.Docs, left int) {
 		ink = ui.ColorInk()
 	}
 	s.theme.DrawText(screen, line, left, top, ink)
+	top = s.playerTop()
+	s.theme.Heading(screen, "PLAYER", left, top)
+	shown, shownInk := "No sprite yet: drawn as a disc.", ui.ColorMuted()
+	if !settings.Player.IsZero() {
+		shown, shownInk = "Sprite: "+s.index(docs).Name(settings.Player, "Broken: its sprite was deleted"), ui.ColorInk()
+	}
+	s.theme.DrawText(screen, shown, left, top+ui.LineHeight, shownInk)
+	s.playerChoose.Draw(screen, s.theme)
+	s.playerOpen.Draw(screen, s.theme)
 }

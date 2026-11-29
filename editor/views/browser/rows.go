@@ -112,6 +112,8 @@ func (s *State) columnsOf(docs frame.Docs, index *project.Index, place string) [
 		return []rowColumn{s.spriteUsers(docs, index), changedColumn()}
 	case sectionPalettes, sectionTemplates:
 		return []rowColumn{changedColumn()}
+	case sectionDefinitions:
+		return s.definitionColumns(docs)
 	}
 	if place == placeMatches {
 		return []rowColumn{cellColumn("Kind", kindWidth, columnKind), changedColumn()}

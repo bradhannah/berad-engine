@@ -11,6 +11,7 @@ import (
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
@@ -19,6 +20,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/tileart"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
@@ -59,6 +61,14 @@ func (s *State) shownSprites(docs frame.Docs) map[string]ids.ULID {
 			record[art.Player] = player
 		}
 	}
+	docs.View(game.SettingsID(), func(document client.Document) {
+		// The player's sprite is chosen in the game's settings (increment
+		// 71); the record of stand-in sprites shows the player only in a
+		// project that has not been given its first definitions.
+		if settings, ok := document.Model.(*gameplugin.SettingsDocument); ok && !settings.Settings.Player.IsZero() {
+			record[art.Player] = settings.Settings.Player
+		}
+	})
 	for _, npcID := range s.placedNPCs(docs) {
 		docs.View(npcID, func(document client.Document) {
 			if npcDoc, ok := document.Model.(*npcplugin.Document); ok && !npcDoc.NPC.Sprite.IsZero() {
@@ -284,7 +294,7 @@ func (s *State) syncArt(ctx *frame.Context) {
 			s.subscribe(npcID, ctx)
 		}
 	}
-	for _, definitionID := range kinds.Documents(ctx.Docs) {
+	for _, definitionID := range kinds.Watched(ctx.Docs) {
 		s.subscribe(definitionID, ctx)
 	}
 	for gone := range s.sprites.subscribed {

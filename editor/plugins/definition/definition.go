@@ -174,8 +174,12 @@ func Plugin() plugin.Plugin {
 		Name: PluginName,
 		Documents: []model.DocumentType{
 			{Format: tiles.Format(), Decode: Decode, Layout: nil, Prepare: nil},
+			{Format: orderFormat(), Decode: DecodeOrder, Layout: nil, Prepare: nil},
 		},
-		Edits:    []model.EditKind{Set{}},
-		Required: nil,
+		Edits: []model.EditKind{Set{}},
+		Required: []model.RequiredDocument{
+			{ID: OrderID(), Format: OrderFormatName, Name: OrderName, Data: newOrder, ReadOnly: false},
+		},
+		Starters: []model.Starter{{Name: "definitions", Run: first}},
 	}
 }

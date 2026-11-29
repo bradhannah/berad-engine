@@ -35,11 +35,11 @@ func TestASpritesTilesAsAPattern(t *testing.T) {
 	browserScript := script(
 		openZone(), wait(30),
 		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
-		must("row:Sprite 1", 300), wait(30), click("ui:open"), quitWhenAlone(),
+		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(30), showWith("Grass", "Sprite 1"), quitWhenAlone(),
 	)
 	spriteScript := script(
 		must("state:loaded", 600), wait(5),
-		click("ui:shows"), must("menu:standin:grass", 60), click("menu:standin:grass"), must("state:shows:grass", 120),
+		must("state:shows:grass", 1200),
 		click("swatch:Default / red 6"), keys("G"), click("pixel:0,0"), must("state:pixel:23,23:Default / red 6", 120),
 		click("ui:tiles-pattern"), must("state:arranged:pattern:1x1", 300),
 		click("ui:across-more"), must("state:arranged:pattern:2x1", 300), wait(30),

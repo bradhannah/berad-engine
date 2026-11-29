@@ -181,6 +181,18 @@ func BuiltInID(key string) (ids.ULID, bool) {
 	return ids.ULID{}, false
 }
 
+// BuiltInKey returns the stand-in whose own document an ID is, the reverse
+// of BuiltInID.
+func BuiltInKey(document ids.ULID) (string, bool) {
+	for _, definition := range StandIns() {
+		if fixed, _ := BuiltInID(definition.ID); fixed == document {
+			return definition.ID, true
+		}
+	}
+
+	return "", false
+}
+
 // DocumentOf returns the ID of the document that holds the definition a
 // floor's cell names: a built-in stand-in's own, or the ID the cell itself
 // holds for a definition its author made.

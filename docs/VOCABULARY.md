@@ -133,7 +133,9 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Edit** | One kind of change, implemented by a plug-in, that knows how to undo itself |
 | **Project data** / **Session state** | Saved, undoable content / live, unsaved, never-undone state |
 | **Project index** | The orchestrator's list of every document; creating, renaming and deleting documents are edits on it |
-| **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite |
+| **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite; the built-in ones became each project's first definitions |
+| **Definition** | A ground, wall, door, stairs or pickup a project's author makes: a document with a name, what it does, a flat colour and the sprite that shows it; a cell of a floor names one |
+| **Kind** (of definition) | Which of the five a definition is: ground, wall, door, stairs or pickup. It is fixed when the definition is made and decides which settings it has |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
 | **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
 | **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
