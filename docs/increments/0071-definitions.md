@@ -10,7 +10,7 @@ sprite was tied to one of them from the Pixel editor's Shows menu. A project
 made before opens with the same things it had, now its own to change. It
 builds on the two layers of a cell from [increment 1](0001-foundation.md),
 the sprites that show stand-ins from [increment 14](0014-launch.md) and the
-Project window of [increment 32](0032-the-project-window.md). It is held to
+Project window of [increment 32](0032-project-by-folders.md). It is held to
 the same strict checks as [increment 1](0001-foundation.md).
 
 ## What it proves

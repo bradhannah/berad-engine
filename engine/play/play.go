@@ -20,7 +20,6 @@ import (
 
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Timing, in ticks of the game loop (60 a second).
@@ -326,7 +325,7 @@ func climbAt(floor *tilefloor.Floor, cell image.Point) int {
 	}
 	top, _ := floor.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 
-	return tiles.Climb(top)
+	return floor.Kinds().Climb(top)
 }
 
 // CanStep reports whether a step can be taken: its cell can be stood on and,
@@ -350,5 +349,5 @@ func Standable(floor *tilefloor.Floor, cell image.Point) bool {
 	ground, _ := floor.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floor.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
 
-	return tiles.Passable(ground) && tiles.Passable(top)
+	return floor.Kinds().Passable(ground) && floor.Kinds().Passable(top)
 }

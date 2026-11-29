@@ -9,7 +9,6 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/play"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Climb is a flight of stairs on a Go to's way: the floor it leaves, the
@@ -43,7 +42,7 @@ func stairsOf(zone play.Zone, floors []ids.ULID) [][]stairsOn {
 			for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 				for col := bounds.Min.X; col < bounds.Max.X; col++ {
 					top, _ := floor.Top(col, row) //nolint:errcheck // Inside the floor.
-					if target := index + tiles.Climb(top); target != index && target >= 0 && target < len(floors) {
+					if target := index + floor.Kinds().Climb(top); target != index && target >= 0 && target < len(floors) {
 						found = append(found, stairsOn{cell: image.Pt(col, row), floor: target})
 					}
 				}
@@ -186,7 +185,7 @@ func climbAt(zone play.Zone, floors []ids.ULID, floorID ids.ULID, cell image.Poi
 			return
 		}
 		top, _ := floor.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-		if climb := tiles.Climb(top); climb != 0 && index >= 0 {
+		if climb := floor.Kinds().Climb(top); climb != 0 && index >= 0 {
 			target = index + climb
 		}
 	})

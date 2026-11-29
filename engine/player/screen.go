@@ -179,14 +179,14 @@ func (s *Screen) drawCells(played *game.Game, view game.View) {
 // ground of the cells beside it, a quarter each (increment 68).
 func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rectangle) {
 	for _, part := range level.GroundParts(col, row, rect, s.tile) {
-		s.drawGroundPart(part, col, row)
+		s.drawGroundPart(level.Kinds(), part, col, row)
 	}
 }
 
 // drawGroundPart draws part of a cell with a ground: that part of the tile
 // of the ground's sprite the cell chooses, or its stand-in's colour.
 // Unassigned ground stays dark.
-func (s *Screen) drawGroundPart(part tilefloor.GroundPart, col, row int) {
+func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col, row int) {
 	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
 		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, part.Rect.Min)
@@ -195,7 +195,7 @@ func (s *Screen) drawGroundPart(part tilefloor.GroundPart, col, row int) {
 		return
 	}
 	if part.Ground != "" {
-		fillRect(s.canvas, part.Rect, hex(tiles.ColorOf(part.Ground)))
+		fillRect(s.canvas, part.Rect, hex(kinds.ColorOf(part.Ground)))
 	}
 }
 
@@ -208,9 +208,10 @@ func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectan
 
 		return
 	}
-	definition, _ := tiles.Lookup(top)
+	definition, _ := level.Kinds().Lookup(top)
+	fill := hex(level.Kinds().ColorOf(top))
 	if definition.Joins() {
-		s.drawStandInWall(rect, level.Joins(col, row), top, definition.Category == tiles.CategoryDoor)
+		s.drawStandInWall(rect, level.Joins(col, row), fill, definition.Category == tiles.CategoryDoor)
 
 		return
 	}
@@ -224,15 +225,15 @@ func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectan
 		inset = otherTop
 	case tiles.CategoryGround, tiles.CategoryWall, tiles.CategoryDoor:
 	}
-	fillRect(s.canvas, rect.Inset(rect.Dx()*inset/eighths), hex(tiles.ColorOf(top)))
+	fillRect(s.canvas, rect.Inset(rect.Dx()*inset/eighths), fill)
 }
 
 // drawStandInWall draws a wall or a door that has no sprite, as the editor's
 // Map does: the ground shows beside it, and a door has an outline.
-func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, top string, door bool) {
+func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, fill color.RGBA, door bool) {
 	parts := tiles.StandInWall(rect, mask, minCore)
 	for _, part := range parts {
-		fillRect(s.canvas, part, hex(tiles.ColorOf(top)))
+		fillRect(s.canvas, part, fill)
 	}
 	if core := parts[0]; door && s.tile >= minOutline {
 		vector.StrokeRect(s.canvas, float32(core.Min.X), float32(core.Min.Y), float32(core.Dx()), float32(core.Dy()),

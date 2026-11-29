@@ -1,10 +1,6 @@
 package tilefloor
 
-import (
-	"image"
-
-	"github.com/bradhannah/berad-engine/engine/tiles"
-)
+import "image"
 
 // Quarter is one quarter of a cell. A wall stands between two grounds, so
 // behind it each quarter of its cell shows the ground of a cell beside it
@@ -160,5 +156,5 @@ func (f *Floor) GroundParts(col, row int, rect image.Rectangle, tile int) []Grou
 
 // open reports whether a cell is on the floor with no wall on it.
 func (f *Floor) open(cell image.Point) bool {
-	return f.In(cell.X, cell.Y) && !tiles.IsWall(f.top[f.offset(cell.X, cell.Y)])
+	return f.In(cell.X, cell.Y) && !f.Kinds().IsWall(f.top[f.offset(cell.X, cell.Y)])
 }
