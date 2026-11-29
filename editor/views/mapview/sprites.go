@@ -273,12 +273,35 @@ func drawSpritePart(area, picture *ebiten.Image, source, rect image.Rectangle, a
 	pen.DrawImage(area, piece, &place)
 }
 
+// showsBehind answers "behind:<col>,<row>=<four grounds>" for input
+// scripts: whether the cell shows those grounds in its quarters, top-left,
+// top-right, bottom-left then bottom-right, with commas between them.
+func (s *State) showsBehind(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	var col, row int
+	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+		return false
+	}
+	shows := false
+	docs.View(s.floor, func(document client.Document) {
+		if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
+			grounds := floorDoc.Floor.GroundBehind(col, row)
+			shows = strings.Join(grounds[:], ",") == want
+		}
+	})
+
+	return shows
+}
+
 // hasArt answers input scripts waiting for the Map's art:
 // "sprite:<stand-in>" once a sprite's tile is drawn in its place,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
 // pixel, and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
+	if kind == "behind" {
+		return s.showsBehind(value, docs)
+	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)
 	}

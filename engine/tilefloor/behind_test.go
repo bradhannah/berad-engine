@@ -159,3 +159,35 @@ func TestQuarterRect(t *testing.T) {
 		}
 	}
 }
+
+// TestGroundParts gives both painters the same plan of a cell's ground:
+// behind a wall each ground over its own quarter of the cell and from the
+// same quarter of its art, cut where the art is; any other cell whole.
+func TestGroundParts(t *testing.T) {
+	t.Parallel()
+	floor := room(t)
+	cell := image.Rect(100, 200, 148, 248)
+	want := []tilefloor.GroundPart{
+		{Rect: image.Rect(100, 200, 124, 224), Source: image.Rect(0, 0, 12, 12), Ground: "grass"},
+		{Rect: image.Rect(124, 200, 148, 224), Source: image.Rect(12, 0, 24, 12), Ground: "grass"},
+		{Rect: image.Rect(100, 224, 124, 248), Source: image.Rect(0, 12, 12, 24), Ground: "floor"},
+		{Rect: image.Rect(124, 224, 148, 248), Source: image.Rect(12, 12, 24, 24), Ground: "floor"},
+	}
+	got := floor.GroundParts(3, 1, cell, 24)
+	if len(got) != len(want) {
+		t.Fatalf("a wall along the top, drawn at twice its size: %v", got)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("part %d: %v, want %v", index, got[index], want[index])
+		}
+	}
+	whole := floor.GroundParts(0, 0, cell, 24)
+	if len(whole) != 1 || whole[0] != (tilefloor.GroundPart{Rect: cell, Source: image.Rect(0, 0, 24, 24), Ground: "grass"}) {
+		t.Fatalf("open ground is drawn whole: %v", whole)
+	}
+	odd := floor.GroundParts(3, 1, image.Rect(0, 0, 25, 25), 25)
+	if odd[0].Source != image.Rect(0, 0, 12, 12) || odd[3].Source != image.Rect(12, 12, 25, 25) {
+		t.Fatalf("an odd tile is cut at half, rounded down: %v", odd)
+	}
+}

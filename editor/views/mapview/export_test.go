@@ -6,7 +6,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
-	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
 // Initials exposes the NPC token's initials to tests.
@@ -111,15 +110,3 @@ func (s *State) TileChips() (int, []string) {
 
 // PreviewButton returns the Preview button's label and key.
 func (s *State) PreviewButton() (string, string) { return s.previewBn.Label, s.previewBn.Key }
-
-// GroundParts returns the ground a cell shows as the Map draws it, part by
-// part: where on the cell, which part of the ground's art, and the ground.
-func (s *State) GroundParts(floorData *floor.Floor, cell Cell, rect image.Rectangle) ([]image.Rectangle, []image.Rectangle, []string) {
-	var rects, sources []image.Rectangle
-	var grounds []string
-	for _, part := range s.groundParts(floorData, cell, rect) {
-		rects, sources, grounds = append(rects, part.rect), append(sources, part.source), append(grounds, part.ground)
-	}
-
-	return rects, sources, grounds
-}

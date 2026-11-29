@@ -178,29 +178,23 @@ func (s *Screen) drawCells(played *game.Game, view game.View) {
 // drawGround draws the ground a cell shows: its own, or behind a wall the
 // ground of the cells beside it, a quarter each (increment 68).
 func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rectangle) {
-	grounds := level.GroundBehind(col, row)
-	if ground, one := tilefloor.OneGround(grounds); one {
-		s.drawGroundPart(rect, rect, ground)
-
-		return
-	}
-	for quarter, ground := range grounds {
-		s.drawGroundPart(rect, tilefloor.Quarter(quarter).Rect(rect, s.tile/half), ground)
+	for _, part := range level.GroundParts(col, row, rect, s.tile) {
+		s.drawGroundPart(part)
 	}
 }
 
 // drawGroundPart draws part of a cell with a ground: that part of the
 // ground's sprite, or its stand-in's colour. Unassigned ground stays dark.
-func (s *Screen) drawGroundPart(cell, part image.Rectangle, ground string) {
-	if picture, shown := s.art.Image(ground); shown {
-		if piece, ok := picture.SubImage(part.Sub(cell.Min)).(*ebiten.Image); ok {
-			drawArt(s.canvas, piece, part.Min)
+func (s *Screen) drawGroundPart(part tilefloor.GroundPart) {
+	if picture, shown := s.art.Image(part.Ground); shown {
+		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
+			drawArt(s.canvas, piece, part.Rect.Min)
 		}
 
 		return
 	}
-	if ground != "" {
-		fillRect(s.canvas, part, hex(tiles.ColorOf(ground)))
+	if part.Ground != "" {
+		fillRect(s.canvas, part.Rect, hex(tiles.ColorOf(part.Ground)))
 	}
 }
 

@@ -199,8 +199,8 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 
 func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
 	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	for _, part := range s.groundParts(floorData, cell, rect) {
-		if part.ground != "" {
+	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
+		if part.Ground != "" {
 			s.drawGround(area, part, belowAlpha)
 		}
 	}
@@ -209,47 +209,19 @@ func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell C
 	}
 }
 
-// groundPart is part of a cell and the ground that shows there: the whole
-// cell, or behind a wall one of its quarters (increment 68). source is the
-// same part of the ground's art, in the art's own pixels.
-type groundPart struct {
-	rect, source image.Rectangle
-	ground       string
-}
-
-// groundParts returns the ground a cell shows, as the game draws it: its
-// own, or behind a wall the ground of the cells beside it, a quarter each.
-// The cell is cut where the art is, half a tile across, rounded down.
-func (s *State) groundParts(floorData *floor.Floor, cell Cell, rect image.Rectangle) []groundPart {
-	tile := max(s.camera.tile, 1)
-	whole := image.Rect(0, 0, tile, tile)
-	grounds := floorData.GroundBehind(cell.X, cell.Y)
-	if ground, one := floor.OneGround(grounds); one {
-		return []groundPart{{rect: rect, source: whole, ground: ground}}
-	}
-	cut := tile / ui.Half
-	parts := make([]groundPart, 0, floor.Quarters)
-	for quarter, ground := range grounds {
-		each := floor.Quarter(quarter)
-		parts = append(parts, groundPart{
-			rect: each.Rect(rect, rect.Dx()*cut/tile), source: each.Rect(whole, cut), ground: ground,
-		})
-	}
-
-	return parts
-}
-
 // drawGround draws a ground over part of a cell: that part of the sprite
-// that shows it, over the window's background, or its flat colour.
-func (s *State) drawGround(area *ebiten.Image, part groundPart, alpha uint8) {
-	picture, shown := s.sprites.image(part.ground)
+// that shows it, over the window's background, or its flat colour. Behind a
+// wall a cell shows the ground of the cells beside it, a quarter each, as a
+// game draws it (increment 68).
+func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, alpha uint8) {
+	picture, shown := s.sprites.image(part.Ground)
 	if !shown {
-		ui.FillRect(area, part.rect, tint(part.ground, alpha))
+		ui.FillRect(area, part.Rect, tint(part.Ground, alpha))
 
 		return
 	}
-	ui.FillRect(area, part.rect, ui.HexAlpha(hexWhite, alpha))
-	drawSpritePart(area, picture, part.source, part.rect, alpha)
+	ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	drawSpritePart(area, picture, part.Source, part.Rect, alpha)
 }
 
 // drawCell draws one cell of the current floor. Unassigned ground shows a dot
@@ -258,12 +230,12 @@ func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, 
 	size := rect.Dx()
 	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	for _, part := range s.groundParts(floorData, cell, rect) {
+	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
 		switch {
-		case part.ground != "":
+		case part.Ground != "":
 			s.drawGround(area, part, fullAlpha)
 		case !s.below.On:
-			ui.FillRect(area, part.rect, ui.ColorPage())
+			ui.FillRect(area, part.Rect, ui.ColorPage())
 		}
 	}
 	if ground == "" && size >= minGridSize {

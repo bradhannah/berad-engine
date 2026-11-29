@@ -310,6 +310,25 @@ under consideration), **open** (undecided).
 - **Agreed:** a cell has its **ground** and at most **one thing on top** (a
   wall, a door, stairs or a pickup stand-in). Objects and placements come
   later.
+- **Agreed (2026-11-29):** **behind a wall, each quarter of its cell shows
+  the ground of the cell beside it**: the open cell above or below that
+  quarter; failing that, the one beside it; failing that, the one at its
+  corner; failing all three, the wall's own. So a room's walls have the
+  outside's ground on their outer half and the room's floor on their inner
+  half, and a wall with clear pixels never puts grass indoors. Its author
+  raised it: "you could have grass indoors", and asked for "a quadrant
+  notion". A door keeps its own ground. The Map and a game draw it from one
+  plan. (Rejected: walls that must fill their cell, which any wall can
+  still do by having no clear pixels; and a wall told which side of its
+  cell it favours.) See
+  [increment 68](increments/0068-the-ground-behind-a-wall.md).
+- **Agreed (2026-11-28):** **ground painted under a wall stays under it,**
+  kept for when the wall goes, and the Map's status bar says how many cells
+  of a stroke were hidden that way. (Rejected: the ground replacing the
+  wall, and refusing the stroke.)
+- **Agreed (2026-11-29):** a wall or a door with **no art is drawn the same
+  in a game as on the Map**: a core half a cell wide with an arm towards
+  each neighbour it joins, the ground showing beside it.
 - **Agreed:** **stairs** are stand-ins, up or down. Walking onto them takes the
   player to the same cell one floor up or down.
 - **Agreed (2026-10-25):** stairs are **one-way** or **two-way**. One-way

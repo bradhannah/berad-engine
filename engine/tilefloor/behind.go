@@ -125,6 +125,39 @@ func OneGround(grounds [Quarters]string) (string, bool) {
 	return grounds[NorthWest], true
 }
 
+// GroundPart is part of a cell and the ground that shows there: the whole
+// cell, or behind a wall one of its quarters. Source is the same part of the
+// ground's art, in the art's own pixels.
+type GroundPart struct {
+	Rect, Source image.Rectangle
+	Ground       string
+}
+
+// GroundParts returns the ground a cell shows, for a cell drawn over rect
+// whose art is tile pixels across: its own ground over all of it, or behind
+// a wall the ground of the cells beside it, a quarter each. The cell is cut
+// where the art is, half a tile across, rounded down. The editor's Map and
+// a game both draw from it, so they show the same.
+func (f *Floor) GroundParts(col, row int, rect image.Rectangle, tile int) []GroundPart {
+	const half = 2
+	tile = max(tile, 1)
+	whole := image.Rect(0, 0, tile, tile)
+	grounds := f.GroundBehind(col, row)
+	if ground, one := OneGround(grounds); one {
+		return []GroundPart{{Rect: rect, Source: whole, Ground: ground}}
+	}
+	cut := tile / half
+	parts := make([]GroundPart, 0, Quarters)
+	for quarter, ground := range grounds {
+		each := Quarter(quarter)
+		parts = append(parts, GroundPart{
+			Rect: each.Rect(rect, rect.Dx()*cut/tile), Source: each.Rect(whole, cut), Ground: ground,
+		})
+	}
+
+	return parts
+}
+
 // open reports whether a cell is on the floor with no wall on it.
 func (f *Floor) open(cell image.Point) bool {
 	return f.In(cell.X, cell.Y) && !tiles.IsWall(f.top[f.offset(cell.X, cell.Y)])

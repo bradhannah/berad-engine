@@ -136,6 +136,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
 | **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
+| **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall each shows the ground of a cell beside it |
 | **Draft** | A text field's unsaved text; Save, Cmd+S, or Enter in a one-line field saves it as an ordinary edit |
 | **Save bar** | The strip at the foot of an inspector, or of Text, that says how many changes are unsaved and holds Revert and Save |
 | **Section** | A group of one document type in the project browser, such as Zones or NPCs, with a count and a [+] |

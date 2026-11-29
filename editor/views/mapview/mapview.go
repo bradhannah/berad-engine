@@ -1244,18 +1244,17 @@ func paintSentence(tile string, cells int, floorName string) string {
 // underWall says how much of a stroke of ground went under a wall, where it
 // does not show: behind a wall the ground of the cells beside it shows
 // instead, and the ground under it is kept for when the wall goes
-// (increment 68).
+// (increment 68). It is short, and says "hidden" early, so a narrow status
+// bar that cuts the sentence still says what happened.
 func underWall(cells, under int) string {
 	switch {
 	case under == 0:
 		return ""
 	case cells == 1:
-		return " · it is under a wall and does not show"
-	case under == 1:
-		return " · 1 of them is under a wall and does not show"
+		return " · hidden under a wall"
 	}
 
-	return " · " + strconv.Itoa(under) + " of them are under a wall and do not show"
+	return " · " + strconv.Itoa(under) + " hidden under a wall"
 }
 
 // command sends an edit, reporting a refusal in the status bar.
@@ -1811,7 +1810,8 @@ func (s *State) locateLaidOut(name, value string) (image.Point, bool) {
 // "floor:N" when the Nth floor from the bottom is shown,
 // "bounds:C,R,W,H" when the current floor has those bounds, "zoom:N" when
 // the zoom control shows N%, "sprite:…" and "art:…" for the art sprites
-// show stand-ins with (hasArt), "launched" while Launch's game runs in the
+// show stand-ins with and "behind:…" for the ground a cell shows in each
+// quarter (hasArt), "launched" while Launch's game runs in the
 // Play tab, "previewing"
 // while this window runs a preview, "player:C,R" or "remote-player:C,R"
 // when this window's or another window's player stands on that cell, and
@@ -1834,7 +1834,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return !s.floor.IsZero() && s.framed && docs.View(s.floor, func(client.Document) {})
 	case strings.HasPrefix(state, "bounds:"):
 		return s.hasBounds(strings.TrimPrefix(state, "bounds:"), docs)
-	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"):
+	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
+		strings.HasPrefix(state, "behind:"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)
