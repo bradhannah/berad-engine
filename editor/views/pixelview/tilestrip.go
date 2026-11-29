@@ -613,7 +613,6 @@ func (s *State) makeNext(ctx *frame.Context, next plan, gesture string, taken []
 	create := sent{document: project.IndexID(), edit: project.CreateEdit, gesture: gesture, says: next.says}
 	s.commandAsking(ctx, create, args, func(result protocol.Result) {
 		next.tiles[slot] = result.Created
-		s.subscribe(result.Created, ctx)
 		s.makeNext(ctx, next, gesture, append(taken, name), append(made, result.Created))
 	}, func() { s.deleteTiles(ctx, made, gesture) })
 }

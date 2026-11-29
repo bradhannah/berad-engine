@@ -29,6 +29,11 @@ import (
 // a stroke shows as it is drawn.
 type spriteArt struct {
 	pictures map[ids.ULID]*tileart.Picture
+	// subscribed is the sprites, tiles and palettes subscribed to for the
+	// art. One no longer in the project is forgotten, so that a document
+	// deleted and then made again, as undo and redo do, is subscribed to
+	// afresh: the orchestrator drops a deleted document's subscribers.
+	subscribed map[ids.ULID]bool
 	// shown is this frame's sprite by what it shows, a stand-in's ID,
 	// art.Player or an NPC's key: only sprites whose tiles are all of the
 	// project's tile size, which every zoom level scales uniformly. Art of
@@ -96,7 +101,9 @@ func (s *State) placedNPCs(docs frame.Docs) []ids.ULID {
 }
 
 func newSpriteArt() *spriteArt {
-	return &spriteArt{pictures: map[ids.ULID]*tileart.Picture{}, shown: map[string]art.Sprite{}}
+	return &spriteArt{
+		pictures: map[ids.ULID]*tileart.Picture{}, subscribed: map[ids.ULID]bool{}, shown: map[string]art.Sprite{},
+	}
 }
 
 // standInSprites returns which sprite shows each stand-in.
@@ -267,11 +274,21 @@ func (s *State) syncArt(ctx *frame.Context) {
 			s.subscribe(npcID, ctx)
 		}
 	}
+	for gone := range s.sprites.subscribed {
+		if !exists(gone) {
+			delete(s.sprites.subscribed, gone)
+			delete(s.subs, gone)
+		}
+	}
+	shows := func(document ids.ULID) {
+		s.sprites.subscribed[document] = true
+		s.subscribe(document, ctx)
+	}
 	for _, spriteID := range s.shownSprites(ctx.Docs) {
 		if !exists(spriteID) {
 			continue
 		}
-		s.subscribe(spriteID, ctx)
+		shows(spriteID)
 		sprite, ok := spriteOf(ctx.Docs, spriteID)
 		if !ok {
 			continue
@@ -280,10 +297,10 @@ func (s *State) syncArt(ctx *frame.Context) {
 			if !exists(tileID) {
 				continue
 			}
-			s.subscribe(tileID, ctx)
+			shows(tileID)
 			for _, paletteID := range tileart.Palettes(ctx.Docs, tileID) {
 				if exists(paletteID) {
-					s.subscribe(paletteID, ctx)
+					shows(paletteID)
 				}
 			}
 		}

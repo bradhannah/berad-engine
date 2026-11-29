@@ -94,6 +94,11 @@ type State struct {
 	spot      image.Point
 	shots     map[ids.ULID]*tileart.Picture
 	strip     tileStrip
+	// tileSubs is the tiles subscribed to as the sprite's. One the sprite no
+	// longer holds is forgotten, so that a tile deleted and then made again,
+	// as undo and redo do, is subscribed to afresh: the orchestrator drops a
+	// deleted document's subscribers.
+	tileSubs map[ids.ULID]bool
 	// hover is the tile pixel under the cursor, when hovering.
 	hover    image.Point
 	hovering bool
@@ -144,7 +149,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
 		current: 0, sheetSize: image.Pt(1, 1), spot: image.Pt(0, 0), shots: map[ids.ULID]*tileart.Picture{},
-		strip: newTileStrip(),
+		strip: newTileStrip(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
@@ -227,10 +232,17 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 // zones and their floors.
 func (s *State) syncSubscriptions(ctx *frame.Context) {
 	sprite, _ := s.spriteNow(ctx.Docs)
+	for tileID := range s.tileSubs {
+		if !slices.Contains(sprite.Tiles(), tileID) {
+			delete(s.tileSubs, tileID)
+			delete(s.subs, tileID)
+		}
+	}
 	for _, tileID := range sprite.Tiles() {
 		if tileID.IsZero() {
 			continue
 		}
+		s.tileSubs[tileID] = true
 		s.subscribe(tileID, ctx)
 		ctx.Docs.View(tileID, func(document client.Document) {
 			if tileDoc, isTile := document.Model.(*artplugin.TileDocument); isTile {

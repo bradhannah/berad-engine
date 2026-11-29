@@ -408,7 +408,7 @@ func (s *State) drawToolbar(screen *ebiten.Image) {
 // at the right; and below, anything wrong with the tile.
 func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	canvas := s.canvas()
-	top := canvas.Max.Y + ui.Gap
+	top := canvas.Max.Y + s.strip.height + ui.Gap
 	size, ok := s.tileSize(docs)
 	if !ok {
 		return
@@ -426,7 +426,7 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	}
 	left := canvas.Min.X + ui.Inset
 	s.theme.DrawText(screen, line, left, top, ui.ColorInk())
-	measure := fmt.Sprintf("%d × %d pixels", size, size)
+	measure := s.measure(docs, size)
 	s.theme.DrawText(screen, measure, canvas.Max.X-ui.Inset-s.theme.TextWidth(measure), top, ui.ColorMuted())
 	room := canvas.Dx() - ui.Half*ui.Inset
 	for _, widget := range []image.Rectangle{s.clearThem.Rect, s.marks.Rect} {
@@ -447,6 +447,21 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	}
 }
 
+// measure says how large the sprite is: its tile's size, and for a sprite
+// of several tiles how many, as a pattern's grid or a count.
+func (s *State) measure(docs frame.Docs, size int) string {
+	pixels := fmt.Sprintf("%d × %d pixels", size, size)
+	sprite, ok := s.spriteNow(docs)
+	switch {
+	case !ok || len(sprite.More) == 0:
+		return pixels
+	case sprite.Arrange == art.ArrangePattern:
+		return fmt.Sprintf("%d × %d tiles of %s", sprite.Across, sprite.Down(), pixels)
+	}
+
+	return fmt.Sprintf("%d tiles of %s", 1+len(sprite.More), pixels)
+}
+
 // layoutReadout places Show them at the right of the readout's second line,
 // while there are pixels to mark, and Clear them before it while pixels are
 // painted where the sprite's template does not allow them.
@@ -458,7 +473,7 @@ func (s *State) layoutReadout(docs frame.Docs) {
 		return
 	}
 	canvas := s.canvas()
-	top := canvas.Max.Y + ui.Gap + ui.LineHeight - ui.Gap
+	top := canvas.Max.Y + s.strip.height + ui.Gap + ui.LineHeight - ui.Gap
 	right := canvas.Max.X - ui.Inset
 	s.marks.Rect = image.Rect(right-marksWidth, top, right, top+ui.ButtonH)
 	if len(notAllowed) > 0 {

@@ -506,6 +506,16 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   such as three grasses. Each cell picks one from its position, so the choice
   is stable and the same in the editor and the game, and a placement can pin
   one by hand.
+- **Agreed (2026-11-29):** a sprite's tiles are **one tile, a repeating
+  pattern, or one picked at random**, only one of the three at a time. Its
+  author proposed the pattern: "give it a grid and then it will
+  automatically mod % to make the pattern repeat", with random "mutually
+  exclusive" to it. A pattern is a grid up to 8 by 8, counted from the
+  zone's origin and painted as one picture. Tiles picked at random are the
+  alternatives above: each has a number, how often it is picked, and
+  Shuffle gives every map a new arrangement, which painting never does.
+  Changing between the three keeps the tiles. Pinning one cell's tile by
+  hand is not built. See [increment 70](increments/0070-a-sprites-tiles.md).
 
 ### Animation
 
