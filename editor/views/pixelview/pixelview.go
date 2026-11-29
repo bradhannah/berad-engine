@@ -24,6 +24,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/paletteview"
+	"github.com/bradhannah/berad-engine/editor/views/tileart"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
@@ -82,6 +83,17 @@ type State struct {
 	// whether the rectangle and the ellipse are drawn filled, each its own.
 	shape  shape
 	filled map[Tool]bool
+	// current is which of the sprite's tiles is in hand: the one the fill,
+	// the template's marks and the readout's warnings are about. sheetSize is
+	// how many tiles the canvas shows across and down, a pattern's grid or
+	// the one tile in hand, and spot the tile in hand's place among them, as
+	// last laid out (increment 70). shots is each tile's picture, and strip
+	// the tiles' strip under the canvas.
+	current   int
+	sheetSize image.Point
+	spot      image.Point
+	shots     map[ids.ULID]*tileart.Picture
+	strip     tileStrip
 	// hover is the tile pixel under the cursor, when hovering.
 	hover    image.Point
 	hovering bool
@@ -131,6 +143,8 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
+		current: 0, sheetSize: image.Pt(1, 1), spot: image.Pt(0, 0), shots: map[ids.ULID]*tileart.Picture{},
+		strip: newTileStrip(),
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
@@ -208,12 +222,15 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	}
 }
 
-// syncSubscriptions subscribes to the sprite's tile and its template, every
-// palette of the project and every palette the tile is painted from, and the
+// syncSubscriptions subscribes to the sprite's tiles and its template, every
+// palette of the project and every palette a tile is painted from, and the
 // zones and their floors.
 func (s *State) syncSubscriptions(ctx *frame.Context) {
-	tileID, ok := s.tileID(ctx.Docs)
-	if ok {
+	sprite, _ := s.spriteNow(ctx.Docs)
+	for _, tileID := range sprite.Tiles() {
+		if tileID.IsZero() {
+			continue
+		}
 		s.subscribe(tileID, ctx)
 		ctx.Docs.View(tileID, func(document client.Document) {
 			if tileDoc, isTile := document.Model.(*artplugin.TileDocument); isTile {
@@ -237,16 +254,28 @@ func (s *State) syncSubscriptions(ctx *frame.Context) {
 	}
 }
 
-// tileID returns the sprite's tile.
-func (s *State) tileID(docs frame.Docs) (ids.ULID, bool) {
-	var tile ids.ULID
+// spriteNow returns the sprite, once it is loaded.
+func (s *State) spriteNow(docs frame.Docs) (art.Sprite, bool) {
+	var held art.Sprite
 	docs.View(s.sprite, func(document client.Document) {
 		if sprite, ok := document.Model.(*artplugin.SpriteDocument); ok {
-			tile = sprite.Sprite.Tile
+			held = sprite.Sprite
 		}
 	})
 
-	return tile, !tile.IsZero()
+	return held, !held.Tile.IsZero()
+}
+
+// tileID returns the tile in hand: the sprite's only tile, or the one of
+// several last pressed on or chosen in the strip.
+func (s *State) tileID(docs frame.Docs) (ids.ULID, bool) {
+	sprite, ok := s.spriteNow(docs)
+	if !ok {
+		return ids.ULID{}, false
+	}
+	tiles := sprite.Tiles()
+
+	return tiles[min(s.current, len(tiles)-1)], true
 }
 
 // tileSize returns the size of the sprite's tile, once it is loaded.
@@ -263,13 +292,14 @@ func (s *State) tileSize(docs frame.Docs) (int, bool) {
 	return size, size > 0
 }
 
-// pixelColor returns the colour of one of the tile's pixels.
+// pixelColor returns the colour of one of the canvas's pixels, on whichever
+// tile it falls.
 func (s *State) pixelColor(docs frame.Docs, pixel image.Point) (art.ColorRef, bool) {
 	ref, found := clearColor(), false
-	if tileID, ok := s.tileID(docs); ok {
+	if tileID, local, ok := s.split(docs, pixel); ok {
 		docs.View(tileID, func(document client.Document) {
 			if tileDoc, isTile := document.Model.(*artplugin.TileDocument); isTile {
-				at, err := tileDoc.Tile.At(pixel.X, pixel.Y)
+				at, err := tileDoc.Tile.At(local.X, local.Y)
 				ref, found = at, err == nil
 			}
 		})
@@ -351,22 +381,43 @@ func (s *State) command(ctx *frame.Context, document ids.ULID, edit, gesture str
 func (s *State) commandSaying(
 	ctx *frame.Context, document ids.ULID, edit, gesture, says string, args any, done func(),
 ) {
+	s.commandAsking(ctx, sent{document: document, edit: edit, gesture: gesture, says: says}, args,
+		func(protocol.Result) {
+			if done != nil {
+				done()
+			}
+		}, nil)
+}
+
+// sent is a command on its way: the document it changes, the kind of edit,
+// its gesture and what it says.
+type sent struct {
+	document            ids.ULID
+	edit, gesture, says string
+}
+
+// commandAsking sends an edit and hands its answer to done, or, refused,
+// reports it in the status bar and runs failed.
+func (s *State) commandAsking(ctx *frame.Context, what sent, args any, done func(protocol.Result), failed func()) {
 	data, err := json.Marshal(args)
 	if err != nil {
 		ctx.Frame.Status(err.Error())
 
 		return
 	}
-	command := protocol.Command{Document: document, Edit: edit, Gesture: gesture, Args: data, Says: says}
+	command := protocol.Command{
+		Document: what.document, Edit: what.edit, Gesture: what.gesture, Args: data, Says: what.says,
+	}
 	ctx.Requests.Command(command, func(result protocol.Result, err error) {
 		if err != nil {
 			ctx.Frame.Report("")(result, err)
+			if failed != nil {
+				failed()
+			}
 
 			return
 		}
-		if done != nil {
-			done()
-		}
+		done(result)
 	})
 }
 
@@ -391,6 +442,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	frame.CommonKeys(input, ctx)
 	s.updateLeft(input, ctx)
 	s.updateToolbar(input, ctx)
+	s.updateStrip(input, ctx)
 	s.marks.Update(input)
 	if s.clearThem.Update(input) {
 		s.clearNotAllowed(ctx)
@@ -448,6 +500,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.layout(docs)
 	screen.Fill(ui.ColorPage())
 	s.drawCanvas(screen, docs)
+	s.drawStrip(screen, docs)
 	s.drawLeft(screen)
 	s.drawToolbar(screen)
 	s.drawReadout(screen, docs)
@@ -461,6 +514,8 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 // toolbar, the canvas, the readout's toggle and the palette panel.
 func (s *State) layout(docs frame.Docs) {
 	s.layoutLeft()
+	s.layoutSheet(docs)
+	s.layoutStrip(docs)
 	s.layoutToolbar(docs)
 	s.layoutReadout(docs)
 	s.layoutPanel(docs)

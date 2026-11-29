@@ -2,6 +2,7 @@ package pixelview
 
 import (
 	"image"
+	"slices"
 	"strconv"
 
 	"github.com/bradhannah/berad-engine/editor/client"
@@ -118,47 +119,86 @@ func (s *State) updateStroke(input *ui.Input, ctx *frame.Context, pixel image.Po
 // paint sends one command for the pixels on the tile whose colour would
 // change, skipping those the sprite's template does not allow.
 func (s *State) paint(ctx *frame.Context, pixels []image.Point) {
-	tileID, changed := s.changes(ctx, pixels)
-	if len(changed) == 0 {
+	changed := s.changes(ctx, pixels)
+	if count(changed) == 0 {
 		return
 	}
-	s.stroke.pixels += len(changed)
-	says := s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels)
-	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: changed}, nil)
+	s.stroke.pixels += count(changed)
+	s.send(ctx, changed, s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels))
 }
 
-// changes returns the tile and those of the pixels on it whose colour the
-// current tool would change, leaving out, and telling the author of, those
-// the sprite's template does not allow.
-func (s *State) changes(ctx *frame.Context, pixels []image.Point) (ids.ULID, []artplugin.Pixel) {
-	tileID, ok := s.tileID(ctx.Docs)
+// tileChange is the pixels of one tile a stroke, a fill or a shape changes,
+// counted from the tile's own corner.
+type tileChange struct {
+	tile   ids.ULID
+	pixels []artplugin.Pixel
+}
+
+// count is how many pixels changes change in all.
+func count(changed []tileChange) int {
+	total := 0
+	for _, each := range changed {
+		total += len(each.pixels)
+	}
+
+	return total
+}
+
+// send sends one paint command for each tile changed, all in the current
+// gesture, so a stroke across a pattern's tiles is still one undo step.
+func (s *State) send(ctx *frame.Context, changed []tileChange, says string) {
+	for _, each := range changed {
+		s.commandSaying(ctx, each.tile, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: each.pixels},
+			nil)
+	}
+}
+
+// changes returns those of the sheet's pixels whose colour the current
+// tool would change, tile by tile, leaving out, and telling the author of,
+// those the sprite's template does not allow. Pixels off the sheet are
+// passed over.
+func (s *State) changes(ctx *frame.Context, pixels []image.Point) []tileChange {
 	size, sized := s.tileSize(ctx.Docs)
-	if !ok || !sized {
-		return tileID, nil
+	if !sized {
+		return nil
 	}
 	color := s.paintColor()
 	limits := s.barrier(ctx.Docs, size)
-	changed := make([]artplugin.Pixel, 0, len(pixels))
+	var changed []tileChange
 	skipped := 0
-	ctx.Docs.View(tileID, func(document client.Document) {
-		tileDoc, isTile := document.Model.(*artplugin.TileDocument)
-		if !isTile {
-			return
-		}
-		for _, pixel := range pixels {
-			current, err := tileDoc.Tile.At(pixel.X, pixel.Y)
-			switch {
-			case err != nil || current == color:
-			case limits.blocks(pixel):
-				skipped++
-			default:
-				changed = append(changed, artplugin.Pixel{Col: pixel.X, Row: pixel.Y, Color: color})
+	for _, pixel := range pixels {
+		tileID, local, onSheet := s.split(ctx.Docs, pixel)
+		current, read := tileColor(ctx.Docs, tileID, local)
+		switch {
+		case !onSheet || !read || current == color:
+		case limits.blocks(local):
+			skipped++
+		default:
+			painted := artplugin.Pixel{Col: local.X, Row: local.Y, Color: color}
+			index := slices.IndexFunc(changed, func(each tileChange) bool { return each.tile == tileID })
+			if index < 0 {
+				changed = append(changed, tileChange{tile: tileID, pixels: nil})
+				index = len(changed) - 1
 			}
+			changed[index].pixels = append(changed[index].pixels, painted)
 		}
-	})
+	}
 	s.skipped(ctx, skipped)
 
-	return tileID, changed
+	return changed
+}
+
+// tileColor returns the colour of one of a tile's pixels.
+func tileColor(docs frame.Docs, tileID ids.ULID, pixel image.Point) (art.ColorRef, bool) {
+	ref, found := clearColor(), false
+	docs.View(tileID, func(document client.Document) {
+		if tileDoc, isTile := document.Model.(*artplugin.TileDocument); isTile {
+			at, err := tileDoc.Tile.At(pixel.X, pixel.Y)
+			ref, found = at, err == nil
+		}
+	})
+
+	return ref, found
 }
 
 // paintSentence says a stroke or a fill: how many pixels, in which colour,
@@ -179,9 +219,10 @@ func (s *State) paintSentence(docs frame.Docs, did string, pixels int) string {
 
 // fill paints a pixel and every pixel joined to it, side by side, in its
 // colour, as one command and one undo step. It never enters a pixel the
-// sprite's template does not allow.
-func (s *State) fill(ctx *frame.Context, start image.Point) {
-	tileID, ok := s.tileID(ctx.Docs)
+// sprite's template does not allow, and stays on the tile pressed: a fill
+// does not run from one tile of a pattern into the next.
+func (s *State) fill(ctx *frame.Context, pressed image.Point) {
+	tileID, start, ok := s.split(ctx.Docs, pressed)
 	size, sized := s.tileSize(ctx.Docs)
 	if !ok || !sized || !s.paintable(ctx) {
 		return

@@ -30,10 +30,13 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	switch kind {
 	case "ui":
 		return s.locateWidget(value)
+	case "card":
+		return s.strip.locateCard(value)
 	case "pixel":
 		pixel, ok := parsePixel(value)
 		size, loaded := s.tileSize(docs)
-		if !ok || !loaded || pixel.X < 0 || pixel.Y < 0 || pixel.X >= size || pixel.Y >= size {
+		if !ok || !loaded || pixel.X < 0 || pixel.Y < 0 || pixel.X >= size*s.sheetSize.X ||
+			pixel.Y >= size*s.sheetSize.Y {
 			return image.Pt(0, 0), false
 		}
 
@@ -94,9 +97,9 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 	if at, found := s.fold.Locate("ui:" + widget); found {
 		return at, true
 	}
-	buttons := []*ui.Button{
+	buttons := append([]*ui.Button{
 		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.shows, s.templateChoice, s.clearThem, s.outline, s.solid,
-	}
+	}, s.strip.buttons()...)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
@@ -132,6 +135,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
+	case "arranged", "weights", "in-hand":
+		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)
 

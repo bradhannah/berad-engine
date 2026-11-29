@@ -349,7 +349,7 @@ func Plugin() plugin.Plugin {
 		},
 		Edits: []model.EditKind{
 			AddRamp{}, RemoveRamp{}, RenameRamp{}, MoveRamp{}, AddShade{}, RemoveShade{}, SetShade{},
-			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{},
+			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{},
 		},
 		Required: []model.RequiredDocument{
 			{

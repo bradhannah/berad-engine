@@ -26,7 +26,11 @@ const (
 	StandInEdit     = "art.standin.set"
 	TemplateEdit    = "art.template.set"
 	UseTemplateEdit = "art.sprite.template"
+	ArrangeEdit     = "art.sprite.arrange"
 )
+
+// tilesItem is what an edit to a sprite's tiles touches.
+const tilesItem = "tiles"
 
 // MaxPixels bounds the pixels one paint command may change.
 const MaxPixels = art.MaxTileSize * art.MaxTileSize
@@ -522,6 +526,53 @@ func (SetTemplate) Apply(document model.Document, args json.RawMessage) (model.A
 		target.Template = set.Template.Clone()
 
 		return TemplateArgs{Template: previous}, []string{templateItem}, nil
+	})
+}
+
+// ArrangeArgs sets a sprite's tiles, in order, the first first, and how a
+// cell of a map chooses among them (increment 70): a pattern Across tiles
+// wide, or one picked at random by each tile's weight, the picks numbered
+// by Shuffle.
+type ArrangeArgs struct {
+	Tiles   []ids.ULID      `json:"tiles"`
+	Arrange art.Arrangement `json:"arrange,omitempty"`
+	Across  int             `json:"across,omitempty"`
+	Weights []int           `json:"weights,omitempty"`
+	Shuffle int             `json:"shuffle,omitempty"`
+}
+
+// Arrange is the edit kind that sets a sprite's tiles and how they are
+// arranged. Making and deleting the tiles themselves are edits to the
+// project index, sent with it as one gesture.
+type Arrange struct{}
+
+// Name identifies the edit kind.
+func (Arrange) Name() string { return ArrangeEdit }
+
+// Format names the document format the edit applies to.
+func (Arrange) Format() string { return art.SpriteFormatName }
+
+// Apply sets the sprite's tiles and arrangement, keeping its template; its
+// inverse restores the previous ones.
+func (Arrange) Apply(document model.Document, args json.RawMessage) (model.Applied, error) {
+	return change(document, args, "", func(target *SpriteDocument, set ArrangeArgs) (any, []string, error) {
+		if len(set.Tiles) == 0 {
+			return nil, nil, fmt.Errorf("%w: a sprite needs a tile", art.ErrData)
+		}
+		next := art.Sprite{
+			Tile: set.Tiles[0], More: slices.Clone(set.Tiles[1:]), Arrange: set.Arrange, Across: set.Across,
+			Weights: slices.Clone(set.Weights), Shuffle: set.Shuffle, Template: target.Sprite.Template,
+		}
+		if err := next.Validate(); err != nil {
+			return nil, nil, fmt.Errorf("sprite: %w", err)
+		}
+		previous := ArrangeArgs{
+			Tiles: target.Sprite.Tiles(), Arrange: target.Sprite.Arrange, Across: target.Sprite.Across,
+			Weights: slices.Clone(target.Sprite.Weights), Shuffle: target.Sprite.Shuffle,
+		}
+		target.Sprite = next
+
+		return previous, []string{tilesItem}, nil
 	})
 }
 

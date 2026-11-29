@@ -14,6 +14,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/tileart"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // Toolbar and canvas geometry, in screen pixels.
@@ -85,7 +86,7 @@ func (s *State) canvas() image.Rectangle {
 	content := frame.Content(s.size)
 	top := max(s.toolbarBottom, toolbarTop()+ui.ButtonH) + ui.Inset
 
-	return image.Rect(s.panelWidth(), top, content.Max.X, max(top, content.Max.Y-readoutSpace))
+	return image.Rect(s.panelWidth(), top, content.Max.X, max(top, content.Max.Y-readoutSpace-s.strip.height))
 }
 
 // stage is the canvas in its own points, where the tile is placed: the
@@ -93,22 +94,31 @@ func (s *State) canvas() image.Rectangle {
 // (increment 56).
 func (s *State) stage() image.Rectangle { return pen.CanvasRect(s.canvas()) }
 
-// tileRect is where the tile shows, in the canvas's points: centred in the
+// sheetRect is where the tiles the canvas shows are, in the canvas's
+// points: a pattern's whole grid, or the one tile in hand, centred in the
 // canvas, then panned.
-func (s *State) tileRect(size int) image.Rectangle {
+func (s *State) sheetRect(size int) image.Rectangle {
 	side := size * max(s.zoom, 1)
-	centre := ui.Center(s.stage()).Add(s.pan)
-	corner := centre.Sub(image.Pt(side/ui.Half, side/ui.Half))
+	whole := image.Pt(side*s.sheetSize.X, side*s.sheetSize.Y)
+	corner := ui.Center(s.stage()).Add(s.pan).Sub(image.Pt(whole.X/ui.Half, whole.Y/ui.Half))
+
+	return image.Rectangle{Min: corner, Max: corner.Add(whole)}
+}
+
+// placeRect is where the tile at a place on the sheet shows.
+func (s *State) placeRect(place image.Point, size int) image.Rectangle {
+	side := size * max(s.zoom, 1)
+	corner := s.sheetRect(size).Min.Add(place.Mul(side))
 
 	return image.Rectangle{Min: corner, Max: corner.Add(image.Pt(side, side))}
 }
 
-// pixelAt returns the tile pixel under a point in the canvas's points, and
-// whether the point is on the tile within the canvas. Points off the tile
-// give pixels outside it, so a stroke dragged off and back draws up to the
-// edge.
+// pixelAt returns the pixel of the sheet under a point in the canvas's
+// points, counted from the sheet's top-left corner, and whether the point
+// is on the sheet within the canvas. Points off it give pixels outside it,
+// so a stroke dragged off and back draws up to the edge.
 func (s *State) pixelAt(point image.Point, size int) (image.Point, bool) {
-	rect := s.tileRect(size)
+	rect := s.sheetRect(size)
 	zoom := max(s.zoom, 1)
 	local := point.Sub(rect.Min)
 	pixel := image.Pt(floorDiv(local.X, zoom), floorDiv(local.Y, zoom))
@@ -116,10 +126,10 @@ func (s *State) pixelAt(point image.Point, size int) (image.Point, bool) {
 	return pixel, point.In(rect) && point.In(s.stage())
 }
 
-// pixelRect returns a tile pixel's screen rectangle.
+// pixelRect returns the screen rectangle of a pixel of the sheet.
 func (s *State) pixelRect(pixel image.Point, size int) image.Rectangle {
 	zoom := max(s.zoom, 1)
-	corner := s.tileRect(size).Min.Add(pixel.Mul(zoom))
+	corner := s.sheetRect(size).Min.Add(pixel.Mul(zoom))
 
 	return image.Rectangle{Min: corner, Max: corner.Add(image.Pt(zoom, zoom))}
 }
@@ -144,7 +154,7 @@ func fitZoom(size int, canvas image.Rectangle) int {
 // fit magnifies the tile as much as fits, and centres it.
 func (s *State) fit(docs frame.Docs) {
 	if size, ok := s.tileSize(docs); ok {
-		s.zoom = fitZoom(size, s.stage())
+		s.zoom = fitZoom(size*s.span(), s.stage())
 		s.pan = image.Pt(0, 0)
 	}
 }
@@ -179,11 +189,15 @@ func (s *State) updateCanvas(input *ui.Input, ctx *frame.Context) {
 	}
 	canvas := s.canvas()
 	if s.zoom == 0 {
-		s.zoom = fitZoom(size, s.stage())
+		s.zoom = fitZoom(size*s.span(), s.stage())
+		s.pan = image.Pt(0, 0)
 	}
 	s.panAndZoom(input, canvas)
 	pixel, onTile := s.pixelAt(pen.CanvasPoint(input.Cursor), size)
 	s.hover, s.hovering = pixel, onTile
+	if input.Pressed && onTile {
+		s.takeInHand(pixel, size)
+	}
 	switch s.tool {
 	case ToolPencil, ToolEraser:
 		s.updateStroke(input, ctx, pixel, onTile)
@@ -225,24 +239,51 @@ func (s *State) panAndZoom(input *ui.Input, canvas image.Rectangle) {
 	}
 }
 
-// picture is the tile drawn at one image pixel per tile pixel, kept until
-// the tile or a palette changes, and the checkerboard drawn under it.
+// picture is the checkerboard drawn under a tile; the tiles' own pictures
+// are the window's shots.
 type picture struct {
-	tile        *tileart.Picture
 	checker     *ebiten.Image
 	checkerZoom int
 }
 
 func newPicture() picture {
-	return picture{tile: tileart.NewPicture(), checker: nil, checkerZoom: 0}
+	return picture{checker: nil, checkerZoom: 0}
 }
 
-// refresh redraws the picture when the tile or a palette changed. It
-// reports whether there is a tile to show.
+// refresh redraws the picture of each of the sprite's tiles whose tile or
+// palette changed, and forgets those of tiles it no longer has. It reports
+// whether every tile is there to show.
 func (s *State) refresh(docs frame.Docs) bool {
-	tileID, ok := s.tileID(docs)
+	sprite, ok := s.spriteNow(docs)
+	if !ok {
+		return false
+	}
+	ready := true
+	used := map[ids.ULID]bool{}
+	for _, tileID := range sprite.Tiles() {
+		used[tileID] = true
+		ready = s.shot(tileID).Refresh(docs, tileID) && ready
+	}
+	for tileID, shown := range s.shots {
+		if !used[tileID] {
+			shown.Deallocate()
+			delete(s.shots, tileID)
+		}
+	}
 
-	return ok && s.picture.tile.Refresh(docs, tileID)
+	return ready
+}
+
+// shot is a tile's picture, at one image pixel per tile pixel, kept until
+// the tile or a palette changes.
+func (s *State) shot(tileID ids.ULID) *tileart.Picture {
+	shown, made := s.shots[tileID]
+	if !made {
+		shown = tileart.NewPicture()
+		s.shots[tileID] = shown
+	}
+
+	return shown
 }
 
 // checkerboard returns the checkerboard for a tile shown at a size, drawn
@@ -295,24 +336,18 @@ func (s *State) drawCanvas(screen *ebiten.Image, docs frame.Docs) {
 	pen.OnCanvas(func() { s.drawTile(area, docs, size) })
 }
 
-// drawTile draws the tile, its checkerboard, grid, template and marks, in
-// the canvas's points.
+// drawTile draws the sheet: each tile over its checkerboard, the tiles
+// beside it faintly, the grid, the template and the marks, in the canvas's
+// points.
 func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
-	rect := s.tileRect(size)
-	var place ebiten.DrawImageOptions
-	place.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
-	pen.DrawImage(area, s.checkerboard(rect.Size()), &place)
-	var magnify ebiten.DrawImageOptions
-	magnify.GeoM.Scale(float64(s.zoom), float64(s.zoom))
-	magnify.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
-	pen.DrawImage(area, s.picture.tile.Image(), &magnify)
+	sprite, _ := s.spriteNow(docs)
+	s.drawRepeats(area, sprite, size)
+	for _, shown := range s.sheetTiles(sprite) {
+		s.drawOne(area, shown.tile, s.placeRect(shown.place, size), fullShown)
+	}
+	rect := s.sheetRect(size)
 	if s.grid.On && s.zoom >= minGridZoom {
-		ink := ui.HexAlpha(0, gridAlpha)
-		for line := 1; line < size; line++ {
-			x, y := rect.Min.X+line*s.zoom, rect.Min.Y+line*s.zoom
-			ui.Line(area, image.Pt(x, rect.Min.Y), image.Pt(x, rect.Max.Y), ui.Hairline, ink)
-			ui.Line(area, image.Pt(rect.Min.X, y), image.Pt(rect.Max.X, y), ui.Hairline, ink)
-		}
+		s.drawGrid(area, rect, size)
 	}
 	ui.StrokeRect(area, rect, ui.Hairline, ui.ColorRule())
 	s.drawTemplate(area, docs, size)
@@ -345,7 +380,8 @@ func (s *State) drawMarks(screen *ebiten.Image, docs frame.Docs, size int) {
 			for col := range size {
 				ref, err := tileDoc.Tile.At(col, row)
 				if err == nil && (ref.IsLoose() || colors.Moved(ref)) {
-					ui.StrokeRect(screen, s.pixelRect(image.Pt(col, row), size).Inset(1), hoverWidth, ui.ColorWarn())
+					marked := s.pixelRect(s.onSheet(image.Pt(col, row), size), size)
+					ui.StrokeRect(screen, marked.Inset(1), hoverWidth, ui.ColorWarn())
 				}
 			}
 		}
@@ -381,7 +417,7 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	if s.shape.active {
 		line = s.shapeReadout(docs)
 	} else if s.hovering {
-		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y)
+		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y) + s.tileUnder(docs, s.hover, size)
 		if ref, found := s.pixelColor(docs, s.hover); found {
 			if name, named := s.colorName(docs, ref); named {
 				line += " · " + name
@@ -457,7 +493,8 @@ func (s *State) problem(docs frame.Docs, size int) string {
 	if project, ok := projectTileSize(docs); ok && project != size {
 		return fmt.Sprintf("This tile is %d × %d, but the project's tiles are %d × %d.", size, size, project, project)
 	}
-	switch missing := s.picture.tile.Missing(); {
+	inHand, _ := s.tileID(docs)
+	switch missing := s.shot(inHand).Missing(); {
 	case missing == 1:
 		return "1 pixel's colour cannot be found in its palette, so it shows clear."
 	case missing > 1:

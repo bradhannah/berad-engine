@@ -193,6 +193,11 @@ func (f *fixture) applyAll() {
 	f.t.Helper()
 	for ; f.applied < len(f.requests.Commands); f.applied++ {
 		command := f.requests.Commands[f.applied]
+		if command.Command.Edit == project.CreateEdit || command.Command.Edit == project.DeleteEdit {
+			f.lifecycle(command)
+
+			continue
+		}
 		kind := editKind(f.t, command.Command.Edit)
 		args := command.Command.Args
 		var err error
@@ -211,6 +216,52 @@ func (f *fixture) applyAll() {
 		f.state.Changed(client.Update{Event: &protocol.Event{Document: command.Command.Document}}, f.ctx)
 		command.Succeed(ids.ULID{})
 	}
+}
+
+// lifecycle makes or deletes a tile as the orchestrator would for an edit to
+// the project index: a new tile gets an ID, is held and is listed, and its
+// ID is the answer; a deleted one is forgotten.
+func (f *fixture) lifecycle(command frametest.Command) {
+	f.t.Helper()
+	var args project.DocumentArgs
+	if err := command.Decode(&args); err != nil {
+		f.t.Fatal(err)
+	}
+	made := args.ID
+	entries := []project.Entry{}
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		for _, entry := range document.Model.(*project.Index).Entries() {
+			if entry.ID != args.ID {
+				entries = append(entries, entry)
+			}
+		}
+	})
+	if command.Command.Edit == project.CreateEdit {
+		made, _ = f.newID()
+		tile, err := art.DecodeTile(args.Data)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.docs.Put(made, args.Name, &artplugin.TileDocument{Tile: tile})
+		entries = append(entries, project.Entry{ID: made, Name: args.Name, Format: args.Format})
+	} else {
+		f.docs.Remove(made)
+		made = ids.ULID{}
+	}
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		*document.Model.(*project.Index) = *project.NewIndex(entries)
+	})
+	f.docs.Touch(project.IndexID())
+	f.state.Changed(client.Update{Event: &protocol.Event{Document: project.IndexID()}}, f.ctx)
+	command.Succeed(made)
+}
+
+// settle applies what has been sent and runs a frame, so the window is laid
+// out for the sprite as it now is.
+func (f *fixture) settle() {
+	f.t.Helper()
+	f.applyAll()
+	f.frame(ui.NewInput(image.Pt(0, 0)))
 }
 
 func (f *fixture) newID() (ids.ULID, error) {

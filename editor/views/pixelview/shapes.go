@@ -7,7 +7,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
-	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 )
@@ -161,12 +160,11 @@ func (s *State) pending() []image.Point {
 // tile.
 func (s *State) paintShape(ctx *frame.Context) {
 	s.stroke = stroke{active: false, count: s.stroke.count + 1, last: s.shape.to, skipped: 0, pixels: 0}
-	tileID, changed := s.changes(ctx, s.pending())
-	if len(changed) == 0 {
+	changed := s.changes(ctx, s.pending())
+	if count(changed) == 0 {
 		return
 	}
-	says := s.shapeSentence(ctx.Docs, len(changed))
-	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: changed}, nil)
+	s.send(ctx, changed, s.shapeSentence(ctx.Docs, count(changed)))
 }
 
 // shapeName is a shape tool's shape with its article: "a line", "an
@@ -212,7 +210,7 @@ func (s *State) drawPending(area *ebiten.Image, docs frame.Docs, size int) {
 	limits := s.barrier(docs, size)
 	ink, shown := s.colors(docs).Color(s.color)
 	for _, pixel := range s.pending() {
-		if pixel.X < 0 || pixel.Y < 0 || pixel.X >= size || pixel.Y >= size || limits.blocks(pixel) {
+		if _, local, onSheet := s.split(docs, pixel); !onSheet || limits.blocks(local) {
 			continue
 		}
 		rect := s.pixelRect(pixel, size)
