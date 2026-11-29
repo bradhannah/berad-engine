@@ -5,7 +5,10 @@
 // definition editor; until then a floor stores stand-in IDs.
 package tiles
 
-import "slices"
+import (
+	"image"
+	"slices"
+)
 
 // Layer is where a tile sits on a cell. Every cell has a ground tile and at
 // most one tile on top of it.
@@ -232,3 +235,32 @@ func MaskOf(north, east, south, west bool) Mask {
 
 // Has reports whether the mask joins a neighbour.
 func (m Mask) Has(direction Mask) bool { return m&direction != 0 }
+
+// wallShare is how much of its cell a wall or door with no art fills
+// across: its core is half a cell wide.
+const wallShare = 2
+
+// StandInWall returns what a wall or a door with no art fills in its cell:
+// first a core in the middle, half the cell wide and at least minCore, then
+// an arm from it towards each neighbour it joins. The ground shows in the
+// rest of the cell, so the editor and a game draw it alike.
+func StandInWall(cell image.Rectangle, mask Mask, minCore int) []image.Rectangle {
+	size := cell.Dx()
+	inset := (size - max(size/wallShare, minCore)) / wallShare
+	core := image.Rect(cell.Min.X+inset, cell.Min.Y+inset, cell.Max.X-inset, cell.Max.Y-inset)
+	parts := []image.Rectangle{core}
+	if mask.Has(North) {
+		parts = append(parts, image.Rect(core.Min.X, cell.Min.Y, core.Max.X, core.Min.Y))
+	}
+	if mask.Has(South) {
+		parts = append(parts, image.Rect(core.Min.X, core.Max.Y, core.Max.X, cell.Max.Y))
+	}
+	if mask.Has(West) {
+		parts = append(parts, image.Rect(cell.Min.X, core.Min.Y, core.Min.X, core.Max.Y))
+	}
+	if mask.Has(East) {
+		parts = append(parts, image.Rect(core.Max.X, core.Min.Y, cell.Max.X, core.Max.Y))
+	}
+
+	return parts
+}

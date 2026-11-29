@@ -250,15 +250,27 @@ func (s *State) syncArt(ctx *frame.Context) {
 // number without smoothing, or reduced smoothly. alpha fades it, as for the
 // floor below.
 func drawSprite(area, picture *ebiten.Image, rect image.Rectangle, alpha uint8) {
+	drawSpritePart(area, picture, picture.Bounds(), rect, alpha)
+}
+
+// drawSpritePart draws part of a stand-in's art, source in the art's own
+// pixels, to fill part of a cell, as drawSprite draws the whole: behind a
+// wall a ground shows a quarter at a time (increment 68).
+func drawSpritePart(area, picture *ebiten.Image, source, rect image.Rectangle, alpha uint8) {
+	piece, ok := picture.SubImage(source).(*ebiten.Image)
+	if !ok || source.Empty() || rect.Empty() {
+		return
+	}
 	var place ebiten.DrawImageOptions
-	scale := float64(rect.Dx()) / float64(picture.Bounds().Dx())
-	place.GeoM.Scale(scale, scale)
+	across := float64(rect.Dx()) / float64(source.Dx())
+	down := float64(rect.Dy()) / float64(source.Dy())
+	place.GeoM.Scale(across, down)
 	place.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
-	if scale*pen.Scale() < 1 {
+	if min(across, down)*pen.Scale() < 1 {
 		place.Filter = ebiten.FilterLinear
 	}
 	place.ColorScale.ScaleAlpha(float32(alpha) / fullAlpha)
-	pen.DrawImage(area, picture, &place)
+	pen.DrawImage(area, piece, &place)
 }
 
 // hasArt answers input scripts waiting for the Map's art:

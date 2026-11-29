@@ -24,8 +24,7 @@ const (
 	gridAlpha   = 0x22
 	minGridSize = 12
 	minLabel    = 18
-	wallShare   = 2 // a wall's core is half a cell wide
-	minCore     = 2
+	minCore     = 2 // the least a wall's core is across, in screen pixels
 	dotSize     = 2
 	fullAlpha   = 0xff
 	hexWhite    = 0xffffff
@@ -199,27 +198,58 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 }
 
 func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	if ground != "" {
-		s.drawGround(area, rect, ground, belowAlpha)
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	for _, part := range s.groundParts(floorData, cell, rect) {
+		if part.ground != "" {
+			s.drawGround(area, part, belowAlpha)
+		}
 	}
 	if top != "" {
 		s.drawTop(area, floorData, cell, rect, top, belowAlpha)
 	}
 }
 
-// drawGround draws a cell's ground: the sprite that shows it, over the
-// window's background, or its flat colour.
-func (s *State) drawGround(area *ebiten.Image, rect image.Rectangle, ground string, alpha uint8) {
-	picture, shown := s.sprites.image(ground)
+// groundPart is part of a cell and the ground that shows there: the whole
+// cell, or behind a wall one of its quarters (increment 68). source is the
+// same part of the ground's art, in the art's own pixels.
+type groundPart struct {
+	rect, source image.Rectangle
+	ground       string
+}
+
+// groundParts returns the ground a cell shows, as the game draws it: its
+// own, or behind a wall the ground of the cells beside it, a quarter each.
+// The cell is cut where the art is, half a tile across, rounded down.
+func (s *State) groundParts(floorData *floor.Floor, cell Cell, rect image.Rectangle) []groundPart {
+	tile := max(s.camera.tile, 1)
+	whole := image.Rect(0, 0, tile, tile)
+	grounds := floorData.GroundBehind(cell.X, cell.Y)
+	if ground, one := floor.OneGround(grounds); one {
+		return []groundPart{{rect: rect, source: whole, ground: ground}}
+	}
+	cut := tile / ui.Half
+	parts := make([]groundPart, 0, floor.Quarters)
+	for quarter, ground := range grounds {
+		each := floor.Quarter(quarter)
+		parts = append(parts, groundPart{
+			rect: each.Rect(rect, rect.Dx()*cut/tile), source: each.Rect(whole, cut), ground: ground,
+		})
+	}
+
+	return parts
+}
+
+// drawGround draws a ground over part of a cell: that part of the sprite
+// that shows it, over the window's background, or its flat colour.
+func (s *State) drawGround(area *ebiten.Image, part groundPart, alpha uint8) {
+	picture, shown := s.sprites.image(part.ground)
 	if !shown {
-		ui.FillRect(area, rect, tint(ground, alpha))
+		ui.FillRect(area, part.rect, tint(part.ground, alpha))
 
 		return
 	}
-	ui.FillRect(area, rect, ui.HexAlpha(hexWhite, alpha))
-	drawSprite(area, picture, rect, alpha)
+	ui.FillRect(area, part.rect, ui.HexAlpha(hexWhite, alpha))
+	drawSpritePart(area, picture, part.source, part.rect, alpha)
 }
 
 // drawCell draws one cell of the current floor. Unassigned ground shows a dot
@@ -228,11 +258,13 @@ func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, 
 	size := rect.Dx()
 	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	switch {
-	case ground != "":
-		s.drawGround(area, rect, ground, fullAlpha)
-	case !s.below.On:
-		ui.FillRect(area, rect, ui.ColorPage())
+	for _, part := range s.groundParts(floorData, cell, rect) {
+		switch {
+		case part.ground != "":
+			s.drawGround(area, part, fullAlpha)
+		case !s.below.On:
+			ui.FillRect(area, part.rect, ui.ColorPage())
+		}
 	}
 	if ground == "" && size >= minGridSize {
 		center := ui.Center(rect)
@@ -272,7 +304,7 @@ func tint(id string, alpha uint8) color.RGBA {
 // drawTop draws what sits on a cell: the sprite that shows it, filling the
 // cell, or its stand-in. Walls are a core with an arm towards each neighbour
 // they join, the stand-in for the variant art a wall family supplies per
-// neighbour mask.
+// neighbour mask; a game draws the same shape.
 func (s *State) drawTop(
 	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, top string, alpha uint8,
 ) {
@@ -284,27 +316,14 @@ func (s *State) drawTop(
 	definition, known := tiles.Lookup(top)
 	fill := ui.HexAlpha(tiles.ColorOf(top), alpha)
 	size := rect.Dx()
-	core := max(size/wallShare, minCore)
-	inset := (size - core) / ui.Half
 	switch {
 	case known && definition.Joins():
-		mask := floorData.Joins(cell.X, cell.Y)
-		center := image.Rect(rect.Min.X+inset, rect.Min.Y+inset, rect.Max.X-inset, rect.Max.Y-inset)
-		ui.FillRect(area, center, fill)
-		if mask.Has(tiles.North) {
-			ui.FillRect(area, image.Rect(center.Min.X, rect.Min.Y, center.Max.X, center.Min.Y), fill)
-		}
-		if mask.Has(tiles.South) {
-			ui.FillRect(area, image.Rect(center.Min.X, center.Max.Y, center.Max.X, rect.Max.Y), fill)
-		}
-		if mask.Has(tiles.West) {
-			ui.FillRect(area, image.Rect(rect.Min.X, center.Min.Y, center.Min.X, center.Max.Y), fill)
-		}
-		if mask.Has(tiles.East) {
-			ui.FillRect(area, image.Rect(center.Max.X, center.Min.Y, rect.Max.X, center.Max.Y), fill)
+		parts := tiles.StandInWall(rect, floorData.Joins(cell.X, cell.Y), minCore)
+		for _, part := range parts {
+			ui.FillRect(area, part, fill)
 		}
 		if definition.Category == tiles.CategoryDoor && size >= minGridSize {
-			ui.StrokeRect(area, center, ui.Hairline, ui.HexAlpha(0, alpha))
+			ui.StrokeRect(area, parts[0], ui.Hairline, ui.HexAlpha(0, alpha))
 		}
 	case known && tiles.Climb(top) != 0:
 		s.drawStairs(area, rect.Inset(size*otherObject/eighths), fill, tiles.Climb(top) > 0, alpha)

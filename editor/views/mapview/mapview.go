@@ -158,8 +158,10 @@ type stroke struct {
 	// left is set while the pointer is off the floor with the button
 	// held: where it comes back in is painted alone, not joined to last.
 	left bool
-	// cells counts the cells the stroke has painted, for its sentence.
-	cells int
+	// cells counts the cells the stroke has painted, for its sentence, and
+	// under those whose ground went under a wall and shows nowhere
+	// (increment 68).
+	cells, under int
 }
 
 type rectDrag struct {
@@ -319,7 +321,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		tool: ToolGround, tile: map[Tool]string{ToolGround: "grass", ToolWalls: tiles.UnassignedWall, ToolObjects: "door"},
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
-		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0},
+		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
 		rect:    nil, moving: nil, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
 		sound: ids.ULID{}, portal: ids.ULID{}, startPicked: false,
 		names: project.NewIndex(nil), resizeAsked: nil, placedNPC: ids.ULID{}, zoneNPCs: map[ids.ULID]int{},
@@ -1181,7 +1183,7 @@ func (s *State) paintValue() (string, string) {
 func (s *State) updatePaint(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
 	switch {
 	case input.Pressed && onFloor:
-		s.stroke = stroke{active: true, count: s.stroke.count + 1, last: cell, left: false, cells: 0}
+		s.stroke = stroke{active: true, count: s.stroke.count + 1, last: cell, left: false, cells: 0, under: 0}
 		s.paint(ctx, floorData, []Cell{cell})
 	case s.stroke.active && input.Down && !onFloor:
 		s.stroke.left = true
@@ -1207,8 +1209,12 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 		if layer == tilefloor.LayerTop {
 			current, err = floorData.Top(cell.X, cell.Y)
 		}
-		if err == nil && current != tile {
-			changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+		if err != nil || current == tile {
+			continue
+		}
+		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+		if layer == tilefloor.LayerGround && !floorData.ShowsOwnGround(cell.X, cell.Y) {
+			s.stroke.under++
 		}
 	}
 	if len(changed) == 0 {
@@ -1216,7 +1222,8 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	}
 	s.stroke.cells += len(changed)
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
-	says := paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor"))
+	says := paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
+		underWall(s.stroke.cells, s.stroke.under)
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
@@ -1232,6 +1239,23 @@ func paintSentence(tile string, cells int, floorName string) string {
 	}
 
 	return "Painted " + counted + " of " + tileName(tile) + " on " + floorName
+}
+
+// underWall says how much of a stroke of ground went under a wall, where it
+// does not show: behind a wall the ground of the cells beside it shows
+// instead, and the ground under it is kept for when the wall goes
+// (increment 68).
+func underWall(cells, under int) string {
+	switch {
+	case under == 0:
+		return ""
+	case cells == 1:
+		return " · it is under a wall and does not show"
+	case under == 1:
+		return " · 1 of them is under a wall and does not show"
+	}
+
+	return " · " + strconv.Itoa(under) + " of them are under a wall and do not show"
 }
 
 // command sends an edit, reporting a refusal in the status bar.
