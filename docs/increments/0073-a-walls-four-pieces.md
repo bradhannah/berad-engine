@@ -202,6 +202,17 @@ confirmed by him. Where these differ from what is chosen above, these hold.
   button, Start it, before it could be painted. Taking one of the four in
   hand now gives it its tile, empty, in one step, and there is no button.
   Verified by `TestAWallMadeBeforeIsGivenTheFour`.
+- **The strip shows the pieces as a small room.** Its author found his
+  corners stuck out: "they stick out too far, I think there is something
+  wrong with corners". They were put together as the rule says. His Alone
+  was 16 pixels across and his straights 12, and the outside quarter of a
+  corner comes from Alone, so it stood 2 pixels proud. The words for Alone
+  had called it a post that need match nothing, which was wrong: its
+  corners are the outside of every corner and the end of every wall. The
+  words now say so, and the strip draws a building of four rooms, a stub
+  and a post from the pieces as a map would, beside the four, so a corner
+  that does not meet shows as it is drawn. No test reads the room's picture
+  back; the real-window walk shows it in its screenshot.
 - **Not built:** the wireframe's small plan of where the piece in hand
   goes, and a switch for the guide.
 

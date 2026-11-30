@@ -34,8 +34,13 @@ const (
 	pieceButtonW = 132
 	// fourCardW is how wide a card of one of the four is, for its name
 	// under its picture.
-	fourCardW = 112
+	fourCardW = 104
 	nameRow   = 18
+	// The room the strip shows a wall's pieces in is so many cells across
+	// and down, each a tile at its own size.
+	roomCols = 9
+	roomRows = 5
+	roomCell = 24
 	// notDrawn is how strongly a piece is shown while it is only put
 	// together.
 	notDrawn = 0.55
@@ -124,7 +129,49 @@ func whatToDraw(joins tiles.Mask) string {
 		return said
 	}
 
-	return "Joins nothing. Draw the wall as one cell standing by itself: a post."
+	return "Joins nothing: a wall of one cell. Its corners are the outside of every corner and the end of every wall, " +
+		"so draw it as thick as the straights."
+}
+
+// roomWalls are the wall cells of the small room the strip shows a wall's
+// pieces in: a building of four rooms, whose walls make every corner, a
+// tee each way and a crossing; a stub that ends; and a post by itself.
+func roomWalls() map[image.Point]bool {
+	// The building is side cells each way; the stub leaves its middle on
+	// the right, and the post stands two cells beyond it.
+	const side, stub, post = 4, 5, 7
+	walls := map[image.Point]bool{image.Pt(stub, ui.Half): true, image.Pt(post, 1): true}
+	for along := 0; along <= side; along++ {
+		for _, cell := range []image.Point{
+			image.Pt(along, 0), image.Pt(along, ui.Half), image.Pt(along, side), image.Pt(0, along),
+			image.Pt(ui.Half, along), image.Pt(side, along),
+		} {
+			walls[cell] = true
+		}
+	}
+
+	return walls
+}
+
+// drawRoom draws the small room with the wall's pieces as a map would show
+// them, each cell the piece for what it joins there: where a corner, an end
+// or a tee is put together badly, it shows here as it is drawn.
+func (s *State) drawRoom(screen *ebiten.Image, sprite art.Sprite) {
+	room := s.strip.field
+	if room.Empty() {
+		return
+	}
+	s.theme.Heading(screen, "AS A ROOM", s.strip.fieldHeading.X, s.strip.fieldHeading.Y)
+	ui.FillRect(screen, room, ui.ColorField())
+	walls := roomWalls()
+	for cell := range walls {
+		joins := tiles.MaskOf(walls[cell.Add(image.Pt(0, -1))], walls[cell.Add(image.Pt(1, 0))],
+			walls[cell.Add(image.Pt(0, 1))], walls[cell.Add(image.Pt(-1, 0))])
+		corner := room.Min.Add(cell.Mul(roomCell))
+		s.drawPiece(screen, sprite, joins, image.Rectangle{Min: corner, Max: corner.Add(image.Pt(roomCell, roomCell))},
+			fullShown)
+	}
+	ui.StrokeRect(screen, room, ui.Hairline, ui.ColorRule())
 }
 
 // pieces reports whether the sprite is arranged as a wall's pieces.
@@ -200,6 +247,13 @@ func (s *State) layoutPieces(lines *flow, sprite art.Sprite) {
 		strip.pieceHeadings = append(strip.pieceHeadings, stripLabel{text: title, at: image.Pt(lines.left, lines.y)})
 		lines.y += ui.LineHeight
 	}
+	// The room stands at the strip's right, beside the four and the
+	// twelve, which keep to its left.
+	full := lines.right
+	roomTop := lines.y + ui.LineHeight
+	strip.field = image.Rect(full-roomCols*roomCell, roomTop, full, roomTop+roomRows*roomCell)
+	strip.fieldHeading = image.Pt(strip.field.Min.X, lines.y)
+	lines.right = strip.field.Min.X - ui.Inset
 	heading("YOU DRAW THESE FOUR")
 	for _, joins := range art.TheFour() {
 		strip.pieceCards = append(strip.pieceCards, pieceCard{
@@ -212,6 +266,7 @@ func (s *State) layoutPieces(lines *flow, sprite art.Sprite) {
 		strip.pieceCards = append(strip.pieceCards, pieceCard{joins: joins, rect: lines.next(cardWidth, cardThumb), name: ""})
 	}
 	lines.newline()
+	lines.y, lines.right = max(lines.y, strip.field.Max.Y+ui.Gap), full
 	// The buttons are for the twelve alone: one of the four is always its
 	// author's to paint, with nothing to press first.
 	switch state := s.stateOf(sprite, strip.piece); {
@@ -513,6 +568,7 @@ func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 	if !s.strip.dropPiece.Rect.Empty() {
 		s.strip.dropPiece.Draw(screen, s.theme)
 	}
+	s.drawRoom(screen, sprite)
 }
 
 // drawCardPicture draws what a piece's card shows: for one of the four not
