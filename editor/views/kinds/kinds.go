@@ -7,11 +7,13 @@ package kinds
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
@@ -134,4 +136,17 @@ func Sprites(docs frame.Docs) map[string]ids.ULID {
 	}
 
 	return shown
+}
+
+// PiecesLine says how many of a wall's pieces are drawn in the sprite that
+// holds them (increment 73): how many of the four, and how many of the
+// other twelve by hand.
+func PiecesLine(sprite art.Sprite) string {
+	four, byHand := sprite.PiecesDrawn()
+	line := strconv.Itoa(four) + " of the four drawn"
+	if byHand > 0 {
+		line += ", " + strconv.Itoa(byHand) + " more by hand"
+	}
+
+	return line
 }

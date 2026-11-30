@@ -532,13 +532,15 @@ func (SetTemplate) Apply(document model.Document, args json.RawMessage) (model.A
 // ArrangeArgs sets a sprite's tiles, in order, the first first, and how a
 // cell of a map chooses among them (increment 70): a pattern Across tiles
 // wide, or one picked at random by each tile's weight, the picks numbered
-// by Shuffle.
+// by Shuffle; or a wall's pieces, Pieces saying what each tile after the
+// first joins (increment 73).
 type ArrangeArgs struct {
 	Tiles   []ids.ULID      `json:"tiles"`
 	Arrange art.Arrangement `json:"arrange,omitempty"`
 	Across  int             `json:"across,omitempty"`
 	Weights []int           `json:"weights,omitempty"`
 	Shuffle int             `json:"shuffle,omitempty"`
+	Pieces  []int           `json:"pieces,omitempty"`
 }
 
 // Arrange is the edit kind that sets a sprite's tiles and how they are
@@ -561,7 +563,8 @@ func (Arrange) Apply(document model.Document, args json.RawMessage) (model.Appli
 		}
 		next := art.Sprite{
 			Tile: set.Tiles[0], More: slices.Clone(set.Tiles[1:]), Arrange: set.Arrange, Across: set.Across,
-			Weights: slices.Clone(set.Weights), Shuffle: set.Shuffle, Template: target.Sprite.Template,
+			Weights: slices.Clone(set.Weights), Shuffle: set.Shuffle, Pieces: slices.Clone(set.Pieces),
+			Template: target.Sprite.Template,
 		}
 		if err := next.Validate(); err != nil {
 			return nil, nil, fmt.Errorf("sprite: %w", err)
@@ -569,6 +572,7 @@ func (Arrange) Apply(document model.Document, args json.RawMessage) (model.Appli
 		previous := ArrangeArgs{
 			Tiles: target.Sprite.Tiles(), Arrange: target.Sprite.Arrange, Across: target.Sprite.Across,
 			Weights: slices.Clone(target.Sprite.Weights), Shuffle: target.Sprite.Shuffle,
+			Pieces: slices.Clone(target.Sprite.Pieces),
 		}
 		target.Sprite = next
 

@@ -341,15 +341,23 @@ func (s *State) drawCanvas(screen *ebiten.Image, docs frame.Docs) {
 // points.
 func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 	sprite, _ := s.spriteNow(docs)
-	s.drawRepeats(area, sprite, size)
-	for _, shown := range s.sheetTiles(sprite) {
-		s.drawOne(area, shown.tile, s.placeRect(shown.place, size), fullShown)
+	pieced := sprite.Arrange == art.ArrangePieces
+	if pieced {
+		s.drawPieceSheet(area, sprite, size)
+	} else {
+		s.drawRepeats(area, sprite, size)
+		for _, shown := range s.sheetTiles(sprite) {
+			s.drawOne(area, shown.tile, s.placeRect(shown.place, size), fullShown)
+		}
 	}
 	rect := s.sheetRect(size)
 	if s.grid.On && s.zoom >= minGridZoom {
 		s.drawGrid(area, rect, size)
 	}
 	ui.StrokeRect(area, rect, ui.Hairline, ui.ColorRule())
+	if pieced {
+		s.drawPieceMarks(area, size)
+	}
 	s.drawTemplate(area, docs, size)
 	if s.marks.On {
 		s.drawMarks(area, docs, size)

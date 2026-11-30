@@ -203,6 +203,16 @@ func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col
 // a wall or a door as a core with an arm towards each neighbour it joins,
 // and pickups smaller.
 func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectangle, top string) {
+	if parts, pieced := s.art.Pieces(top, level.Joins(col, row), s.tile); pieced {
+		// A wall drawn as pieces shows the one for what it joins here.
+		for _, part := range parts {
+			if piece, ok := part.Picture.SubImage(part.Rect).(*ebiten.Image); ok {
+				drawArt(s.canvas, piece, rect.Min.Add(part.Rect.Min))
+			}
+		}
+
+		return
+	}
 	if picture, shown := s.art.ImageAt(top, col, row); shown {
 		drawArt(s.canvas, picture, rect.Min)
 

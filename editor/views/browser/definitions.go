@@ -53,9 +53,11 @@ type definitionPanel struct {
 	first, second            *ui.Button
 	colour                   *ui.TextField
 	chooseSprite, openSprite *ui.Button
-	sprite, swatch           image.Rectangle
-	doesTop, shownTop        int
-	colourTop, usedTop       int
+	// pieces makes or opens a wall's pieces (increment 73).
+	pieces             *ui.Button
+	sprite, swatch     image.Rectangle
+	doesTop, shownTop  int
+	colourTop, usedTop int
 	// used says where the definition is used, as last asked, and usedOf
 	// which definition that was asked about.
 	used   string
@@ -74,6 +76,7 @@ func newDefinitionPanel(theme *ui.Theme) *definitionPanel {
 		first: ui.NewButton("definition-first", ""), second: ui.NewButton("definition-second", ""),
 		colour: colour, chooseSprite: ui.NewQuietButton("definition-choose-sprite", "Choose…"),
 		openSprite: ui.NewQuietButton("definition-open-sprite", "Open sprite"),
+		pieces:     ui.NewQuietButton("definition-pieces", "Open its pieces"),
 		sprite:     ui.Zero(), swatch: ui.Zero(), doesTop: 0, shownTop: 0, colourTop: 0, usedTop: 0,
 		used: "", usedOf: ids.ULID{},
 	}
@@ -217,6 +220,7 @@ func (s *State) layoutDefinition(docs frame.Docs, left, width, top int) int {
 	}
 	panel.first.Rect, panel.second.Rect, panel.colour.Rect = ui.Zero(), ui.Zero(), ui.Zero()
 	panel.chooseSprite.Rect, panel.openSprite.Rect, panel.sprite, panel.swatch = ui.Zero(), ui.Zero(), ui.Zero(), ui.Zero()
+	panel.pieces.Rect = ui.Zero()
 	selectedID, ok := s.selectedDefinition(docs)
 	held, loaded := s.definitionOf(docs, selectedID)
 	if !ok || !loaded {
@@ -226,6 +230,12 @@ func (s *State) layoutDefinition(docs frame.Docs, left, width, top int) int {
 	rowY := s.layoutDoes(held, left, width, top+ui.LineHeight)
 	panel.shownTop = rowY + panelGap
 	rowY = layoutChoice(panel.shownTop, left, width, &panel.sprite, panel.chooseSprite, panel.openSprite)
+	if held.Category.Kind() == tiles.KindWall {
+		// A wall is drawn as pieces of its own, not shown by a sprite
+		// chosen for it.
+		panel.pieces.Rect = panel.chooseSprite.Rect
+		panel.chooseSprite.Rect, panel.openSprite.Rect = ui.Zero(), ui.Zero()
+	}
 	panel.colourTop = rowY
 	rowY += ui.LineHeight
 	panel.swatch = image.Rect(left, rowY, left+swatchSide, rowY+swatchSide)
@@ -291,6 +301,10 @@ func (s *State) updateDefinition(input *ui.Input, ctx *frame.Context) {
 		set.Category = pairOf(held.Category.Kind(), true)
 	case panel.second.Update(input):
 		set.Category = pairOf(held.Category.Kind(), false)
+	case panel.pieces.Update(input):
+		s.openPieces(ctx, selectedID, held)
+
+		return
 	case panel.chooseSprite.Update(input):
 		s.choose(ctx, npcChoice{
 			title: "Which sprite shows “" + held.Name + "”?", list: spriteList, none: noDefinitionSprite,
@@ -429,15 +443,21 @@ func (s *State) drawDefinition(screen *ebiten.Image, docs frame.Docs, left int) 
 	if !panel.first.Rect.Empty() {
 		ui.DrawJoined(screen, s.theme, []*ui.Button{panel.first, panel.second})
 	}
-	s.theme.Heading(screen, "SHOWN BY", left, panel.shownTop)
 	ui.Box(screen, panel.sprite, ui.ColorField())
 	label, ink := "No sprite yet: its flat colour", ui.ColorMuted()
 	if !held.Sprite.IsZero() {
 		label, ink = "Sprite: "+s.index(docs).Name(held.Sprite, "Broken: its sprite was deleted"), ui.ColorInk()
 	}
-	s.theme.DrawTextIn(screen, label, panel.sprite, ink)
-	panel.chooseSprite.Draw(screen, s.theme)
-	panel.openSprite.Draw(screen, s.theme)
+	if held.Category.Kind() == tiles.KindWall {
+		s.theme.Heading(screen, "PIECES", left, panel.shownTop)
+		s.theme.DrawTextIn(screen, s.piecesLine(docs, held), panel.sprite, ink)
+		panel.pieces.Draw(screen, s.theme)
+	} else {
+		s.theme.Heading(screen, "SHOWN BY", left, panel.shownTop)
+		s.theme.DrawTextIn(screen, label, panel.sprite, ink)
+		panel.chooseSprite.Draw(screen, s.theme)
+		panel.openSprite.Draw(screen, s.theme)
+	}
 	s.theme.Heading(screen, "FLAT COLOUR, WITHOUT A SPRITE", left, panel.colourTop)
 	ui.FillRect(screen, panel.swatch, ui.Hex(held.Color))
 	ui.StrokeRect(screen, panel.swatch, ui.Hairline, ui.ColorRule())
@@ -524,7 +544,8 @@ func (s *State) drawDefinitionPicture(screen *ebiten.Image, docs frame.Docs, doc
 // and of the Settings inspector's player: "definition-kind=<kind>", the kind the
 // selected definition is of, as Ground; "definition-does=<line>", what its
 // kind fixes; "definition-shown=<sprite>", the sprite that shows it, or flat
-// colour; "definition-used=<line>", where it is used; and
+// colour; "definition-used=<line>", where it is used;
+// "definition-pieces=<line>", how many of a wall's pieces are drawn; and
 // "player-sprite=<sprite>", the sprite that shows the player, or none.
 func (s *State) hasDefinitionState(docs frame.Docs, state string) (bool, bool) {
 	key, want, _ := strings.Cut(state, "=")
@@ -550,6 +571,8 @@ func (s *State) hasDefinitionState(docs frame.Docs, state string) (bool, bool) {
 		return s.spriteNamed(docs, held.Sprite, flatColour) == want, true
 	case "definition-used":
 		return s.definition.used == want, true
+	case "definition-pieces":
+		return s.piecesLine(docs, held) == want, true
 	}
 
 	return false, false

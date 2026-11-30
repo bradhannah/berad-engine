@@ -22,6 +22,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // spriteArt is what the Map draws in place of a stand-in's flat colour, the
@@ -209,6 +210,59 @@ func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
 	return a.pictures[sprite.Tile].Image(), true
 }
 
+// piecePart is a part of a wall's cell: a rectangle of one of its sprite's
+// pictures, in the art's own pixels, which goes in the same place of the
+// cell.
+type piecePart struct {
+	picture *ebiten.Image
+	rect    image.Rectangle
+}
+
+// pieces returns what a cell of a wall shows for what it joins, when a
+// sprite arranged as a wall's pieces shows the stand-in (increment 73).
+func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]piecePart, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok || sprite.Arrange != art.ArrangePieces {
+		return nil, false
+	}
+	pieces := sprite.PieceParts(joins, tileSize)
+	parts := make([]piecePart, 0, len(pieces))
+	for _, piece := range pieces {
+		picture, held := a.pictures[piece.Tile]
+		if !held {
+			return nil, false
+		}
+		parts = append(parts, piecePart{picture: picture.Image(), rect: piece.Rect})
+	}
+
+	return parts, true
+}
+
+// pieceNames names the pieces a wall's cell is put together from, for
+// input scripts: one name for a piece used whole, or the four its quarters
+// come from, top-left, top-right, bottom-left then bottom-right.
+func (a *spriteArt) pieceNames(standIn string, joins tiles.Mask, tileSize int) string {
+	sprite, ok := a.shown[standIn]
+	if !ok || sprite.Arrange != art.ArrangePieces {
+		return ""
+	}
+	names := map[tiles.Mask]string{
+		art.PieceAlone: "alone", art.PieceAcross: "across", art.PieceDown: "down", art.PieceCross: "cross",
+	}
+	var from []string
+	for _, part := range sprite.PieceParts(joins, tileSize) {
+		name := "hand"
+		for piece, called := range names {
+			if tile, drawn := sprite.PieceTile(piece); drawn && tile == part.Tile {
+				name = called
+			}
+		}
+		from = append(from, name)
+	}
+
+	return strings.Join(from, ",")
+}
+
 // chip returns the art a definition's chip shows in the list a tool paints
 // with (increment 72): its sprite's first tile, or nil for its flat colour.
 func (a *spriteArt) chip(standIn string) *ebiten.Image {
@@ -372,6 +426,29 @@ func drawSpritePart(area, picture *ebiten.Image, source, rect image.Rectangle, a
 	pen.DrawImage(area, piece, &place)
 }
 
+// showsPiece answers "piece:<col>,<row>=<names>" for input scripts: whether
+// the wall on that cell shows the piece named, as "across", or is put
+// together from the four named for its quarters, as
+// "alone,across,down,cross"; "hand" is a piece drawn by hand.
+func (s *State) showsPiece(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	var col, row int
+	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+		return false
+	}
+	shows := false
+	docs.View(s.floor, func(document client.Document) {
+		floorDoc, ok := document.Model.(*tilefloor.Document)
+		if !ok || !floorDoc.Floor.In(col, row) {
+			return
+		}
+		top, _ := floorDoc.Floor.Top(col, row) //nolint:errcheck // The cell is on the floor.
+		shows = s.sprites.pieceNames(top, floorDoc.Floor.Joins(col, row), s.camera.tile) == want
+	})
+
+	return shows
+}
+
 // showsBehind answers "behind:<col>,<row>=<four grounds>" for input
 // scripts: whether the cell shows those grounds in its quarters, top-left,
 // top-right, bottom-left then bottom-right, with commas between them.
@@ -404,6 +481,9 @@ func (s *State) hasArt(state string, docs frame.Docs) bool {
 	}
 	if kind == "tile-at" {
 		return s.sprites.tileAt(value)
+	}
+	if kind == "piece" {
+		return s.showsPiece(value, docs)
 	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)

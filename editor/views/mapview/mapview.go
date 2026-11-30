@@ -1094,6 +1094,9 @@ func (s *State) updateInspectorButtons(input *ui.Input, ctx *frame.Context) {
 	if held, inHand := s.inHand(); s.defs.show.Update(input) && inHand {
 		s.showInProject(ctx, held)
 	}
+	if held, inHand := s.inHand(); s.defs.pieces.Update(input) && inHand {
+		ctx.Requests.Open(spriteView, held.Definition.Sprite, false)
+	}
 	s.updateInspect(input, ctx)
 }
 
@@ -1867,7 +1870,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "bounds:"):
 		return s.hasBounds(strings.TrimPrefix(state, "bounds:"), docs)
 	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
-		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"):
+		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)

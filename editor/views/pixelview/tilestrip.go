@@ -20,6 +20,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Under the canvas, a strip says which tiles the sprite has and how a cell
@@ -77,6 +78,14 @@ type tileStrip struct {
 	cards                                      []tileCard
 	labels                                     []stripLabel
 	heading, fieldHeading                      image.Point
+	// piece is the piece in hand of a sprite arranged as a wall's pieces,
+	// by what it joins, with the strip's cards and headings for the
+	// sixteen and the buttons that draw one by hand and put it together
+	// again (increment 73).
+	piece                tiles.Mask
+	pieceCards           []pieceCard
+	pieceHeadings        []stripLabel
+	drawPiece, dropPiece *ui.Button
 }
 
 func newTileStrip() tileStrip {
@@ -84,25 +93,28 @@ func newTileStrip() tileStrip {
 		height: 0, area: ui.Zero(), field: ui.Zero(),
 		modes: []*ui.Button{
 			ui.NewButton("tiles-one", "One tile"), ui.NewButton("tiles-pattern", "A pattern"),
-			ui.NewButton("tiles-random", "At random"),
+			ui.NewButton("tiles-random", "At random"), ui.NewButton("tiles-pieces", "Wall pieces"),
 		},
 		acrossLess: ui.NewButton("across-less", "−"), acrossMore: ui.NewButton("across-more", "+"),
 		downLess: ui.NewButton("down-less", "−"), downMore: ui.NewButton("down-more", "+"),
 		add: ui.NewButton("tile-add", "+ Tile"), copyOne: ui.NewButton("tile-copy", "Copy this one"),
 		remove: ui.NewButton("tile-remove", "Remove"), shuffle: ui.NewButton("tiles-shuffle", "Shuffle"),
 		cards: nil, labels: nil, heading: image.Pt(0, 0), fieldHeading: image.Pt(0, 0),
+		piece: art.PieceAlone, pieceCards: nil, pieceHeadings: nil,
+		drawPiece: ui.NewButton("piece-draw", "Draw it by hand"), dropPiece: ui.NewButton("piece-drop", "Put together again"),
 	}
 }
 
-// arrangements are the strip's three choices, in the order of its buttons.
+// arrangements are the strip's choices, in the order of its buttons.
 func arrangements() []art.Arrangement {
-	return []art.Arrangement{art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom}
+	return []art.Arrangement{art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom, art.ArrangePieces}
 }
 
 // buttons lists the strip's buttons, for input scripts.
 func (t *tileStrip) buttons() []*ui.Button {
 	listed := append([]*ui.Button{
-		t.acrossLess, t.acrossMore, t.downLess, t.downMore, t.add, t.copyOne, t.remove, t.shuffle,
+		t.acrossLess, t.acrossMore, t.downLess, t.downMore, t.add, t.copyOne, t.remove, t.shuffle, t.drawPiece,
+		t.dropPiece,
 	}, t.modes...)
 	for _, card := range t.cards {
 		if card.less != nil {
@@ -129,6 +141,7 @@ func (t *tileStrip) clear() {
 		button.Rect = ui.Zero()
 	}
 	t.height, t.area, t.field, t.cards, t.labels = 0, ui.Zero(), ui.Zero(), nil, nil
+	t.pieceCards, t.pieceHeadings = nil, nil
 }
 
 // flow places controls side by side from the left, starting a new line
@@ -183,11 +196,15 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	case art.ArrangeRandom:
 		strip.shuffle.Rect = lines.next(shuffleW, ui.ButtonH)
 		strip.label("Arrangement "+strconv.Itoa(sprite.Shuffle), lines.next(numberWidth, ui.ButtonH))
-	case art.ArrangeOne:
+	case art.ArrangeOne, art.ArrangePieces:
 	}
 	lines.newline()
-	s.layoutCards(&lines, sprite)
-	s.layoutField(&lines, sprite)
+	if sprite.Arrange == art.ArrangePieces {
+		s.layoutPieces(&lines, sprite)
+	} else {
+		s.layoutCards(&lines, sprite)
+		s.layoutField(&lines, sprite)
+	}
 	strip.height = lines.y + lines.tall + stripPad
 	top := content.Max.Y - readoutSpace - strip.height
 	strip.area = image.Rect(s.panelWidth(), top, content.Max.X, top+strip.height)
@@ -214,6 +231,12 @@ func (t *tileStrip) shift(top int) {
 	}
 	for index := range t.labels {
 		t.labels[index].at = t.labels[index].at.Add(down)
+	}
+	for index := range t.pieceCards {
+		t.pieceCards[index].rect = t.pieceCards[index].rect.Add(down)
+	}
+	for index := range t.pieceHeadings {
+		t.pieceHeadings[index].at = t.pieceHeadings[index].at.Add(down)
 	}
 	if !t.field.Empty() {
 		t.field = t.field.Add(down)
@@ -301,6 +324,11 @@ func (s *State) updateStrip(input *ui.Input, ctx *frame.Context) {
 			s.setArrangement(ctx, sprite, arrangements()[index])
 		}
 	}
+	if sprite.Arrange == art.ArrangePieces {
+		s.updatePieces(input, ctx, sprite)
+
+		return
+	}
 	s.updatePatternSize(input, ctx, sprite)
 	switch {
 	case strip.add.Update(input):
@@ -357,6 +385,9 @@ type plan struct {
 	across  int
 	weights []int
 	shuffle int
+	// pieces says what each tile after the first joins, for a wall's
+	// pieces.
+	pieces []int
 	// says is the step's sentence, and inHand, when not negative, the tile
 	// to take in hand once it is done.
 	says   string
@@ -367,7 +398,8 @@ type plan struct {
 func planFrom(sprite art.Sprite) plan {
 	return plan{
 		tiles: sprite.Tiles(), fresh: nil, gone: nil, arrange: sprite.Arrange, across: sprite.Across,
-		weights: slices.Clone(sprite.Weights), shuffle: sprite.Shuffle, says: "", inHand: -1,
+		weights: slices.Clone(sprite.Weights), shuffle: sprite.Shuffle, pieces: slices.Clone(sprite.Pieces), says: "",
+		inHand: -1,
 	}
 }
 
@@ -379,9 +411,16 @@ func (s *State) setArrangement(ctx *frame.Context, sprite art.Sprite, chosen art
 		return
 	}
 	next := planFrom(sprite)
-	next.arrange, next.across, next.weights = chosen, 0, nil
+	next.arrange, next.across, next.weights, next.pieces = chosen, 0, nil, nil
 	count, name := len(next.tiles), s.spriteName(ctx.Docs)
 	switch chosen {
+	case art.ArrangePieces:
+		if count > 1 {
+			ctx.Frame.Refuse("A wall's pieces start from one tile, the piece that joins nothing: take the others away first")
+
+			return
+		}
+		next.says = "Made " + name + " a wall's pieces: its tile is the piece that joins nothing"
 	case art.ArrangePattern:
 		if count > art.MaxPattern {
 			ctx.Frame.Refuse(fmt.Sprintf("A pattern is at most %d tiles across: take tiles away first", art.MaxPattern))
@@ -622,6 +661,7 @@ func (s *State) makeNext(ctx *frame.Context, next plan, gesture string, taken []
 func (s *State) arrangeNow(ctx *frame.Context, next plan, gesture string, made []ids.ULID) {
 	args := artplugin.ArrangeArgs{
 		Tiles: next.tiles, Arrange: next.arrange, Across: next.across, Weights: next.weights, Shuffle: next.shuffle,
+		Pieces: next.pieces,
 	}
 	arrange := sent{document: s.sprite, edit: artplugin.ArrangeEdit, gesture: gesture, says: next.says}
 	s.commandAsking(ctx, arrange, args, func(protocol.Result) {
@@ -665,6 +705,11 @@ func (s *State) drawStrip(screen *ebiten.Image, docs frame.Docs) {
 	}
 	for _, label := range strip.labels {
 		s.theme.DrawText(screen, label.text, label.at.X, label.at.Y, ui.ColorInk())
+	}
+	if sprite.Arrange == art.ArrangePieces {
+		s.drawPieceCards(screen, sprite)
+
+		return
 	}
 	s.drawCards(screen, sprite)
 	if strip.field.Empty() {

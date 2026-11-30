@@ -45,6 +45,7 @@ func (s *State) layoutSheet(docs frame.Docs) {
 		return
 	}
 	s.current = min(s.current, len(sprite.More))
+	s.syncPiece(sprite)
 	if sprite.Arrange == art.ArrangePattern && sprite.Across > 0 {
 		s.sheetSize = image.Pt(sprite.Across, sprite.Down())
 		s.spot = image.Pt(s.current%sprite.Across, s.current/sprite.Across)
@@ -129,7 +130,7 @@ func (s *State) drawOne(area *ebiten.Image, tileID ids.ULID, rect image.Rectangl
 // again on every side, as it repeats, or for a tile picked at random the
 // tiles its eight neighbours pick. None of it can be painted on.
 func (s *State) drawRepeats(area *ebiten.Image, sprite art.Sprite, size int) {
-	if sprite.Arrange == art.ArrangeOne {
+	if sprite.Arrange == art.ArrangeOne || sprite.Arrange == art.ArrangePieces {
 		return
 	}
 	for down := -1; down <= 1; down++ {
@@ -206,6 +207,8 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return strings.Join(weights, ",") == value
 	case "in-hand":
 		return strconv.Itoa(s.current+1) == value
+	case piecesState, pieceState:
+		return s.hasPieces(kind, value, docs)
 	}
 	count := strconv.Itoa(1 + len(sprite.More))
 	switch sprite.Arrange {
@@ -213,6 +216,8 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return value == "pattern:"+strconv.Itoa(sprite.Across)+"x"+strconv.Itoa(sprite.Down())
 	case art.ArrangeRandom:
 		return value == "random:"+count
+	case art.ArrangePieces:
+		return value == "pieces:"+count
 	case art.ArrangeOne:
 	}
 

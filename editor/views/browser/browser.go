@@ -1587,6 +1587,7 @@ func (s *State) allButtons() []*ui.Button {
 		s.newMenu, s.open, s.floorButton, s.up, s.down, s.remove, s.moveBn, s.newFolderBn, s.npc.choose, s.npc.open,
 		s.npc.chooseSprite, s.npc.openSprite, s.npc.showOnMap, s.loop.choose, s.loop.open,
 		s.definition.first, s.definition.second, s.definition.chooseSprite, s.definition.openSprite,
+		s.definition.pieces,
 		s.playerChoose, s.playerOpen,
 		s.audio.open, s.clearBn, s.saveViewBn, s.keepViewBn, s.deleteViewBn,
 	}, append(append(append(s.tagBns, s.facetButtons()...), s.viewButtons()...), s.preview.floorTabs...)...)

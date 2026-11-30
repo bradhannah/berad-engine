@@ -7,11 +7,13 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/bradhannah/berad-engine/editor/client"
+	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
+	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tiles"
@@ -318,5 +320,73 @@ func TestTheProjectWindowShowsWhatItIsAsked(t *testing.T) {
 	if row, selected := f.state.SelectedRow(f.ctx.Docs); !f.has("place=Definitions") || !selected ||
 		row.Label != "Hedge" || !f.has("definition-kind=Wall") {
 		t.Fatalf("the Project window shows the definition asked for: %+v", row)
+	}
+}
+
+// TestAWallsPieces says of a wall how many of its pieces are drawn
+// (increment 73). Open its pieces gives a wall with no sprite one of its
+// own, named as the wall and arranged as pieces, as one step with its tile
+// and the wall's change, and opens it; a wall shown by a sprite of one tile
+// has that tile become the piece that joins nothing.
+func TestAWallsPieces(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	made := withDefinitions(f)
+	f.click("row:Hedge", false)
+	f.press("Shift")
+	if _, chooses := f.state.Locate("ui:definition-choose-sprite", f.ctx.Docs); chooses ||
+		!f.has("definition-pieces=None drawn: its flat colour") {
+		t.Fatal("a wall has pieces, and no sprite to choose")
+	}
+	f.click("ui:definition-pieces", false)
+	creates := f.requests.Of(project.CreateEdit)
+	var tile project.DocumentArgs
+	if len(creates) != 1 || creates[0].Decode(&tile) != nil || tile.Format != art.TileFormatName {
+		t.Fatalf("the pieces' first tile is made first: %+v", creates)
+	}
+	tileID, spriteID := frametest.ID(101), frametest.ID(102)
+	creates[0].Succeed(tileID)
+	creates = f.requests.Of(project.CreateEdit)
+	var sprite project.DocumentArgs
+	if len(creates) != 2 || creates[1].Decode(&sprite) != nil || sprite.Name != "Hedge" ||
+		creates[1].Command.Gesture != creates[0].Command.Gesture {
+		t.Fatalf("then a sprite named as the wall, in the same step: %+v", creates)
+	}
+	pieces, err := art.DecodeSprite(sprite.Data)
+	if err != nil || pieces.Arrange != art.ArrangePieces || pieces.Tile != tileID {
+		t.Fatalf("the sprite is arranged as a wall's pieces: %+v %v", pieces, err)
+	}
+	creates[1].Succeed(spriteID)
+	sent, args := f.set()
+	if sent.Command.Document != made["Hedge"] || args.Sprite != spriteID || sent.Command.Gesture != creates[0].Command.Gesture {
+		t.Fatalf("the wall is given its pieces, still in the same step: %+v", args)
+	}
+	sent.Succeed(ids.ULID{})
+	if opened := f.requests.Opened[len(f.requests.Opened)-1]; opened.View != "sprite" || opened.Target != spriteID ||
+		f.status() != "Made the pieces of “Hedge”. Draw the four in the Pixel editor." {
+		t.Fatalf("its pieces open in the Pixel editor: %+v %q", opened, f.status())
+	}
+
+	hedge := definition.New(tiles.KindWall, 0x8fc06a)
+	hedge.Definition.Sprite = lanternID
+	f.docs().Put(made["Hedge"], "Hedge", hedge)
+	f.press("Shift")
+	if !f.has("definition-pieces=Lantern: one tile, in every cell") {
+		t.Fatal("a wall shown by a sprite of one tile says so")
+	}
+	f.click("ui:definition-pieces", false)
+	arranged := f.requests.Of(artplugin.ArrangeEdit)
+	var arrange artplugin.ArrangeArgs
+	if len(arranged) != 1 || arranged[0].Decode(&arrange) != nil || arranged[0].Command.Document != lanternID ||
+		arrange.Arrange != art.ArrangePieces || len(arrange.Tiles) != 1 || arrange.Tiles[0] != lanternTileID {
+		t.Fatalf("its one tile becomes the piece that joins nothing: %+v", arranged)
+	}
+	f.docs().Put(lanternID, "Lantern", &artplugin.SpriteDocument{Sprite: art.Sprite{
+		Tile: lanternTileID, More: []ids.ULID{frametest.ID(103), frametest.ID(104)}, Arrange: art.ArrangePieces,
+		Pieces: []int{10, 6},
+	}})
+	f.press("Shift")
+	if !f.has("definition-pieces=2 of the four drawn, 1 more by hand") {
+		t.Fatal("a wall's inspector counts the pieces drawn")
 	}
 }

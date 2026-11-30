@@ -88,6 +88,11 @@ func (s *State) paintColor() art.ColorRef {
 // paintable reports whether the current tool can paint: not with a ramp
 // chosen without one of its shades.
 func (s *State) paintable(ctx *frame.Context) bool {
+	if s.putTogether(ctx.Docs) {
+		ctx.Frame.Refuse("This piece is put together from the others. Draw it by hand to paint on it.")
+
+		return false
+	}
 	if s.refuseNoColour(ctx) {
 		return false
 	}

@@ -37,6 +37,8 @@ const (
 	// projectView is the Project window, which shows a definition when
 	// asked.
 	projectView = "browser"
+	// spriteView is the Pixel editor, which opens a wall's pieces.
+	spriteView = "sprite"
 
 	menuShowInProject = "show-definition"
 	menuMoveUp        = "definition-up"
@@ -68,7 +70,9 @@ type kindList struct {
 	find    *ui.TextField
 	add     *ui.Button
 	show    *ui.Button
-	form    kindForm
+	// pieces opens the pieces of the wall in hand (increment 73).
+	pieces *ui.Button
+	form   kindForm
 	// made is the definition Make has just made and taken in hand, by its
 	// document, until it arrives among the project's.
 	made string
@@ -98,6 +102,7 @@ func newKindList(theme *ui.Theme) *kindList {
 	list := &kindList{
 		held: nil, owned: false, arrived: false, find: field("find-definition", project.MaxNameLength),
 		add: ui.NewQuietButton("new-definition", ""), show: ui.NewQuietButton("show-in-project", "Show in Project"),
+		pieces: ui.NewQuietButton("open-pieces", "Open its pieces"),
 		form: kindForm{
 			open: false, kind: tiles.KindGround, name: field("new-name", project.MaxNameLength),
 			colour: field("new-colour", colourBytes),
@@ -669,7 +674,7 @@ func (s *State) handShown() bool {
 // tool's name and what it does, and its button.
 func (s *State) layoutHand(left, width int) {
 	defs := s.defs
-	defs.show.Rect = ui.Zero()
+	defs.show.Rect, defs.pieces.Rect = ui.Zero(), ui.Zero()
 	held, ok := s.inHand()
 	if !s.handShown() || !ok {
 		return
@@ -686,6 +691,11 @@ func (s *State) layoutHand(left, width int) {
 		buttonTop := defs.handTop + handLines*ui.LineHeight + ui.Gap/ui.Half
 		defs.show.Rect = image.Rect(left, buttonTop, left+width, buttonTop+ui.ButtonH)
 		defs.show.Rect = ui.FitButton(s.theme, defs.show)
+		if held.Definition.IsWall() && !held.Definition.Sprite.IsZero() {
+			beside := defs.show.Rect.Max.X + ui.Gap
+			defs.pieces.Rect = image.Rect(beside, buttonTop, left+width, buttonTop+ui.ButtonH)
+			defs.pieces.Rect = ui.FitButton(s.theme, defs.pieces)
+		}
 	}
 }
 
@@ -730,6 +740,8 @@ func (s *State) handSprite(held kinds.Held) string {
 		return line
 	}
 	switch sprite.Arrange {
+	case art.ArrangePieces:
+		return kinds.PiecesLine(sprite)
 	case art.ArrangePattern:
 		return fmt.Sprintf("%s, a pattern, %d tiles", line, len(sprite.Tiles()))
 	case art.ArrangeRandom:
@@ -763,6 +775,9 @@ func (s *State) drawHand(screen *ebiten.Image, textX int, textY *int) {
 	if !s.defs.show.Rect.Empty() {
 		s.defs.show.Draw(screen, s.theme)
 		*textY = s.defs.show.Rect.Max.Y + ui.Gap
+	}
+	if !s.defs.pieces.Rect.Empty() {
+		s.defs.pieces.Draw(screen, s.theme)
 	}
 	for _, hint := range s.handHints() {
 		s.theme.DrawText(screen, hint, textX, *textY, ui.ColorMuted())
@@ -821,7 +836,7 @@ func (s *State) locateKindPart(widget string) (image.Point, bool) {
 			return field.Center(), true
 		}
 	}
-	for _, button := range []*ui.Button{s.defs.add, s.defs.show, form.make, form.cancel} {
+	for _, button := range []*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel} {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
 		}

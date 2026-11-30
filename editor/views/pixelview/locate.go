@@ -29,6 +29,8 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 		return s.locateWidget(value)
 	case "card":
 		return s.strip.locateCard(value)
+	case pieceState:
+		return s.strip.locatePiece(value)
 	case "pixel":
 		pixel, ok := parsePixel(value)
 		size, loaded := s.tileSize(docs)
@@ -132,7 +134,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
-	case "arranged", "weights", "in-hand":
+	case "arranged", "weights", "in-hand", piecesState, pieceState:
 		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)

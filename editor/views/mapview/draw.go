@@ -280,6 +280,18 @@ func (s *State) tint(id string, alpha uint8) color.RGBA {
 func (s *State) drawTop(
 	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, top string, alpha uint8,
 ) {
+	tile := s.camera.tile
+	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile); pieced && tile > 0 {
+		// A wall drawn as pieces shows the one for what it joins here
+		// (increment 73), each part in its own place of the cell.
+		for _, part := range parts {
+			placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
+				rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
+			drawSpritePart(area, part.picture, part.rect, placed, alpha)
+		}
+
+		return
+	}
 	if picture, shown := s.sprites.imageAt(top, cell); shown {
 		drawSprite(area, picture, rect, alpha)
 

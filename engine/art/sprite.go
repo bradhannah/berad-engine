@@ -19,11 +19,14 @@ type Arrangement string
 
 // The arrangements. One shows the first tile in every cell. A pattern lays
 // the tiles in a grid that repeats across the map. Random picks one for
-// each cell by the cell's position, so it is the same every time.
+// each cell by the cell's position, so it is the same every time. Pieces
+// are a wall's: a cell shows the piece for what the wall joins there
+// (increment 73).
 const (
 	ArrangeOne     Arrangement = ""
 	ArrangePattern Arrangement = "pattern"
 	ArrangeRandom  Arrangement = "random"
+	ArrangePieces  Arrangement = "pieces"
 )
 
 // Limits on a sprite's tiles: a pattern is at most MaxPattern tiles across
@@ -43,7 +46,9 @@ const (
 // for a pattern, Across is how many tiles wide its grid is, the tiles laid
 // in rows; for random, Weights has a number for each tile, how often it is
 // picked beside the others, and Shuffle numbers the arrangement, so another
-// number moves every pick. Changing how they are arranged keeps the tiles.
+// number moves every pick; for pieces, Pieces says what each tile after
+// the first joins, the first being the piece that joins nothing. Changing
+// how they are arranged keeps the tiles.
 //
 // Template names the template the sprite is drawn to in the editor, if any:
 // rules about where it may be painted and guides to draw to (increment 16).
@@ -55,12 +60,15 @@ type Sprite struct {
 	Across   int         `json:"across,omitempty"`
 	Weights  []int       `json:"weights,omitempty"`
 	Shuffle  int         `json:"shuffle,omitempty"`
+	Pieces   []int       `json:"pieces,omitempty"`
 	Template ids.ULID    `json:"template,omitzero"`
 }
 
 // OneTile returns a sprite of one tile, drawn to a template or to none.
 func OneTile(tile, template ids.ULID) Sprite {
-	return Sprite{Tile: tile, More: nil, Arrange: ArrangeOne, Across: 0, Weights: nil, Shuffle: 0, Template: template}
+	return Sprite{
+		Tile: tile, More: nil, Arrange: ArrangeOne, Across: 0, Weights: nil, Shuffle: 0, Pieces: nil, Template: template,
+	}
 }
 
 // Tiles returns the sprite's tiles in order, the first first.
@@ -73,7 +81,7 @@ func (s Sprite) Tiles() []ids.ULID {
 func (s Sprite) Equal(other Sprite) bool {
 	return s.Tile == other.Tile && slices.Equal(s.More, other.More) && s.Arrange == other.Arrange &&
 		s.Across == other.Across && slices.Equal(s.Weights, other.Weights) && s.Shuffle == other.Shuffle &&
-		s.Template == other.Template
+		slices.Equal(s.Pieces, other.Pieces) && s.Template == other.Template
 }
 
 // Down is how many tiles tall a pattern's grid is.
@@ -101,7 +109,7 @@ func (s Sprite) IndexAt(col, row int) int {
 		return wrap(row, s.Down())*s.Across + wrap(col, s.Across)
 	case ArrangeRandom:
 		return s.pick(col, row)
-	case ArrangeOne:
+	case ArrangeOne, ArrangePieces:
 	}
 
 	return 0
@@ -178,7 +186,16 @@ func (s Sprite) Validate() error {
 		return fmt.Errorf("%w: sprite has a tile with no ID", ErrData)
 	case count > MaxTiles:
 		return fmt.Errorf("%w: sprite has %d tiles, more than %d", ErrData, count, MaxTiles)
+	case s.Arrange == ArrangePieces || len(s.Pieces) > 0:
+		return s.validatePieces()
 	}
+
+	return s.validateArranged(count)
+}
+
+// validateArranged reports tiles that do not fit one tile, a pattern or
+// tiles picked at random.
+func (s Sprite) validateArranged(count int) error {
 	switch s.Arrange {
 	case ArrangeOne:
 		return nil
@@ -199,6 +216,7 @@ func (s Sprite) Validate() error {
 		}
 
 		return nil
+	case ArrangePieces:
 	}
 
 	return fmt.Errorf("%w: sprite arranged %q", ErrData, s.Arrange)
