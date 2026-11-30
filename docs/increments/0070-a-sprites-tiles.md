@@ -100,7 +100,7 @@ Found while building:
 | 4. The canvas | A sheet of tiles: a pattern's grid painted as one picture, strokes and shapes split by tile, the tiles beside it shown faintly | Tests that a stroke across two tiles paints each in one gesture, and the Pixel editor's earlier tests unchanged | Built |
 | 5. The strip | The three choices, a pattern's size, the cards of tiles picked at random with their numbers, add, copy, remove, shuffle, and the field | Tests of each, of what is said, and of the tiles made and deleted with the sprite's change in one gesture | Built |
 | 6. The words | The features entry and the vocabulary | Read against the code | Built |
-| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -129,7 +129,7 @@ Not in a pull request yet.
   `TestASpritesTilesAsAPattern` makes a pattern of two tiles, undoes and
   redoes its widening, paints across both tiles and undoes that, and finds
   both tiles' colours, about as much of each, on the Map and in a launched
-  game. The whole real-window suite has not been run on this branch yet.
+  game. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes.
   Tiles picked at random were not walked in a real window, only in the
   view's own tests.
 

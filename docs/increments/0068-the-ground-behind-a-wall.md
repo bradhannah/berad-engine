@@ -88,7 +88,7 @@ Chosen while building, for its author to check:
 | 2. Both painters | The Map and the game runtime draw a wall cell's ground from the plan, a quarter of each ground's art at a time; a wall with no art has one shape, in the engine's `tiles` | A test of the shape; a real-window walk of the Map that asks what four cells show, with a screenshot; the launch walk, looked at | Built |
 | 3. The status bar | A stroke of ground counts the cells that went under a wall and show nowhere | Tests of a stroke across a wall, of one cell under a wall, and of open ground | Built |
 | 4. The words | The features entry and the vocabulary | Read against the code | Built |
-| 5. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 5. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -115,8 +115,7 @@ Not in a pull request yet.
   [the editor features](../EDITOR_FEATURES.md), and Quarter in
   [the vocabulary](../VOCABULARY.md).
 - **Checks:** `make check` passes. `TestTheGroundBehindAWall` and
-  `TestLaunchPlaysTheSample` pass in a real window. The whole real-window
-  suite has not been run on this branch yet.
+  `TestLaunchPlaysTheSample` pass in a real window. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes.
 
 ## Changed after its author tried it
 

@@ -48,7 +48,7 @@ Chosen while building, for its author to check:
 | --- | --- | --- | --- |
 | 1. The menu | A right-click below the rows lists what the place in hand holds | View tests of each place, of a folder, of Home, and of World state and Settings | Built |
 | 2. The words | The features entry | Read against the code | Built |
-| 3. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 3. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -62,8 +62,7 @@ Not in a pull request yet.
   [the editor features](../EDITOR_FEATURES.md).
 - **Checks:** `make check` passes. The real-window walk of the right-click
   menu, `TestBrowserRightClickMenu`, right-clicks a place's heading and a
-  folder, not the empty list, and passes unchanged. The whole real-window
-  suite has not been run on this branch since.
+  folder, not the empty list, and passes unchanged. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes.
 
 ## Changed after its author tried it
 

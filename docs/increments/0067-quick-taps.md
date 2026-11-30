@@ -88,7 +88,7 @@ Chosen while building, for its author to check:
 | 1. The rule | A press during a step takes its own at once, by the keys pressed alone; a join needs a press; the remembered tap goes | Tests of quick and rolled taps at four rates, one key tapped, a key still held, and a press into a wall; the walking tests of increments 2 and 14 pass unchanged | Built |
 | 2. The slide | A step cut short is drawn from where the player was | A test that the slide starts there, never jumps and ends in the new cell | Built |
 | 3. The words | The features entry and the package's own description | Read against the code | Built |
-| 4. Checks | `make check` and the real-window suite | All pass | Built, the suite not yet run |
+| 4. Checks | `make check` and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -112,9 +112,10 @@ Not in a pull request yet.
   of `engine/play/play.go`.
 - **Checks:** `make check` passes: formatting, the strict lint with no
   findings, vet, and every test of both modules with the race detector. The
-  real-window suite has not been run on this branch yet. Nobody has tried
-  the change by hand in a window either: the tests play taps by the clock,
-  not by a finger.
+  whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a
+  frozen copy with an empty screenshot folder in under 20 minutes. The
+  tests play taps by the clock, not by a finger; its author tried the
+  change by hand on 2026-11-28 and said it "works well".
 
 ## Changed after its author tried it
 

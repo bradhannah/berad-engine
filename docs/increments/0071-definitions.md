@@ -123,7 +123,7 @@ Found while building:
 | 4. The Project window | The Definitions section, five lines in New ▾, an inspector for each kind, where it is used, and Delete once nothing uses it | View tests of the section and of each inspector | Built |
 | 5. Shows goes | The Pixel editor says what uses a sprite; Settings chooses the player's sprite | View tests | Built |
 | 6. The words | The features entries and the vocabulary | Read against the code | Built |
-| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -168,8 +168,7 @@ Not in a pull request yet.
   names the ground by its document. `TestSpriteShowsOnTheMap` and
   `TestASpritesTilesAsAPattern` now choose a definition's sprite in the
   Project window, where they used the Shows menu, and pass, as do four
-  older Map walks run with them. The whole real-window suite has not been
-  run on this branch yet. A project made before was walked only through
+  older Map walks run with them. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes. A project made before was walked only through
   the sample, which is made new each time; opening an older project's
   files is covered by the tests of the step, not by a real window.
 

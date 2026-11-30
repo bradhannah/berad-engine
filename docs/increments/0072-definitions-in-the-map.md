@@ -116,7 +116,7 @@ Found while building:
 | 4. Made in place | + New ground… and its few fields, for each tool that paints with definitions | View tests that Make sends one definition and takes it in hand, and Cancel sends nothing | Built |
 | 5. In hand | The inspector's part for what is in hand, Show in Project, the list's right-click menu with Move up and Move down, and Alt-click | View tests of each, and of the Project window selecting what it is asked to show | Built |
 | 6. The words | The features entries and the vocabulary | Read against the code | Built |
-| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -149,8 +149,7 @@ Not in a pull request yet.
   `TestDefinitionsInTheMap` makes Dry grass with + New ground…, paints a
   cell with it, moves it above Water and undoes that, takes it in hand
   again with Alt-click, and with Show in Project finds the Project window
-  showing it, used by one cell. The whole real-window suite has not been
-  run on this branch yet. Folders' headings, Find and a chip's sprite were
+  showing it, used by one cell. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes. Folders' headings, Find and a chip's sprite were
   not walked in a real window, only in the view's own tests; nor was the
   list in a window too short for it.
 

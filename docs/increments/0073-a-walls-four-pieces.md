@@ -115,7 +115,7 @@ Not built, though planned:
 | 4. The Pixel editor | The four and the twelve in a strip, a piece drawn with its cuts and itself beside it, Draw it by hand and Put together again | View tests of each | Built, without the ground behind |
 | 5. The wall | The wall's inspector and the Map's say how many pieces are drawn, and Open its pieces makes or opens them | View tests | Built |
 | 6. The words | The features entries and the vocabulary | Read against the code | Built |
-| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built |
 
 ## Step results
 
@@ -149,8 +149,7 @@ Not in a pull request yet.
   across red, Straight down green and Cross white, and finds on the Map a
   run across showing Straight across, a run down showing Straight down and
   the building's corner put together from all four; a launched game shows
-  the red and the green too, and the saved sprite holds the four. The
-  whole real-window suite has not been run on this branch yet. A piece
+  the red and the green too, and the saved sprite holds the four. The whole real-window suite passes: all 93 tests on `0b0d9c3`, run from a frozen copy with an empty screenshot folder in under 20 minutes. A piece
   drawn by hand, and Put together again, were not walked in a real window,
   only in the view's own tests.
 
@@ -193,9 +192,7 @@ confirmed by him. Where these differ from what is chosen above, these hold.
   `TestTheFourPiecesAreYoursToDraw`, `TestPiecesStartFromOneTile`,
   `TestAWallsPieces` and `TestASpriteIsChosenOnlyForWhatItFits`, and in a
   real window by `TestAWallsFourPieces`, which now paints each of the three
-  straight away. `make check` passes. The whole real-window suite passed
-  on the code before these changes and has not been run since, at its
-  author's word: he tries it first.
+  straight away. `make check` passes. At its author's word the whole real-window suite waited until he had tried these changes; it then passed, all 93 tests on `0b0d9c3`.
 - **A wall's pieces made before that day are given what they lack.** Its
   author asked of one, "Why doesn't 'Straight Across' not let me edit it?"
   Its sprite held only Alone and Cross, and the editor still waited for a
