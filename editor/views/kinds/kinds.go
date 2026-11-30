@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/bradhannah/berad-engine/editor/client"
+	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
@@ -138,11 +139,26 @@ func Sprites(docs frame.Docs) map[string]ids.ULID {
 	return shown
 }
 
+// Blank reads from the window's documents whether a tile has nothing
+// painted on it. A tile that has not arrived is taken to have something.
+func Blank(docs frame.Docs) art.Blank {
+	return func(tileID ids.ULID) bool {
+		empty := false
+		docs.View(tileID, func(document client.Document) {
+			if tile, ok := document.Model.(*artplugin.TileDocument); ok {
+				empty = tile.Tile.Empty()
+			}
+		})
+
+		return empty
+	}
+}
+
 // PiecesLine says how many of a wall's pieces are drawn in the sprite that
 // holds them (increment 73): how many of the four, and how many of the
 // other twelve by hand.
-func PiecesLine(sprite art.Sprite) string {
-	four, byHand := sprite.PiecesDrawn()
+func PiecesLine(sprite art.Sprite, empty art.Blank) string {
+	four, byHand := sprite.PiecesDrawn(empty)
 	line := strconv.Itoa(four) + " of the four drawn"
 	if byHand > 0 {
 		line += ", " + strconv.Itoa(byHand) + " more by hand"

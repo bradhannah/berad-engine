@@ -41,6 +41,8 @@ func toolLabel(tool Tool) string {
 // it is drawn in outline or filled.
 func (s *State) toolInHand() string {
 	switch {
+	case s.erasesBox():
+		return toolLabel(s.tool) + ", a box"
 	case !hasFill(s.tool):
 		return toolLabel(s.tool)
 	case s.filled[s.tool]:

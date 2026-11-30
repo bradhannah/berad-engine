@@ -20,11 +20,14 @@ type Art struct {
 	// of their tiles.
 	shown map[string]art.Sprite
 	drawn map[ids.ULID]*ebiten.Image
+	// blank says which of the tiles drawn are empty: a wall's piece still
+	// empty is shown as the piece that joins nothing (increment 73).
+	blank map[ids.ULID]bool
 }
 
 // NewArt returns art with nothing drawn yet.
 func NewArt() *Art {
-	return &Art{shown: map[string]art.Sprite{}, drawn: map[ids.ULID]*ebiten.Image{}}
+	return &Art{shown: map[string]art.Sprite{}, drawn: map[ids.ULID]*ebiten.Image{}, blank: map[ids.ULID]bool{}}
 }
 
 // Draw draws the tiles a game shows again, from a project's documents: the
@@ -66,7 +69,7 @@ func (a *Art) draw(source gameload.Source, tileID ids.ULID, tileSize int) bool {
 		drawn, _ := tile.Image(colors)
 		picture := ebiten.NewImage(drawn.Bounds().Dx(), drawn.Bounds().Dy())
 		picture.WritePixels(Premultiply(drawn.Pix))
-		a.drawn[tileID] = picture
+		a.drawn[tileID], a.blank[tileID] = picture, tile.Empty()
 	})
 	_, kept := a.drawn[tileID]
 
@@ -114,7 +117,7 @@ func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) 
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
-	pieces := sprite.PieceParts(joins, tileSize)
+	pieces := sprite.PieceParts(joins, tileSize, func(tile ids.ULID) bool { return a.blank[tile] })
 	parts := make([]Part, 0, len(pieces))
 	for _, piece := range pieces {
 		picture, drawn := a.drawn[piece.Tile]
@@ -134,6 +137,7 @@ func (a *Art) Deallocate() {
 	}
 	clear(a.shown)
 	clear(a.drawn)
+	clear(a.blank)
 }
 
 // Premultiply returns colours with straight alpha, as a tile draws them,

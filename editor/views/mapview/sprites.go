@@ -218,6 +218,14 @@ type piecePart struct {
 	rect    image.Rectangle
 }
 
+// blank reports whether a tile's picture has nothing painted on it: a
+// wall's piece still empty is shown as the piece that joins nothing.
+func (a *spriteArt) blank(tile ids.ULID) bool {
+	picture, held := a.pictures[tile]
+
+	return held && picture.Blank()
+}
+
 // pieces returns what a cell of a wall shows for what it joins, when a
 // sprite arranged as a wall's pieces shows the stand-in (increment 73).
 func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]piecePart, bool) {
@@ -225,7 +233,7 @@ func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]pi
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
-	pieces := sprite.PieceParts(joins, tileSize)
+	pieces := sprite.PieceParts(joins, tileSize, a.blank)
 	parts := make([]piecePart, 0, len(pieces))
 	for _, piece := range pieces {
 		picture, held := a.pictures[piece.Tile]
@@ -250,7 +258,7 @@ func (a *spriteArt) pieceNames(standIn string, joins tiles.Mask, tileSize int) s
 		art.PieceAlone: "alone", art.PieceAcross: "across", art.PieceDown: "down", art.PieceCross: "cross",
 	}
 	var from []string
-	for _, part := range sprite.PieceParts(joins, tileSize) {
+	for _, part := range sprite.PieceParts(joins, tileSize, a.blank) {
 		name := "hand"
 		for piece, called := range names {
 			if tile, drawn := sprite.PieceTile(piece); drawn && tile == part.Tile {

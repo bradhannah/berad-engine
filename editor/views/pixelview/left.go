@@ -89,8 +89,12 @@ func (s *State) layoutLeft() {
 	}
 	top := ui.Half * ui.Gap
 	s.toolList.Rect = image.Rect(0, top, s.panelFull(), top+len(s.toolList.Rows)*ui.RowHeight)
-	if !hasFill(s.tool) {
+	if !hasChoice(s.tool) {
 		return
+	}
+	s.outline.Label, s.solid.Label = "Outline", "Filled"
+	if s.tool == ToolEraser {
+		s.outline.Label, s.solid.Label = "A pixel", "A box"
 	}
 	top = s.toolList.Rect.Max.Y + panelGap + headingSpace
 	each := (s.panelFull() - ui.Half*ui.Inset) / ui.Half
@@ -130,6 +134,9 @@ func (s *State) drawLeft(screen *ebiten.Image) {
 	s.toolList.Draw(screen, s.theme)
 	if !s.outline.Rect.Empty() {
 		heading := "THE " + strings.ToUpper(toolLabel(s.tool)) + " IS"
+		if s.tool == ToolEraser {
+			heading = "THE ERASER TAKES"
+		}
 		s.theme.Heading(screen, heading, ui.Inset, s.outline.Rect.Min.Y-headingSpace+ui.Gap)
 		ui.DrawJoined(screen, s.theme, []*ui.Button{s.outline, s.solid})
 	}

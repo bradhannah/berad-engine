@@ -257,3 +257,53 @@ func TestTheLeftPanelListsTheToolsAndFolds(t *testing.T) {
 		t.Fatal("the fold button unfolds the panel")
 	}
 }
+
+// TestTheEraserTakesAPixelOrABox erases one pixel at a time as it always
+// did, and, set to a box, clears every painted pixel in a box dragged from
+// corner to corner on letting go, as one step said in its own words. The
+// colour chosen does not matter to it, and Escape drops the box.
+func TestTheEraserTakesAPixelOrABox(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.setPixels(grey(2), image.Pt(1, 1), image.Pt(2, 1), image.Pt(2, 2), image.Pt(5, 5), image.Pt(6, 6))
+	f.click("swatch:gloomy / grey 4")
+	f.keys("E")
+	if f.has("filled:eraser") {
+		t.Fatal("the Eraser starts taking a pixel")
+	}
+	f.drag("pixel:5,5")
+	f.applyAll()
+	if !f.pixel(5, 5).IsClear() || f.pixel(6, 6) != grey(2) {
+		t.Fatal("taking a pixel, the Eraser clears the pixel dragged over and no other")
+	}
+	f.click("ui:shape-filled")
+	if !f.has("filled:eraser") {
+		t.Fatal("A box is chosen under the tools")
+	}
+	before := len(f.requests.Of(artplugin.PaintEdit))
+	f.drag("pixel:0,0", "pixel:3,3")
+	f.applyAll()
+	sent := f.requests.Of(artplugin.PaintEdit)[before:]
+	if len(sent) != 1 || sent[0].Command.Says != "Erased a box of 3 pixels from Lantern" {
+		t.Fatalf("the box clears its painted pixels as one step: %+v", sent)
+	}
+	if !f.pixel(1, 1).IsClear() || !f.pixel(2, 2).IsClear() || f.pixel(6, 6) != grey(2) {
+		t.Fatal("every pixel in the box is clear, and those outside are left")
+	}
+	press := ui.NewInput(f.at("pixel:5,5"))
+	press.Pressed, press.Down = true, true
+	f.frame(press)
+	hold := ui.NewInput(f.at("pixel:7,7"))
+	hold.Down = true
+	f.frame(hold)
+	f.keys("Escape")
+	f.frame(ui.NewInput(f.at("pixel:7,7")))
+	f.applyAll()
+	if len(f.requests.Of(artplugin.PaintEdit)) != before+1 || f.pixel(6, 6) != grey(2) {
+		t.Fatal("Escape drops the box, and nothing is erased")
+	}
+	f.click("ui:shape-outline")
+	if f.has("filled:eraser") {
+		t.Fatal("A pixel is chosen again")
+	}
+}

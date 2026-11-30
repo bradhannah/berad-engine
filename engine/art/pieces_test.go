@@ -89,7 +89,7 @@ func TestEveryPieceComesFromTheFour(t *testing.T) {
 		t.Fatalf("the test names %d pieces", len(want))
 	}
 	for joins, from := range want {
-		got := sources(t, wall.PieceParts(joins, 24), 24)
+		got := sources(t, wall.PieceParts(joins, 24, nil), 24)
 		if len(got) != len(from) {
 			t.Fatalf("piece %04b: %v, want %v", joins, got, from)
 		}
@@ -101,7 +101,7 @@ func TestEveryPieceComesFromTheFour(t *testing.T) {
 			}
 		}
 	}
-	if four, byHand := wall.PiecesDrawn(); four != 4 || byHand != 0 {
+	if four, byHand := wall.PiecesDrawn(nil); four != 4 || byHand != 0 {
 		t.Fatalf("the four are drawn and none by hand: %d %d", four, byHand)
 	}
 }
@@ -115,28 +115,28 @@ func TestPiecesNotYetDrawnComeFromAlone(t *testing.T) {
 	alone := art.PieceAlone
 	onlyAlone := wallOf()
 	for joins := range tiles.Mask(art.PieceCount) {
-		for _, from := range sources(t, onlyAlone.PieceParts(joins, 24), 24) {
+		for _, from := range sources(t, onlyAlone.PieceParts(joins, 24, nil), 24) {
 			if from != alone {
 				t.Fatalf("with only Alone drawn, piece %04b takes a quarter from %04b", joins, from)
 			}
 		}
 	}
 	noCross := wallOf(art.PieceAcross, art.PieceDown)
-	if got := sources(t, noCross.PieceParts(east|south, 24), 24); got[3] != alone || got[1] != art.PieceAcross {
+	if got := sources(t, noCross.PieceParts(east|south, 24, nil), 24); got[3] != alone || got[1] != art.PieceAcross {
 		t.Fatalf("a corner with no Cross drawn takes that quarter from Alone: %v", got)
 	}
 	byHand := wallOf(art.PieceAcross, art.PieceDown, art.PieceCross, east|south)
-	if got := sources(t, byHand.PieceParts(east|south, 24), 24); len(got) != 1 || got[0] != east|south {
+	if got := sources(t, byHand.PieceParts(east|south, 24, nil), 24); len(got) != 1 || got[0] != east|south {
 		t.Fatalf("a piece drawn by hand is used as drawn: %v", got)
 	}
-	if four, hand := byHand.PiecesDrawn(); four != 4 || hand != 1 {
+	if four, hand := byHand.PiecesDrawn(nil); four != 4 || hand != 1 {
 		t.Fatalf("four drawn and one more by hand: %d %d", four, hand)
 	}
-	if parts := byHand.PieceParts(north, 25); parts[0].Rect != image.Rect(0, 0, 12, 12) || parts[3].Rect != image.Rect(12, 12, 25, 25) {
+	if parts := byHand.PieceParts(north, 25, nil); parts[0].Rect != image.Rect(0, 0, 12, 12) || parts[3].Rect != image.Rect(12, 12, 25, 25) {
 		t.Fatalf("a tile of 25 pixels is cut at 12: %v", parts)
 	}
 	plain := art.OneTile(pieceID(alone), ids.ULID{})
-	if parts := plain.PieceParts(east|south, 24); len(parts) != 1 || parts[0].Tile != plain.Tile {
+	if parts := plain.PieceParts(east|south, 24, nil); len(parts) != 1 || parts[0].Tile != plain.Tile {
 		t.Fatalf("a sprite of one tile shows it whole whatever the wall joins: %v", parts)
 	}
 	if tile, drawn := plain.PieceTile(art.PieceAcross); drawn || !tile.IsZero() {
@@ -206,5 +206,46 @@ func TestPiecesMustFitTheSpritesTiles(t *testing.T) {
 		if err := sprite.Validate(); !errors.Is(err, art.ErrData) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// TestAnEmptyPieceCountsAsNotDrawn holds a wall's four tiles from the
+// start, some with nothing painted on them yet: an empty piece is not
+// used, whole or by the quarter, and what it would show comes from Alone,
+// so a wall is never missing where a piece is still to be drawn. Nothing
+// is copied: the empty tile stays its author's to draw.
+func TestAnEmptyPieceCountsAsNotDrawn(t *testing.T) {
+	t.Parallel()
+	alone, across, down, cross := art.PieceAlone, art.PieceAcross, art.PieceDown, art.PieceCross
+	wall := wallOf(across, down, cross)
+	empty := func(tile ids.ULID) bool { return tile == pieceID(across) || tile == pieceID(cross) }
+	if got := sources(t, wall.PieceParts(across, 24, empty), 24); len(got) != 4 || got[0] != alone || got[3] != alone {
+		t.Fatalf("a run across whose piece is empty shows Alone: %v", got)
+	}
+	if got := sources(t, wall.PieceParts(down, 24, empty), 24); len(got) != 1 || got[0] != down {
+		t.Fatalf("a piece with something painted is used whole: %v", got)
+	}
+	corner := sources(t, wall.PieceParts(east|south, 24, empty), 24)
+	for index, want := range []tiles.Mask{alone, alone, down, alone} {
+		if corner[index] != want {
+			t.Fatalf("a corner takes only the quarters of pieces drawn: %v", corner)
+		}
+	}
+	if four, byHand := wall.PiecesDrawn(empty); four != 2 || byHand != 0 {
+		t.Fatalf("two of the four are drawn: %d %d", four, byHand)
+	}
+	nothing := func(ids.ULID) bool { return true }
+	if four, _ := wall.PiecesDrawn(nothing); four != 0 {
+		t.Fatalf("a wall with nothing painted has none drawn: %d", four)
+	}
+	if got := sources(t, wall.PieceParts(across, 24, nothing), 24); got[0] != alone {
+		t.Fatalf("with nothing painted every cell shows Alone's tile, empty as it is: %v", got)
+	}
+	blank, err := art.NewTile(8)
+	if err != nil || !blank.Empty() {
+		t.Fatalf("a new tile is empty: %v", err)
+	}
+	if _, err := blank.Set(3, 3, art.Loose(0x123456, 100)); err != nil || blank.Empty() {
+		t.Fatalf("a tile with a pixel painted is not empty: %v", err)
 	}
 }

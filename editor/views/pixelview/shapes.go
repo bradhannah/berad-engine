@@ -142,7 +142,7 @@ func (s *State) updateShape(input *ui.Input, ctx *frame.Context, pixel image.Poi
 	case s.shape.active && input.Down:
 		s.shape.to = pixel
 		if input.Held.Shift {
-			s.shape.to = regular(s.tool, s.shape.from, pixel)
+			s.shape.to = regular(s.shapeTool(), s.shape.from, pixel)
 		}
 	case s.shape.active:
 		s.paintShape(ctx)
@@ -152,7 +152,7 @@ func (s *State) updateShape(input *ui.Input, ctx *frame.Context, pixel image.Poi
 
 // pending returns the pixels of the shape being dragged out.
 func (s *State) pending() []image.Point {
-	return shapePixels(s.tool, s.shape.from, s.shape.to, s.filled[s.tool])
+	return shapePixels(s.shapeTool(), s.shape.from, s.shape.to, s.filled[s.tool])
 }
 
 // paintShape paints the shape dragged out, in the chosen colour, leaving
@@ -181,6 +181,9 @@ func shapeName(tool Tool) string {
 // shapeSentence says a shape drawn: which, of how many pixels, in which
 // colour, on which sprite; or, drawn in clear, that it was cut out.
 func (s *State) shapeSentence(docs frame.Docs, count int) string {
+	if s.erasesBox() {
+		return "Erased a box of " + pixels(count) + " from " + s.spriteName(docs)
+	}
 	what := shapeName(s.tool) + " of " + pixels(count)
 	if s.color.IsClear() {
 		return "Cut " + what + " out of " + s.spriteName(docs)
@@ -194,9 +197,13 @@ func (s *State) shapeSentence(docs frame.Docs, count int) string {
 // the pixels it runs between, its size and its colour.
 func (s *State) shapeReadout(docs frame.Docs) string {
 	bounds := box(s.shape.from, s.shape.to)
-	line := fmt.Sprintf("%s from %d, %d to %d, %d · %d × %d", toolLabel(s.tool), s.shape.from.X, s.shape.from.Y,
+	label := toolLabel(s.tool)
+	if s.erasesBox() {
+		label = "Erase a box"
+	}
+	line := fmt.Sprintf("%s from %d, %d to %d, %d · %d × %d", label, s.shape.from.X, s.shape.from.Y,
 		s.shape.to.X, s.shape.to.Y, bounds.Dx(), bounds.Dy())
-	if name, named := s.colorName(docs, s.color); named {
+	if name, named := s.colorName(docs, s.color); named && !s.erasesBox() {
 		line += " · " + name
 	}
 
@@ -208,13 +215,14 @@ func (s *State) shapeReadout(docs frame.Docs) string {
 // template does not allow. In clear, each pixel is outlined instead.
 func (s *State) drawPending(area *ebiten.Image, docs frame.Docs, size int) {
 	limits := s.barrier(docs, size)
-	ink, shown := s.colors(docs).Color(s.color)
+	chosen := s.paintColor()
+	ink, shown := s.colors(docs).Color(chosen)
 	for _, pixel := range s.pending() {
 		if _, local, onSheet := s.split(docs, pixel); !onSheet || limits.blocks(local) {
 			continue
 		}
 		rect := s.pixelRect(pixel, size)
-		if s.color.IsClear() || !shown {
+		if chosen.IsClear() || !shown {
 			ui.FillRect(area, rect, ui.ColorField())
 			ui.StrokeRect(area, rect, ui.Hairline, ui.ColorSelect())
 

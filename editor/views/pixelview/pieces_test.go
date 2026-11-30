@@ -10,59 +10,65 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 )
 
-// TestAWallsPiecesAreDrawnOneAtATime makes a sprite a wall's pieces
-// (increment 73): its tile is Alone. Straight across is put together until
-// Draw it gives it a tile, which starts as Alone looks and is then painted
-// on. A corner drawn by hand starts as it was put together, a quarter from
-// each of its sources, and Put together again takes its tile away.
-func TestAWallsPiecesAreDrawnOneAtATime(t *testing.T) {
+// TestTheFourPiecesAreYoursToDraw makes a sprite a wall's pieces
+// (increment 73): its tile is Alone, and the other three of the four are
+// made with it in one step, each empty. None is made from another:
+// Straight across starts with nothing on it and is painted straight away,
+// with no button first. A corner is put together, and cannot be painted
+// until it is drawn by hand, when it starts as it was put together, a
+// quarter from each of its sources; Put together again takes its tile
+// away.
+func TestTheFourPiecesAreYoursToDraw(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.click("swatch:gloomy / grey 3")
 	f.drag("pixel:1,1")
 	f.settle()
-	f.click("ui:tiles-pieces")
-	f.settle()
-	if !f.has("arranged:pieces:1") || !f.has("pieces:1+0") || !f.has("piece:0=drawn") ||
-		f.said(artplugin.ArrangeEdit) != "Made Lantern a wall's pieces: its tile is the piece that joins nothing" {
-		t.Fatalf("the sprite's tile becomes Alone: %q", f.said(artplugin.ArrangeEdit))
-	}
-	f.click("piece:10")
 	before := len(f.requests.Commands)
-	f.drag("pixel:5,1")
-	f.settle()
-	if got := f.status(); !f.has("piece:10=together") || len(f.requests.Commands) != before ||
-		got != "Refused: This piece is put together from the others. Draw it by hand to paint on it." {
-		t.Fatalf("a piece only put together cannot be painted on: %q", got)
-	}
-	f.click("ui:piece-draw")
+	f.click("ui:tiles-pieces")
 	f.settle()
 	sent := f.requests.Commands[before:]
 	var args artplugin.ArrangeArgs
-	if len(sent) != 2 || sent[0].Command.Edit != project.CreateEdit || sent[1].Command.Edit != artplugin.ArrangeEdit ||
-		sent[0].Command.Gesture != sent[1].Command.Gesture || sent[1].Decode(&args) != nil ||
-		!slices.Equal(args.Pieces, []int{10}) || len(args.Tiles) != 2 {
-		t.Fatalf("Draw it makes a tile, then gives it to the sprite as Straight across, in one gesture: %+v", sent)
+	if len(sent) != 4 || sent[3].Command.Edit != artplugin.ArrangeEdit || sent[3].Decode(&args) != nil ||
+		!slices.Equal(args.Pieces, []int{10, 5, 15}) || len(args.Tiles) != 4 {
+		t.Fatalf("the other three of the four are made with it: %+v", sent)
 	}
-	if says := f.said(artplugin.ArrangeEdit); says != "Started Straight across of Lantern, as Alone looks" ||
-		!f.has("pieces:2+0") || !f.has("piece:10=drawn") || !f.has("in-hand:2") || !f.has("pixel:1,1:gloomy / grey 3") {
-		t.Fatalf("Straight across is drawn, in hand, and starts as Alone looks: %q", says)
+	for _, each := range sent[:3] {
+		if each.Command.Edit != project.CreateEdit || each.Command.Gesture != sent[3].Command.Gesture {
+			t.Fatalf("each of the three is a tile made in the same step: %+v", each.Command)
+		}
+	}
+	if said := f.said(artplugin.ArrangeEdit); !f.has("arranged:pieces:4") || !f.has("pieces:1+0") || !f.has("piece:0=drawn") ||
+		said != "Made Lantern a wall's pieces: its tile is Alone, with the other three of the four to draw" {
+		t.Fatalf("the sprite's tile is Alone, the one piece drawn so far: %q", said)
+	}
+
+	f.click("piece:10")
+	if _, offered := f.state.Locate("ui:piece-draw", f.ctx.Docs); offered || !f.has("piece:10=empty") || !f.has("in-hand:2") {
+		t.Fatal("Straight across is empty and in hand, with no button to press first")
+	}
+	if f.has("pixel:1,1:gloomy / grey 3") {
+		t.Fatal("nothing of Alone is copied into Straight across")
 	}
 	f.click("swatch:gloomy / grey 5")
 	f.drag("pixel:5,1")
 	f.settle()
-	if !f.has("pixel:5,1:gloomy / grey 5") {
-		t.Fatal("the piece in hand is painted on")
+	if !f.has("pixel:5,1:gloomy / grey 5") || !f.has("piece:10=drawn") || !f.has("pieces:2+0") {
+		t.Fatal("Straight across is painted straight away, and is then drawn")
 	}
 
 	f.click("piece:6")
-	if !f.has("piece:6=together") {
-		t.Fatal("a corner is put together until it is drawn by hand")
+	before = len(f.requests.Commands)
+	f.drag("pixel:2,2")
+	f.settle()
+	if got := f.status(); !f.has("piece:6=together") || len(f.requests.Commands) != before ||
+		got != "Refused: This piece is put together from the others. Draw it by hand to paint on it." {
+		t.Fatalf("a corner is put together, and not painted on: %q", got)
 	}
 	f.click("ui:piece-draw")
 	f.settle()
 	if says := f.said(artplugin.ArrangeEdit); !f.has("pieces:2+1") || !f.has("piece:6=drawn") ||
-		says != "Drew Corner, joins east and south of Lantern by hand, starting as it was put together" {
+		says != "Drew Corner, joins right and down of Lantern by hand, starting as it was put together" {
 		t.Fatalf("a corner drawn by hand: %q", says)
 	}
 	if !f.has("pixel:1,1:gloomy / grey 3") || !f.has("pixel:5,1:gloomy / grey 5") {
@@ -73,26 +79,31 @@ func TestAWallsPiecesAreDrawnOneAtATime(t *testing.T) {
 	f.settle()
 	sent = f.requests.Commands[before:]
 	if len(sent) != 2 || sent[0].Command.Edit != artplugin.ArrangeEdit || sent[1].Command.Edit != project.DeleteEdit ||
-		sent[0].Command.Says != "Put Corner, joins east and south of Lantern together again" ||
+		sent[0].Command.Says != "Put Corner, joins right and down of Lantern together again" ||
 		!f.has("pieces:2+0") || !f.has("piece:6=together") {
 		t.Fatalf("Put together again takes the corner's tile away and deletes it: %+v", sent)
 	}
+	f.click("piece:5")
 	f.state.Draw(ebiten.NewImage(1200, 800), f.ctx.Docs)
+	if _, offered := f.state.Locate("ui:piece-drop", f.ctx.Docs); offered || !f.has("piece:5=empty") {
+		t.Fatal("one of the four is never taken away")
+	}
 }
 
-// TestPiecesStartFromOneTile refuses to make a sprite of several tiles a
-// wall's pieces, and keeps the tiles when pieces become one tile again.
+// TestPiecesStartFromOneTile keeps the tiles when a wall's pieces become
+// one tile again, and refuses to make a sprite of several tiles a wall's
+// pieces.
 func TestPiecesStartFromOneTile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.click("ui:tiles-pieces")
 	f.settle()
-	f.click("piece:5")
-	f.click("ui:piece-draw")
-	f.settle()
+	if !f.has("arranged:pieces:4") || !f.has("pieces:0+0") {
+		t.Fatal("a wall's pieces start as four tiles, none painted")
+	}
 	f.click("ui:tiles-one")
 	f.settle()
-	if !f.has("arranged:one:2") {
+	if !f.has("arranged:one:4") {
 		t.Fatal("going back to one tile keeps the tiles")
 	}
 	before := len(f.requests.Commands)
@@ -100,6 +111,6 @@ func TestPiecesStartFromOneTile(t *testing.T) {
 	f.settle()
 	if got := f.status(); len(f.requests.Commands) != before ||
 		got != "Refused: A wall's pieces start from one tile, the piece that joins nothing: take the others away first" {
-		t.Fatalf("a sprite of two tiles cannot become a wall's pieces: %q", got)
+		t.Fatalf("a sprite of several tiles cannot become a wall's pieces: %q", got)
 	}
 }

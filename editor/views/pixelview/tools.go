@@ -62,6 +62,26 @@ func isShape(tool Tool) bool { return tool == ToolLine || hasFill(tool) }
 
 func hasFill(tool Tool) bool { return tool == ToolRectangle || tool == ToolEllipse }
 
+// hasChoice reports whether a tool has a choice of two under the tools: a
+// rectangle or an ellipse in outline or filled, and the Eraser taking a
+// pixel or a box.
+func hasChoice(tool Tool) bool { return hasFill(tool) || tool == ToolEraser }
+
+// erasesBox reports whether the Eraser is in hand and set to take a box:
+// dragged out from corner to corner, every pixel inside is cleared on
+// letting go, as one step.
+func (s *State) erasesBox() bool { return s.tool == ToolEraser && s.filled[ToolEraser] }
+
+// shapeTool is the shape being dragged out: the tool in hand, or for the
+// Eraser taking a box, a rectangle.
+func (s *State) shapeTool() Tool {
+	if s.erasesBox() {
+		return ToolRectangle
+	}
+
+	return s.tool
+}
+
 // paints reports whether a tool paints with the chosen colour.
 func paints(tool Tool) bool { return tool == ToolPencil || tool == ToolFill || isShape(tool) }
 

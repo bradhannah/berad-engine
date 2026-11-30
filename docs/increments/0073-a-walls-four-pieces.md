@@ -156,7 +156,48 @@ Not in a pull request yet.
 
 ## Changed after its author tried it
 
-- None yet.
+Its author tried it on 2026-11-29 and said: "I think we need better guides
+to show us what we should be drawing in each of the boxes", "it says I
+can't draw on the part I am supposed to draw on", "I think tiles 1-4 should
+not be generated from each other should they?" and "I want to only draw 4,
+but I need to understand WHAT 4 I am drawing". He had also made a sprite of
+his own for a wall and found no way to give it to one: "How do I assign a
+sprite to be of the Defintion type? How do we enforce the defintion type
+when assigning?" Changed the same day, for him to try, and not yet
+confirmed by him. Where these differ from what is chosen above, these hold.
+
+- **A wall's sprite holds a tile for each of the four from the start,**
+  each empty until painted on. Becoming Wall pieces makes the other three
+  beside the sprite's tile in one step, and Open its pieces makes all four.
+- **None of the four is made from another.** Draw it, which copied Alone
+  into a piece, is gone for the four, and so is Take it away. Each is
+  painted straight away.
+- **An empty piece counts as not drawn.** A map shows Alone where a piece
+  is still empty, as agreed for one not yet drawn, so a wall is never
+  missing; nothing is copied into the piece. Whether a map should show the
+  wall's flat colour there instead is asked of its author and not answered.
+- **The four have their names under them,** and one still empty shows a
+  guide to what goes in it, on its card and on the canvas: about where the
+  wall goes, with the edges it joins across in blue. The line beside them
+  says what to draw, as "Joins left and right. Draw the wall from the left
+  edge to the right edge." Sides are said as up, right, down and left.
+- **The twelve are headed "The editor makes these twelve from their
+  quarters".** Draw it by hand and Put together again stay for them.
+- **A wall has Choose… again,** beside Open its pieces. Choosing a sprite
+  for any definition lists the project's sprites by whether they fit: a
+  wall takes one arranged as Wall pieces, or of one tile; anything else
+  takes any but a wall's pieces. One that does not fit is listed apart,
+  greyed, and refused with a sentence. The check is the Project window's,
+  when a sprite is chosen: a saved project is not checked.
+- **Verified by** `TestAnEmptyPieceCountsAsNotDrawn`,
+  `TestTheFourPiecesAreYoursToDraw`, `TestPiecesStartFromOneTile`,
+  `TestAWallsPieces` and `TestASpriteIsChosenOnlyForWhatItFits`, and in a
+  real window by `TestAWallsFourPieces`, which now paints each of the three
+  straight away. `make check` passes. The whole real-window suite passed
+  on the code before these changes and has not been run since, at its
+  author's word: he tries it first.
+- **Not built:** the wireframe's small plan of where the piece in hand
+  goes, and a switch for the guide.
 
 ## Not in this increment
 

@@ -16,6 +16,12 @@ import (
 // together from quarters of those four, unless its author drew that piece
 // by hand. A sprite arranged as pieces holds them: its first tile is Alone
 // and each further tile says what it joins.
+//
+// A piece is drawn once anything is painted on its tile. An empty tile
+// counts as not drawn: each of the four is its author's own drawing, never
+// made from another, so a wall's sprite holds a tile for each from the
+// start, and what a map shows for one still empty is Alone, so that a wall
+// is never missing where it has yet to be drawn.
 
 // The four pieces a wall's author draws, by what each joins.
 const (
@@ -69,15 +75,37 @@ func (s Sprite) PieceTile(joins tiles.Mask) (ids.ULID, bool) {
 	return ids.ULID{}, false
 }
 
-// PiecesDrawn counts the pieces drawn: how many of the four, Alone among
-// them, and how many of the other twelve by hand.
-func (s Sprite) PiecesDrawn() (int, int) {
-	four, byHand := 1, 0
+// Blank says whether a tile is empty, with nothing painted on it. A nil
+// Blank says no tile is.
+type Blank func(tile ids.ULID) bool
+
+// drawnTile returns the tile of the piece that joins as given, when it has
+// one with anything painted on it.
+func (s Sprite) drawnTile(joins tiles.Mask, empty Blank) (ids.ULID, bool) {
+	tile, held := s.PieceTile(joins)
+	if !held || (empty != nil && empty(tile)) {
+		return ids.ULID{}, false
+	}
+
+	return tile, true
+}
+
+// PiecesDrawn counts the pieces drawn: how many of the four, and how many
+// of the other twelve by hand. A piece whose tile is empty is not drawn.
+func (s Sprite) PiecesDrawn(empty Blank) (int, int) {
+	four, byHand := 0, 0
+	if _, drawn := s.drawnTile(PieceAlone, empty); drawn {
+		four++
+	}
 	if s.Arrange != ArrangePieces {
 		return four, byHand
 	}
 	for _, piece := range s.Pieces {
-		if IsOfTheFour(tiles.Mask(piece)) { //nolint:gosec // A piece is 1 to 15, checked when read.
+		joins := tiles.Mask(piece) //nolint:gosec // A piece is 1 to 15, checked when read.
+		if _, drawn := s.drawnTile(joins, empty); !drawn {
+			continue
+		}
+		if IsOfTheFour(joins) {
 			four++
 		} else {
 			byHand++
@@ -115,23 +143,22 @@ func QuarterSource(joins tiles.Mask, north, west bool) tiles.Mask {
 // PieceParts returns what a cell of a wall shows for what it joins, in a
 // tile of a size: the tile drawn for that piece, whole; or else its four
 // quarters, each the same corner of the one of the four it comes from. A
-// quarter whose source is not drawn yet comes from Alone. A tile of an odd
-// size is cut at half, rounded down. A sprite not arranged as pieces shows
-// its first tile whole.
-func (s Sprite) PieceParts(joins tiles.Mask, size int) []PiecePart {
+// quarter whose source is not drawn yet, or is still empty, comes from
+// Alone. A tile of an odd size is cut at half, rounded down. A sprite not
+// arranged as pieces shows its first tile whole.
+func (s Sprite) PieceParts(joins tiles.Mask, size int, empty Blank) []PiecePart {
 	whole := image.Rect(0, 0, size, size)
-	if tile, drawn := s.PieceTile(joins); drawn || s.Arrange != ArrangePieces {
-		if !drawn {
-			tile = s.Tile
-		}
-
+	if s.Arrange != ArrangePieces {
+		return []PiecePart{{Tile: s.Tile, Rect: whole}}
+	}
+	if tile, drawn := s.drawnTile(joins, empty); drawn {
 		return []PiecePart{{Tile: tile, Rect: whole}}
 	}
 	cut := size / half
 	parts := make([]PiecePart, 0, quarters)
 	for _, north := range []bool{true, false} {
 		for _, west := range []bool{true, false} {
-			tile, drawn := s.PieceTile(QuarterSource(joins, north, west))
+			tile, drawn := s.drawnTile(QuarterSource(joins, north, west), empty)
 			if !drawn {
 				tile = s.Tile
 			}
@@ -175,7 +202,12 @@ func (s Sprite) PutTogether(joins tiles.Mask, held func(ids.ULID) *Tile) (*Tile,
 			without.Pieces = append(without.Pieces, piece)
 		}
 	}
-	for _, part := range without.PieceParts(joins, first.Size()) {
+	empty := func(tile ids.ULID) bool {
+		source := held(tile)
+
+		return source != nil && source.Empty()
+	}
+	for _, part := range without.PieceParts(joins, first.Size(), empty) {
 		source := held(part.Tile)
 		if source == nil || source.Size() != first.Size() {
 			return nil, fmt.Errorf("%w: a piece's tile is missing or of another size", ErrData)

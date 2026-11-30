@@ -200,6 +200,12 @@ func (s *State) updateCanvas(input *ui.Input, ctx *frame.Context) {
 	}
 	switch s.tool {
 	case ToolPencil, ToolEraser:
+		if s.erasesBox() {
+			// The Eraser set to a box is dragged out like a shape.
+			s.updateShape(input, ctx, pixel, onTile)
+
+			break
+		}
 		s.updateStroke(input, ctx, pixel, onTile)
 	case ToolLine, ToolRectangle, ToolEllipse:
 		s.updateShape(input, ctx, pixel, onTile)

@@ -19,8 +19,10 @@ func filled(swatch string) []step {
 
 // TestAWallsFourPieces draws a wall's pieces in real windows (increment
 // 73). The sample's wall is shown by a sprite of one tile: Open its pieces
-// makes that tile the piece that joins nothing and opens the Pixel editor,
-// where Straight across is drawn red, Straight down green and Cross white.
+// makes that tile the piece that joins nothing, makes the other three of
+// the four empty beside it, and opens the Pixel editor. Each of the three
+// is empty and painted straight away, with no button first: Straight
+// across red, Straight down green and Cross white.
 // On the Map the building's runs show the straights and its top-left corner
 // is put together from all four, and a launched game shows the red and the
 // green too. The saved sprite holds the four pieces.
@@ -35,17 +37,17 @@ func TestAWallsFourPieces(t *testing.T) {
 	browserScript := script(
 		click("place:Definitions"), must("row:Wall family A", 600), click("row:Wall family A"), wait(10),
 		must("state:definition-pieces=Brick: one tile, in every cell", 600),
-		click("ui:definition-pieces"), must("state:definition-pieces=1 of the four drawn", 600),
-		must("state:definition-pieces=4 of the four drawn", 3000), wait(300), shoot(wallShot),
+		click("ui:definition-pieces"), must("state:definition-pieces=Brick: 1 of the four drawn", 600),
+		must("state:definition-pieces=Brick: 4 of the four drawn", 3000), wait(300), shoot(wallShot),
 		openZone(), expect("state:tabs:3", 600), quitWhenAlone(),
 	)
 	spriteScript := script(
-		must("state:loaded", 600), wait(5), must("state:arranged:pieces:1", 1200), must("state:piece:0=drawn", 60),
+		must("state:loaded", 600), wait(5), must("state:arranged:pieces:4", 1200), must("state:piece:0=drawn", 60),
+		must("state:pieces:1+0", 60),
 		keys("R"), must("state:tool:rectangle", 60), click("ui:shape-filled"), must("state:filled:rectangle", 60),
-		click("piece:10"), must("state:piece:10=together", 60), click("ui:piece-draw"), must("state:piece:10=drawn", 600),
-		filled("Default / red 6"),
-		click("piece:5"), click("ui:piece-draw"), must("state:piece:5=drawn", 600), filled("Default / green 6"),
-		click("piece:15"), click("ui:piece-draw"), must("state:piece:15=drawn", 600), filled("Default / grey 16"),
+		click("piece:10"), must("state:piece:10=empty", 60), filled("Default / red 6"), must("state:piece:10=drawn", 300),
+		click("piece:5"), must("state:piece:5=empty", 60), filled("Default / green 6"),
+		click("piece:15"), must("state:piece:15=empty", 60), filled("Default / grey 16"),
 		must("state:pieces:4+0", 120), click("piece:6"), must("state:piece:6=together", 60), wait(20), shoot(piecesShot),
 		wait(2400), quit(),
 	)

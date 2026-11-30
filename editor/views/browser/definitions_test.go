@@ -325,38 +325,41 @@ func TestTheProjectWindowShowsWhatItIsAsked(t *testing.T) {
 
 // TestAWallsPieces says of a wall how many of its pieces are drawn
 // (increment 73). Open its pieces gives a wall with no sprite one of its
-// own, named as the wall and arranged as pieces, as one step with its tile
-// and the wall's change, and opens it; a wall shown by a sprite of one tile
-// has that tile become the piece that joins nothing.
+// own, named as the wall, with an empty tile for each of the four, as one
+// step with the wall's change, and opens it. A wall shown by a sprite of
+// one tile has that tile become the piece that joins nothing, the other
+// three made empty beside it.
 func TestAWallsPieces(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	made := withDefinitions(f)
 	f.click("row:Hedge", false)
 	f.press("Shift")
-	if _, chooses := f.state.Locate("ui:definition-choose-sprite", f.ctx.Docs); chooses ||
-		!f.has("definition-pieces=None drawn: its flat colour") {
-		t.Fatal("a wall has pieces, and no sprite to choose")
+	if !f.has("definition-pieces=None drawn: its flat colour") {
+		t.Fatal("a wall with no sprite has no pieces drawn")
 	}
 	f.click("ui:definition-pieces", false)
-	creates := f.requests.Of(project.CreateEdit)
-	var tile project.DocumentArgs
-	if len(creates) != 1 || creates[0].Decode(&tile) != nil || tile.Format != art.TileFormatName {
-		t.Fatalf("the pieces' first tile is made first: %+v", creates)
+	for number := range 4 {
+		creates := f.requests.Of(project.CreateEdit)
+		var tile project.DocumentArgs
+		if len(creates) != number+1 || creates[number].Decode(&tile) != nil || tile.Format != art.TileFormatName {
+			t.Fatalf("the four tiles are made first, one after another: %d %+v", number, creates)
+		}
+		creates[number].Succeed(frametest.ID(byte(101 + number)))
 	}
-	tileID, spriteID := frametest.ID(101), frametest.ID(102)
-	creates[0].Succeed(tileID)
-	creates = f.requests.Of(project.CreateEdit)
+	creates := f.requests.Of(project.CreateEdit)
 	var sprite project.DocumentArgs
-	if len(creates) != 2 || creates[1].Decode(&sprite) != nil || sprite.Name != "Hedge" ||
-		creates[1].Command.Gesture != creates[0].Command.Gesture {
+	if len(creates) != 5 || creates[4].Decode(&sprite) != nil || sprite.Name != "Hedge" ||
+		creates[4].Command.Gesture != creates[0].Command.Gesture {
 		t.Fatalf("then a sprite named as the wall, in the same step: %+v", creates)
 	}
 	pieces, err := art.DecodeSprite(sprite.Data)
-	if err != nil || pieces.Arrange != art.ArrangePieces || pieces.Tile != tileID {
-		t.Fatalf("the sprite is arranged as a wall's pieces: %+v %v", pieces, err)
+	if err != nil || pieces.Arrange != art.ArrangePieces || pieces.Tile != frametest.ID(101) || len(pieces.More) != 3 ||
+		!slices.Equal(pieces.Pieces, []int{10, 5, 15}) {
+		t.Fatalf("the sprite holds a tile for each of the four: %+v %v", pieces, err)
 	}
-	creates[1].Succeed(spriteID)
+	spriteID := frametest.ID(110)
+	creates[4].Succeed(spriteID)
 	sent, args := f.set()
 	if sent.Command.Document != made["Hedge"] || args.Sprite != spriteID || sent.Command.Gesture != creates[0].Command.Gesture {
 		t.Fatalf("the wall is given its pieces, still in the same step: %+v", args)
@@ -375,18 +378,69 @@ func TestAWallsPieces(t *testing.T) {
 		t.Fatal("a wall shown by a sprite of one tile says so")
 	}
 	f.click("ui:definition-pieces", false)
+	for number := range 3 {
+		creates = f.requests.Of(project.CreateEdit)
+		creates[5+number].Succeed(frametest.ID(byte(120 + number)))
+	}
 	arranged := f.requests.Of(artplugin.ArrangeEdit)
 	var arrange artplugin.ArrangeArgs
 	if len(arranged) != 1 || arranged[0].Decode(&arrange) != nil || arranged[0].Command.Document != lanternID ||
-		arrange.Arrange != art.ArrangePieces || len(arrange.Tiles) != 1 || arrange.Tiles[0] != lanternTileID {
-		t.Fatalf("its one tile becomes the piece that joins nothing: %+v", arranged)
+		arrange.Arrange != art.ArrangePieces || len(arrange.Tiles) != 4 || arrange.Tiles[0] != lanternTileID ||
+		!slices.Equal(arrange.Pieces, []int{10, 5, 15}) {
+		t.Fatalf("its one tile becomes the piece that joins nothing, with three empty beside it: %+v", arranged)
 	}
 	f.docs().Put(lanternID, "Lantern", &artplugin.SpriteDocument{Sprite: art.Sprite{
 		Tile: lanternTileID, More: []ids.ULID{frametest.ID(103), frametest.ID(104)}, Arrange: art.ArrangePieces,
 		Pieces: []int{10, 6},
 	}})
 	f.press("Shift")
-	if !f.has("definition-pieces=2 of the four drawn, 1 more by hand") {
-		t.Fatal("a wall's inspector counts the pieces drawn")
+	if !f.has("definition-pieces=Lantern: 1 of the four drawn, 1 more by hand") {
+		t.Fatal("a wall's inspector counts the pieces painted: its Alone is still empty")
+	}
+}
+
+// TestASpriteIsChosenOnlyForWhatItFits offers a wall the sprites arranged
+// as a wall's pieces, and refuses a wall's pieces to a ground, saying why.
+func TestASpriteIsChosenOnlyForWhatItFits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	made := withDefinitions(f)
+	brickwork, brickTile := frametest.ID(130), frametest.ID(131)
+	pieces := art.OneTile(brickTile, ids.ULID{})
+	pieces.Arrange = art.ArrangePieces
+	f.docs().Put(brickwork, "Brickwork", &artplugin.SpriteDocument{Sprite: pieces})
+	entries := []project.Entry{{ID: brickwork, Name: "Brickwork", Format: art.SpriteFormatName}}
+	for name, documentID := range made {
+		entries = append(entries, project.Entry{ID: documentID, Name: name, Format: tiles.FormatName})
+	}
+	putArtIndex(f.docs(), entries...)
+	f.press("Shift")
+
+	f.click("row:Hedge", false)
+	f.press("Shift")
+	f.click("ui:definition-choose-sprite", false)
+	for _, row := range []string{"None: its flat colour", "Wall pieces", "Brickwork", "One tile, shown in every cell of the wall", "Lantern"} {
+		if !f.has("dialog-row=" + row) {
+			t.Fatalf("a wall is offered %q", row)
+		}
+	}
+	f.click("row:Brickwork", false)
+	f.click("ui:use", false)
+	if sent, args := f.set(); sent.Command.Document != made["Hedge"] || args.Sprite != brickwork {
+		t.Fatalf("a wall takes a sprite arranged as a wall's pieces: %+v", args)
+	}
+
+	f.click("row:Moss", false)
+	f.press("Shift")
+	before := len(f.requests.Of(definition.SetEdit))
+	f.click("ui:definition-choose-sprite", false)
+	if !f.has("dialog-row=A wall's pieces: for walls only") {
+		t.Fatal("a ground is shown a wall's pieces apart, as not for it")
+	}
+	f.click("row:Brickwork", false)
+	f.click("ui:use", false)
+	if got := f.status(); len(f.requests.Of(definition.SetEdit)) != before ||
+		got != "Refused: “Brickwork” is a wall's pieces, and “Moss” is not a wall. Choose it for a wall." {
+		t.Fatalf("a wall's pieces are refused to a ground: %q", got)
 	}
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/textedit"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
-	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
@@ -180,6 +179,13 @@ func (s *State) syncDefinition(ctx *frame.Context) {
 	panel.openSprite.Disabled = held.Sprite.IsZero()
 	if !held.Sprite.IsZero() {
 		s.subscribe(held.Sprite, ctx)
+		// Its tiles too: a wall's inspector counts the pieces painted,
+		// and an empty tile is a piece not yet drawn.
+		if sprite, loaded := s.spriteHeld(ctx.Docs, held.Sprite); loaded {
+			for _, tile := range sprite.Tiles() {
+				s.subscribe(tile, ctx)
+			}
+		}
 	}
 	if panel.usedOf != selectedID {
 		panel.usedOf, panel.used = selectedID, ""
@@ -231,10 +237,9 @@ func (s *State) layoutDefinition(docs frame.Docs, left, width, top int) int {
 	panel.shownTop = rowY + panelGap
 	rowY = layoutChoice(panel.shownTop, left, width, &panel.sprite, panel.chooseSprite, panel.openSprite)
 	if held.Category.Kind() == tiles.KindWall {
-		// A wall is drawn as pieces of its own, not shown by a sprite
-		// chosen for it.
-		panel.pieces.Rect = panel.chooseSprite.Rect
-		panel.chooseSprite.Rect, panel.openSprite.Rect = ui.Zero(), ui.Zero()
+		// A wall is drawn as pieces: Open its pieces stands where Open
+		// sprite does, beside Choose….
+		panel.pieces.Rect, panel.openSprite.Rect = panel.openSprite.Rect, ui.Zero()
 	}
 	panel.colourTop = rowY
 	rowY += ui.LineHeight
@@ -306,11 +311,7 @@ func (s *State) updateDefinition(input *ui.Input, ctx *frame.Context) {
 
 		return
 	case panel.chooseSprite.Update(input):
-		s.choose(ctx, npcChoice{
-			title: "Which sprite shows “" + held.Name + "”?", list: spriteList, none: noDefinitionSprite,
-			noneLabel: "No sprite: its flat colour", format: art.SpriteFormatName, icon: ui.IconSprite,
-			kind: dialogDefinitionSprite,
-		}, held.Sprite)
+		s.chooseDefinitionSprite(ctx, held)
 
 		return
 	case panel.openSprite.Update(input):
@@ -358,6 +359,11 @@ func (s *State) setDefinitionSprite(ctx *frame.Context, chosen string) {
 	sprite, err := ids.Parse(chosen)
 	if chosen == noDefinitionSprite || err != nil {
 		sprite = ids.ULID{}
+	}
+	if refused := s.refusedSprite(ctx.Docs, held, sprite); refused != "" {
+		ctx.Frame.Refuse(refused)
+
+		return
 	}
 	set := definition.ArgsOf(held)
 	set.Sprite = sprite
@@ -451,6 +457,7 @@ func (s *State) drawDefinition(screen *ebiten.Image, docs frame.Docs, left int) 
 	if held.Category.Kind() == tiles.KindWall {
 		s.theme.Heading(screen, "PIECES", left, panel.shownTop)
 		s.theme.DrawTextIn(screen, s.piecesLine(docs, held), panel.sprite, ink)
+		panel.chooseSprite.Draw(screen, s.theme)
 		panel.pieces.Draw(screen, s.theme)
 	} else {
 		s.theme.Heading(screen, "SHOWN BY", left, panel.shownTop)

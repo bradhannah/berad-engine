@@ -93,6 +93,9 @@ type tileStrip struct {
 	// at random would then be drawn for a sprite with no weights.
 	shown art.Sprite
 	laid  bool
+	// blank says which of the sprite's tiles had nothing painted on them
+	// when the strip was laid out: a wall's piece still empty.
+	blank map[ids.ULID]bool
 }
 
 func newTileStrip() tileStrip {
@@ -109,7 +112,7 @@ func newTileStrip() tileStrip {
 		cards: nil, labels: nil, heading: image.Pt(0, 0), fieldHeading: image.Pt(0, 0),
 		piece: art.PieceAlone, pieceCards: nil, pieceHeadings: nil,
 		drawPiece: ui.NewButton("piece-draw", "Draw it by hand"), dropPiece: ui.NewButton("piece-drop", "Put together again"),
-		shown: art.OneTile(ids.ULID{}, ids.ULID{}), laid: false,
+		shown: art.OneTile(ids.ULID{}, ids.ULID{}), laid: false, blank: map[ids.ULID]bool{},
 	}
 }
 
@@ -189,6 +192,7 @@ func (s *State) layoutStrip(docs frame.Docs) {
 		return
 	}
 	strip.shown, strip.laid = sprite, true
+	s.noteBlank(docs, sprite)
 	lines := flow{left: s.panelWidth() + ui.Inset, right: content.Max.X - ui.Inset, x: 0, y: stripPad, tall: 0}
 	lines.x = lines.left
 	strip.heading = image.Pt(lines.left, lines.y)
@@ -431,7 +435,14 @@ func (s *State) setArrangement(ctx *frame.Context, sprite art.Sprite, chosen art
 
 			return
 		}
-		next.says = "Made " + name + " a wall's pieces: its tile is the piece that joins nothing"
+		pieced, ok := s.asPieces(ctx.Docs, sprite, next)
+		if !ok {
+			ctx.Frame.Refuse("The sprite's tile has not arrived yet")
+
+			return
+		}
+		next = pieced
+		next.says = "Made " + name + " a wall's pieces: its tile is Alone, with the other three of the four to draw"
 	case art.ArrangePattern:
 		if count > art.MaxPattern {
 			ctx.Frame.Refuse(fmt.Sprintf("A pattern is at most %d tiles across: take tiles away first", art.MaxPattern))

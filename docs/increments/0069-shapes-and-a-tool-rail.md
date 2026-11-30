@@ -112,7 +112,16 @@ Not in a pull request yet.
 
 ## Changed after its author tried it
 
-- None yet.
+- **The Eraser takes a pixel or a box** (2026-11-29). Its author said:
+  "erase has no selection option, I would like to select single pixel, or
+  box of pixels". Under the tools, with the Eraser in hand, a choice of two
+  reads "The Eraser takes: A pixel, A box", as Outline and Filled do for a
+  shape. A box is dragged from corner to corner and every pixel in it is
+  cleared on letting go, as one step, said as "Erased a box of 56 pixels
+  from Hedge"; Escape drops it and Shift keeps it square. Verified by
+  `TestTheEraserTakesAPixelOrABox`. Whether he meant this or a Select tool
+  is asked of him and not answered. The two buttons keep the IDs they have
+  for a shape.
 
 ## Not in this increment
 
