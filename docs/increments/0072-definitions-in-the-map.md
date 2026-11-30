@@ -1,6 +1,6 @@
 # Increment 72: Definitions in the Map
 
-**Status:** Planned
+**Status:** Built
 
 The Map's list of what a tool paints with becomes a list an author can live
 in once a project has many grounds and walls: every definition under its
@@ -65,21 +65,94 @@ Chosen while planning, for its author to check:
 - **Show in Project brings the Project window forward with the definition
   selected.**
 
+Chosen while building, for its author to check:
+
+- **The list is as long as it needs to be, and the left panel scrolls.**
+  With many definitions + New and the floors move down below the list.
+  Find is how a long list is kept short.
+- **Find narrows by name only,** to the names that hold what is typed.
+  Enter leaves it narrowed and gives the keys back to the Map; Escape
+  clears it. Changing tool clears it.
+- **Move up and Move down wait while Find narrows the list,** since a
+  definition would move past ones not shown.
+- **A definition made in place goes to the top of the definitions,** in no
+  folder, and is listed after those already in order. Its name starts as
+  Ground 1 and so on, and its colour as the first no definition has.
+- **Enter in a field of a new definition makes it.** Cancel puts the
+  fields away; so does changing tool.
+- **Unassigned stays in the Ground tool's list,** after the grounds in no
+  folder. It has no menu, since it is not a definition.
+- **The inspector says of what is in hand:** its name, what it does in a
+  line, and its sprite with how its tiles are arranged, as "Sprite: Grass,
+  at random, 3 tiles", or "No sprite yet: its flat colour".
+- **A chip shows its sprite's first tile.**
+- **A project no editor has opened,** which has no definitions of its own,
+  has no + New and no menus; its list is the built-in ten.
+- **In the Project window, one cell is said as "1 cell on 1 floor",** and
+  the column that says what a definition does is wide enough for its
+  words.
+
+Found while building:
+
+- **What was just made could be dropped from hand.** The answer to Make can
+  reach a window before the project's list of what it holds does, and a
+  tool whose definition is missing takes the first in its list. The Map
+  now keeps what it has just made in hand until it arrives.
+- **Asking the Project window to show a thing reached it only now and
+  then.** The editor window's own connection names the project browser as
+  its view, as the browser's tab does, and the orchestrator chose between
+  the two by chance; the editor window's own showed nothing. Nothing had
+  asked the browser to show a thing before. The orchestrator now asks the
+  tab. Found by the real-window walk, which failed nine times in eleven;
+  verified by `TestTheProjectBrowserIsAskedNotTheEditorWindow`.
+
 ## Steps
 
 | Step | Builds | Done when | Status |
 | --- | --- | --- | --- |
-| 1. The shared list | A grid of chips takes headings between its lines, and a chip can show a picture | Tests of where chips and headings fall, and that a grid with no headings is laid out as before | Planned |
-| 2. The order | An edit that sets the order definitions are listed in | The shared test that applying and undoing restores the same data | Planned |
-| 3. The list in the Map | Folders' names, sprites on chips, Find past nine, the number keys, and what is in hand when a definition goes | View tests of each | Planned |
-| 4. Made in place | + New ground… and its few fields, for each tool that paints with definitions | View tests that Make sends one definition and takes it in hand, and Cancel sends nothing | Planned |
-| 5. In hand | The inspector's part for what is in hand, Show in Project, the list's right-click menu with Move up and Move down, and Alt-click | View tests of each, and of the Project window selecting what it is asked to show | Planned |
-| 6. The words | The features entries and the vocabulary | Read against the code | Planned |
-| 7. Checks | `make check`, and the real-window suite | All pass | Planned |
+| 1. The shared list | A grid of chips takes headings between its lines, and a chip can show a picture | Tests of where chips and headings fall, and that a grid with no headings is laid out as before | Built |
+| 2. The order | An edit that sets the order definitions are listed in | The shared test that applying and undoing restores the same data | Built |
+| 3. The list in the Map | Folders' names, sprites on chips, Find past nine, the number keys, and what is in hand when a definition goes | View tests of each | Built |
+| 4. Made in place | + New ground… and its few fields, for each tool that paints with definitions | View tests that Make sends one definition and takes it in hand, and Cancel sends nothing | Built |
+| 5. In hand | The inspector's part for what is in hand, Show in Project, the list's right-click menu with Move up and Move down, and Alt-click | View tests of each, and of the Project window selecting what it is asked to show | Built |
+| 6. The words | The features entries and the vocabulary | Read against the code | Built |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
 
 ## Step results
 
-Nothing is built yet.
+Not in a pull request yet.
+
+- **The shared list:** `List.gridRects`, `Row.Picture` and `drawFitted` in
+  `editor/ui/widgets.go`. Verified by `TestAGridTakesHeadings` and, as
+  before, `TestAGridLaysRowsOutAsChips`. No headless test reads a chip's
+  picture back.
+- **The order:** `definition.order.set` and `Moved` in
+  `editor/plugins/definition/order.go`; `kinds.All` reads definitions in
+  that order. Verified by `TestSettingTheOrderMeetsTheUndoContract` and
+  `TestDefinitionsComeInTheirAuthorsOrder`.
+- **The list in the Map:** `editor/views/mapview/kindlist.go`. Verified by
+  `TestTheListGroupsDefinitionsByFolder`, `TestFindNarrowsALongList`,
+  `TestADefinitionGoneGivesWayToTheFirst` and
+  `TestTheListsPartsFollowOneAnother`.
+- **Made in place:** `openForm` and `makeDefinition` in the same file.
+  Verified by `TestADefinitionMadeInPlace` and
+  `TestTheThirdToolAsksWhichToMake`.
+- **In hand:** `layoutHand`, `drawHand`, `openChipMenu`, `moveDefinition`
+  and `takeFrom` in the same file, and the Project window's `Changed` in
+  `editor/views/browser/browser.go`. Verified by
+  `TestMovingADefinitionInTheList`, `TestAltClickTakesWhatACellHolds` and
+  `TestTheProjectWindowShowsWhatItIsAsked`.
+- **The words:** the entry under Maps in
+  [the editor features](../EDITOR_FEATURES.md), and In hand in
+  [the vocabulary](../VOCABULARY.md).
+- **Checks:** `make check` passes. In a real window,
+  `TestDefinitionsInTheMap` makes Dry grass with + New ground…, paints a
+  cell with it, moves it above Water and undoes that, takes it in hand
+  again with Alt-click, and with Show in Project finds the Project window
+  showing it, used by one cell. The whole real-window suite has not been
+  run on this branch yet. Folders' headings, Find and a chip's sprite were
+  not walked in a real window, only in the view's own tests; nor was the
+  list in a window too short for it.
 
 ## Changed after its author tried it
 

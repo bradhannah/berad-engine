@@ -369,6 +369,19 @@ under consideration), **open** (undecided).
   Pixel editor's Shows menu is gone: it says what a sprite is used by, and
   the sprite that shows the player is chosen in Settings. See
   [increment 71](increments/0071-definitions.md).
+- **Agreed (2026-11-29):** **the Map lists every definition the tool in
+  hand paints with,** under its folder's name, each showing its sprite or
+  its flat colour. Its author asked that it be "clean and easy to select
+  them in the map editor". Find appears once there are more than nine and
+  narrows the list by name. + New ground… makes one in place, from a name,
+  a flat colour and whether it can be walked on, and takes it in hand. A
+  right-click on one offers Show in Project, Move up and Move down; the
+  order is the project's, the same on every map, and an edit like any
+  other. Alt-click on a cell takes what it holds in hand. 1 to 9 take the
+  first nine of the list. The inspector says what is in hand: its name,
+  what it does and its sprite. Walls, and doors, stairs and pickups, have
+  the same list under their own tools. See
+  [increment 72](increments/0072-definitions-in-the-map.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

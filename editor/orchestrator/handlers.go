@@ -545,6 +545,13 @@ func (o *Orchestrator) openWindow(from *window, message protocol.Message) {
 	}
 	if !request.NewView {
 		for _, open := range o.windows {
+			// The editor window's own connection names the project browser
+			// as its view, but shows nothing itself: the browser is one of
+			// its panes, with a connection of its own, and that is the one
+			// to bring forward.
+			if open.hello.Hosts {
+				continue
+			}
 			if open.hello.View == request.View && open.hello.Target == request.Target {
 				o.send(open, mustMessage(protocol.KindAttention, 0, protocol.Attention{Item: request.Item}))
 				o.reply(from, message.Request, "")

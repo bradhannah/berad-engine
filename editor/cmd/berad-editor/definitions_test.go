@@ -60,3 +60,63 @@ func TestADefinitionOfTheAuthorsOwn(t *testing.T) {
 		t.Logf("screenshot: %s", shot)
 	}
 }
+
+// altClick presses and lets go at a place with Alt held.
+func altClick(at string) []step {
+	return []step{
+		{Repeat: 2, At: at, Down: true, Pressed: true, Held: "Alt"}, {Repeat: 2, At: at, Released: true, Held: "Alt"},
+	}
+}
+
+// TestDefinitionsInTheMap makes a ground without leaving a real Map
+// (increment 72): the Ground tool lists the project's grounds in the order
+// the built-in ones had, + New ground… makes Dry grass and takes it in
+// hand, and a cell is painted with it. Move up puts it above Water, on
+// every map, and undo puts it back. Alt-click on the painted cell takes
+// its ground in hand again, and Show in Project brings the Project window
+// forward with Dry grass selected. The saved floor names the new ground by
+// its document.
+func TestDefinitionsInTheMap(t *testing.T) {
+	requireGUI(t)
+	binary := buildEditor(t)
+	project := filepath.Join(t.TempDir(), "project")
+	inMap, inProject := shotPath(t, "definitions-in-the-map.png"), shotPath(t, "definition-shown-in-project.png")
+	mapScript := script(
+		expect("state:loaded", 600), wait(5),
+		must("state:listed=Grass,Floor,Road,Water,Unassigned", 600), must("state:in-hand=Grass", 60),
+		must("state:hand-does=Can be walked on", 60),
+		click("ui:new-definition"), must("state:making=Ground", 60), wait(5),
+		keys("Cmd+A"), typed("Dry grass"), wait(5), click("ui:make-definition"),
+		must("state:in-hand=Dry grass", 600), must("state:listed=Grass,Floor,Road,Water,Dry grass,Unassigned", 120),
+		click("cell:3,-2"), wait(10), must("state:said:Painted 1 cell of Dry grass on Ground floor", 120),
+		rightClick("tile:Dry grass"), must("menu:definition-up", 60), click("menu:definition-up"),
+		must("state:listed=Grass,Floor,Road,Dry grass,Water,Unassigned", 300), shoot(inMap),
+		keys("Cmd+Z"), must("state:listed=Grass,Floor,Road,Water,Dry grass,Unassigned", 300),
+		keys("1"), must("state:in-hand=Grass", 60), altClick("cell:3,-2"), must("state:in-hand=Dry grass", 60),
+		wait(5), click("ui:show-in-project"), must("state:said:Showing “Dry grass” in the Project window", 120),
+		wait(120), quit(),
+	)
+	browserScript := script(
+		openZone(), expect("state:tabs:2", 600),
+		must("state:place=Definitions", 1200), must("state:definition-kind=Ground", 120),
+		must("state:definition-used=1 cell on 1 floor", 600), shoot(inProject), quitWhenAlone(),
+	)
+	runEditor(t, binary, project, scripts{"map": {mapScript}, "browser": {browserScript}})
+	noCrashes(t, project)
+
+	made := readEnvelope(t, project, "definitions/dry-grass--*.json")
+	held, err := tiles.Decode(made.Data)
+	if err != nil || held.Category != tiles.CategoryGround || !held.Passable {
+		t.Fatalf("Dry grass is a ground that can be walked on: %+v %v", held, err)
+	}
+	ground, _ := readFloor(t, project, "ground-floor")
+	if got := cellOf(t, ground, tilefloor.LayerGround, 3, -2); got != made.ID.String() {
+		t.Fatalf("the painted cell names %q, want the new ground's document %s", got, made.ID)
+	}
+	for _, shot := range []string{inMap, inProject} {
+		if _, err := os.Stat(shot); err != nil {
+			t.Fatalf("missing screenshot: %v", err)
+		}
+		t.Logf("screenshot: %s", shot)
+	}
+}

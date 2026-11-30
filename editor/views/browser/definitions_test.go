@@ -263,6 +263,16 @@ func TestWhereADefinitionIsUsed(t *testing.T) {
 	if !f.has("definition-used=No map uses it yet.") {
 		t.Fatal("a definition no map uses says so")
 	}
+	f.click("row:Gate", false)
+	f.press("Shift")
+	f.requests.Uses[len(f.requests.Uses)-1](uses[:1], nil)
+	uses[0].Label = "cells: 1"
+	f.click("row:Coin", false)
+	f.press("Shift")
+	f.requests.Uses[len(f.requests.Uses)-1](uses[:1], nil)
+	if !f.has("definition-used=1 cell on 1 floor") {
+		t.Fatal("one cell is said as one")
+	}
 }
 
 // TestThePlayersSprite chooses the sprite that shows the player in the

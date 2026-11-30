@@ -40,6 +40,9 @@ const (
 	// notUsedYet says no floor's cell names a definition, so it can be
 	// deleted.
 	notUsedYet = "No map uses it yet."
+	// doesWidth is the width of the table's column that says what a
+	// definition does, wide enough for the longest it says.
+	doesWidth  = 300
 	flatColour = "flat colour"
 )
 
@@ -199,7 +202,7 @@ func usedOnFloors(uses []protocol.Use) string {
 	case cells == 0:
 		return notUsedYet
 	case floors == 1:
-		return strconv.Itoa(cells) + " cells on 1 floor"
+		return plural(cells, "1 cell", strconv.Itoa(cells)+" cells") + " on 1 floor"
 	}
 
 	return strconv.Itoa(cells) + " cells on " + strconv.Itoa(floors) + " floors"
@@ -465,7 +468,7 @@ func (s *State) definitionColumns(docs frame.Docs) []rowColumn {
 
 	return []rowColumn{
 		{title: "Kind", width: kindWidth, cell: kindOfEntry, key: kindOfEntry},
-		{title: "What it does", width: followsWidth, cell: does, key: nil},
+		{title: "What it does", width: doesWidth, cell: does, key: nil},
 		changedColumn(),
 	}
 }

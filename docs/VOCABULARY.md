@@ -135,6 +135,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Project index** | The orchestrator's list of every document; creating, renaming and deleting documents are edits on it |
 | **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite; the built-in ones became each project's first definitions |
 | **Definition** | A ground, wall, door, stairs or pickup a project's author makes: a document with a name, what it does, a flat colour and the sprite that shows it; a cell of a floor names one |
+| **In hand** | What the next click will use: the tool, and for a tool that paints, the definition it paints with. The status bar and the Map's inspector say it |
 | **Kind** (of definition) | Which of the five a definition is: ground, wall, door, stairs or pickup. It is fixed when the definition is made and decides which settings it has |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
 | **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
