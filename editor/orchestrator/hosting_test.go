@@ -2,6 +2,7 @@ package orchestrator_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -74,6 +75,30 @@ func TestEditorWindowShowsTheWindowsItIsAskedFor(t *testing.T) {
 	ask, err := asker.QuitAsk(pickContext(t))
 	if err != nil || ask.Windows != 3 {
 		t.Fatalf("quit ask %+v %v", ask, err)
+	}
+}
+
+// TestTheProjectBrowserIsAskedNotTheEditorWindow asks for a thing to be
+// shown in the project browser (increment 72). The editor window's own
+// connection names the browser as its view too, and shows nothing: every
+// time, it is the browser's pane that is told what to show.
+func TestTheProjectBrowserIsAskedNotTheEditorWindow(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	h.editorWindow(t)
+	browserPane := h.dialHello(t, protocol.Hello{View: "browser", Target: project.IndexID()})
+	asker := h.dialView(t, "text", h.floor, "")
+	for attempt := range 20 {
+		item := "thing-" + strconv.Itoa(attempt)
+		if _, err := asker.OpenItem(pickContext(t), "browser", project.IndexID(), item); err != nil {
+			t.Fatal(err)
+		}
+		attention := nextUpdate(t, browserPane, "attention", func(u client.Update) bool { return u.Attention })
+		if attention.Item != item {
+			t.Fatalf("the browser was asked to show %q, want %q", attention.Item, item)
+		}
 	}
 }
 

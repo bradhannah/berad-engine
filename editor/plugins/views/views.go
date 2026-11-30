@@ -214,5 +214,6 @@ func Plugin() plugin.Plugin {
 		Required: []model.RequiredDocument{{
 			ID: ID(), Format: FormatName, Name: Name, Data: (&Document{Views: nil}).Encode, ReadOnly: false,
 		}},
+		Starters: nil,
 	}
 }

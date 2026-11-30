@@ -11,6 +11,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	zoneplugin "github.com/bradhannah/berad-engine/editor/plugins/zone"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
@@ -91,6 +92,7 @@ func Gather(docs frame.Docs, subscribe func(ids.ULID)) []Zone {
 // gatherFloor adds a floor's size and places to its zone, and draws the
 // ground floor.
 func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone) {
+	defined := kinds.Of(docs)
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloor.Document)
 		if !ok {
@@ -102,6 +104,7 @@ func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone)
 			gathered.Places = append(gathered.Places, anchor.Name)
 		}
 		if ground {
+			floorDoc.Floor.Use(defined)
 			gathered.Ground, gathered.Drawn = floorDoc.Floor, document.Revision
 		}
 	})

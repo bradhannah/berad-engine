@@ -3,11 +3,14 @@ package tilefloor
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/bradhannah/berad-engine/editor/model"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Placement edit kind names.
@@ -25,12 +28,18 @@ func PlacementKey(id ids.ULID) string {
 // PlacementOfKey is the placement a PlacementKey names.
 func PlacementOfKey(key string) (ids.ULID, bool) { return idOfKey(key, placementPrefix) }
 
+// CellsLabel starts the label of a floor's reference to a definition its
+// cells name; the count of those cells follows it.
+const CellsLabel = "cells: "
+
 // References lists the NPCs the floor places, the cues of its ambient
-// sounds and the anchors its portals lead to, so deleting an NPC, a cue or
-// an anchor shows where it is.
+// sounds, the anchors its portals lead to and the definitions its cells
+// name, so deleting an NPC, a cue, an anchor or a definition shows where it
+// is.
 func (d *Document) References() []model.Reference {
 	placements, sounds, portals := d.Floor.Placements(), d.Floor.Sounds(), d.Floor.Portals()
 	references := make([]model.Reference, 0, len(placements)+len(sounds)+len(portals))
+
 	for _, placement := range placements {
 		references = append(references, model.Reference{
 			Document: placement.NPC, Item: "",
@@ -48,6 +57,15 @@ func (d *Document) References() []model.Reference {
 			Document: portal.To.Floor, Item: portal.To.Anchor.String(),
 			Label: PortalLabel + strconv.Itoa(portal.Col) + ", " + strconv.Itoa(portal.Row),
 		})
+	}
+
+	counts := d.Floor.Counts()
+	for _, tile := range slices.Sorted(maps.Keys(counts)) {
+		if definition, ok := tiles.DocumentOf(tile); ok {
+			references = append(references, model.Reference{
+				Document: definition, Item: "", Label: CellsLabel + strconv.Itoa(counts[tile]),
+			})
+		}
 	}
 
 	return references

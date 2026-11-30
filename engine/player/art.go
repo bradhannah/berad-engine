@@ -1,6 +1,7 @@
 package player
 
 import (
+	"image"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -8,55 +9,125 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/gameload"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
-// Art is the art a game shows: the tile each stand-in, the player and each
-// NPC shows, drawn once when the game starts, so a change made to a tile
-// while the game runs changes nothing until it starts again.
+// Art is the art a game shows: the tiles of the sprite each stand-in, the
+// player and each NPC shows, drawn once when the game starts, so a change
+// made to a tile while the game runs changes nothing until it starts again.
 type Art struct {
-	shown map[string]*ebiten.Image
-	drawn []*ebiten.Image
+	// shown is the sprite that shows each key, and drawn the picture of each
+	// of their tiles.
+	shown map[string]art.Sprite
+	drawn map[ids.ULID]*ebiten.Image
+	// blank says which of the tiles drawn are empty: a wall's piece still
+	// empty is shown as the piece that joins nothing (increment 73).
+	blank map[ids.ULID]bool
 }
 
 // NewArt returns art with nothing drawn yet.
 func NewArt() *Art {
-	return &Art{shown: map[string]*ebiten.Image{}, drawn: nil}
+	return &Art{shown: map[string]art.Sprite{}, drawn: map[ids.ULID]*ebiten.Image{}, blank: map[ids.ULID]bool{}}
 }
 
-// Draw draws the tiles a game shows again, from a project's documents: each
-// tile under the key it shows, as gameload gathers them. Only a tile of the
-// project's tile size is kept; anything else shows as its stand-in does
-// without art.
-func (a *Art) Draw(source gameload.Source, tiles map[string]ids.ULID, tileSize int) {
+// Draw draws the tiles a game shows again, from a project's documents: the
+// tiles of each sprite under the key it shows, as gameload gathers them.
+// Only tiles of the project's tile size are kept; a sprite with any other
+// shows as its stand-in does without art.
+func (a *Art) Draw(source gameload.Source, sprites map[string]art.Sprite, tileSize int) {
 	a.Deallocate()
-	for key, tileID := range tiles {
-		colors := art.Palettes{}
-		for _, paletteID := range gameload.TilePalettes(source, tileID) {
-			source.View(paletteID, func(document gameload.Document) {
-				if palette, ok := document.Value.(*art.Palette); ok {
-					colors[paletteID] = palette.Clone()
-				}
-			})
+	for key, sprite := range sprites {
+		whole := true
+		for _, tileID := range sprite.Tiles() {
+			whole = a.draw(source, tileID, tileSize) && whole
 		}
-		source.View(tileID, func(document gameload.Document) {
-			tile, ok := document.Value.(*art.Tile)
-			if !ok || tile.Size() != tileSize {
-				return
-			}
-			drawn, _ := tile.Image(colors)
-			picture := ebiten.NewImage(drawn.Bounds().Dx(), drawn.Bounds().Dy())
-			picture.WritePixels(Premultiply(drawn.Pix))
-			a.shown[key] = picture
-			a.drawn = append(a.drawn, picture)
-		})
+		if whole {
+			a.shown[key] = sprite
+		}
 	}
 }
 
-// Image returns the art that shows a key, if a tile does.
-func (a *Art) Image(key string) (*ebiten.Image, bool) {
-	picture, ok := a.shown[key]
+// draw draws one tile, once, and reports whether it is of the project's
+// tile size and so kept.
+func (a *Art) draw(source gameload.Source, tileID ids.ULID, tileSize int) bool {
+	if _, done := a.drawn[tileID]; done {
+		return true
+	}
+	colors := art.Palettes{}
+	for _, paletteID := range gameload.TilePalettes(source, tileID) {
+		source.View(paletteID, func(document gameload.Document) {
+			if palette, ok := document.Value.(*art.Palette); ok {
+				colors[paletteID] = palette.Clone()
+			}
+		})
+	}
+	source.View(tileID, func(document gameload.Document) {
+		tile, ok := document.Value.(*art.Tile)
+		if !ok || tile.Size() != tileSize {
+			return
+		}
+		drawn, _ := tile.Image(colors)
+		picture := ebiten.NewImage(drawn.Bounds().Dx(), drawn.Bounds().Dy())
+		picture.WritePixels(Premultiply(drawn.Pix))
+		a.drawn[tileID], a.blank[tileID] = picture, tile.Empty()
+	})
+	_, kept := a.drawn[tileID]
 
-	return picture, ok
+	return kept
+}
+
+// Image returns the art that shows a key, if a sprite does: its first
+// tile, which is what a character shows.
+func (a *Art) Image(key string) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[key]
+	if !ok {
+		return nil, false
+	}
+	picture, drawn := a.drawn[sprite.Tile]
+
+	return picture, drawn
+}
+
+// ImageAt returns the art that shows a key on the cell of a map at a column
+// and row: the tile of its sprite that cell chooses, by the sprite's
+// pattern or at random (increment 70).
+func (a *Art) ImageAt(key string, col, row int) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[key]
+	if !ok {
+		return nil, false
+	}
+	picture, drawn := a.drawn[sprite.TileAt(col, row)]
+
+	return picture, drawn
+}
+
+// Part is a part of a picture drawn in a cell: a rectangle of the picture,
+// which goes in the same place of the cell.
+type Part struct {
+	Picture *ebiten.Image
+	Rect    image.Rectangle
+}
+
+// Pieces returns what a cell of a wall shows for what it joins, when a
+// sprite arranged as a wall's pieces shows the key (increment 73): the
+// piece drawn for those joins whole, or four quarters of the pieces it is
+// put together from.
+func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) {
+	sprite, ok := a.shown[key]
+	if !ok || sprite.Arrange != art.ArrangePieces {
+		return nil, false
+	}
+	pieces := sprite.PieceParts(joins, tileSize, func(tile ids.ULID) bool { return a.blank[tile] })
+	parts := make([]Part, 0, len(pieces))
+	for _, piece := range pieces {
+		picture, drawn := a.drawn[piece.Tile]
+		if !drawn {
+			return nil, false
+		}
+		parts = append(parts, Part{Picture: picture, Rect: piece.Rect})
+	}
+
+	return parts, true
 }
 
 // Deallocate frees the art's images.
@@ -65,7 +136,8 @@ func (a *Art) Deallocate() {
 		picture.Deallocate()
 	}
 	clear(a.shown)
-	a.drawn = nil
+	clear(a.drawn)
+	clear(a.blank)
 }
 
 // Premultiply returns colours with straight alpha, as a tile draws them,

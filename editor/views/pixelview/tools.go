@@ -2,6 +2,7 @@ package pixelview
 
 import (
 	"image"
+	"slices"
 	"strconv"
 
 	"github.com/bradhannah/berad-engine/editor/client"
@@ -9,6 +10,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // Tool is what pressing on the tile does.
@@ -18,8 +20,18 @@ type Tool string
 const (
 	ToolPencil     Tool = "pencil"
 	ToolEraser     Tool = "eraser"
+	ToolLine       Tool = "line"
+	ToolRectangle  Tool = "rectangle"
+	ToolEllipse    Tool = "ellipse"
 	ToolFill       Tool = "fill"
 	ToolEyedropper Tool = "eyedropper"
+)
+
+// The tools' groups, by job, as the left panel heads them (increment 69).
+const (
+	groupDraw   = "DRAW"
+	groupShapes = "SHAPES"
+	groupFill   = "FILL AND PICK"
 )
 
 type toolInfo struct {
@@ -27,18 +39,51 @@ type toolInfo struct {
 	label string
 	key   ui.Key
 	help  string
+	group string
 }
 
-// tools lists the tools in toolbar order, each with the letter that chooses
-// it.
+// tools lists the tools in the left panel's order, each with the letter
+// that chooses it and the group it is listed under.
 func tools() []toolInfo {
 	return []toolInfo{
-		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour."},
-		{ToolEraser, "Eraser", "E", "Drag to clear pixels."},
-		{ToolFill, "Fill", "G", "Click to fill the pixels of one colour that touch, side by side."},
-		{ToolEyedropper, "Eyedropper", "I", "Click a pixel to paint with its colour."},
+		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour.", groupDraw},
+		{ToolEraser, "Eraser", "E", "Drag to clear pixels.", groupDraw},
+		{ToolLine, "Line", "L", "Drag to draw a line. Shift keeps it flat, upright or at 45 degrees.", groupShapes},
+		{ToolRectangle, "Rectangle", "R", "Drag to draw a rectangle. Shift keeps it square.", groupShapes},
+		{ToolEllipse, "Ellipse", "O", "Drag to draw an ellipse. Shift keeps it a circle.", groupShapes},
+		{ToolFill, "Fill", "G", "Click to fill the pixels of one colour that touch, side by side.", groupFill},
+		{ToolEyedropper, "Eyedropper", "I", "Click a pixel to paint with its colour.", groupFill},
 	}
 }
+
+// isShape reports whether a tool draws a shape by dragging it out, and
+// hasFill whether its shape can be filled.
+func isShape(tool Tool) bool { return tool == ToolLine || hasFill(tool) }
+
+func hasFill(tool Tool) bool { return tool == ToolRectangle || tool == ToolEllipse }
+
+// hasChoice reports whether a tool has a choice of two under the tools: a
+// rectangle or an ellipse in outline or filled, and the Eraser taking a
+// pixel or a box.
+func hasChoice(tool Tool) bool { return hasFill(tool) || tool == ToolEraser }
+
+// erasesBox reports whether the Eraser is in hand and set to take a box:
+// dragged out from corner to corner, every pixel inside is cleared on
+// letting go, as one step.
+func (s *State) erasesBox() bool { return s.tool == ToolEraser && s.filled[ToolEraser] }
+
+// shapeTool is the shape being dragged out: the tool in hand, or for the
+// Eraser taking a box, a rectangle.
+func (s *State) shapeTool() Tool {
+	if s.erasesBox() {
+		return ToolRectangle
+	}
+
+	return s.tool
+}
+
+// paints reports whether a tool paints with the chosen colour.
+func paints(tool Tool) bool { return tool == ToolPencil || tool == ToolFill || isShape(tool) }
 
 // toolHelp says what a tool does.
 func toolHelp(tool Tool) string {
@@ -63,6 +108,11 @@ func (s *State) paintColor() art.ColorRef {
 // paintable reports whether the current tool can paint: not with a ramp
 // chosen without one of its shades.
 func (s *State) paintable(ctx *frame.Context) bool {
+	if s.putTogether(ctx.Docs) {
+		ctx.Frame.Refuse("This piece is put together from the others. Draw it by hand to paint on it.")
+
+		return false
+	}
 	if s.refuseNoColour(ctx) {
 		return false
 	}
@@ -94,38 +144,86 @@ func (s *State) updateStroke(input *ui.Input, ctx *frame.Context, pixel image.Po
 // paint sends one command for the pixels on the tile whose colour would
 // change, skipping those the sprite's template does not allow.
 func (s *State) paint(ctx *frame.Context, pixels []image.Point) {
-	tileID, ok := s.tileID(ctx.Docs)
-	size, sized := s.tileSize(ctx.Docs)
-	if !ok || !sized {
+	changed := s.changes(ctx, pixels)
+	if count(changed) == 0 {
 		return
+	}
+	s.stroke.pixels += count(changed)
+	s.send(ctx, changed, s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels))
+}
+
+// tileChange is the pixels of one tile a stroke, a fill or a shape changes,
+// counted from the tile's own corner.
+type tileChange struct {
+	tile   ids.ULID
+	pixels []artplugin.Pixel
+}
+
+// count is how many pixels changes change in all.
+func count(changed []tileChange) int {
+	total := 0
+	for _, each := range changed {
+		total += len(each.pixels)
+	}
+
+	return total
+}
+
+// send sends one paint command for each tile changed, all in the current
+// gesture, so a stroke across a pattern's tiles is still one undo step.
+func (s *State) send(ctx *frame.Context, changed []tileChange, says string) {
+	for _, each := range changed {
+		s.commandSaying(ctx, each.tile, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: each.pixels},
+			nil)
+	}
+}
+
+// changes returns those of the sheet's pixels whose colour the current
+// tool would change, tile by tile, leaving out, and telling the author of,
+// those the sprite's template does not allow. Pixels off the sheet are
+// passed over.
+func (s *State) changes(ctx *frame.Context, pixels []image.Point) []tileChange {
+	size, sized := s.tileSize(ctx.Docs)
+	if !sized {
+		return nil
 	}
 	color := s.paintColor()
 	limits := s.barrier(ctx.Docs, size)
-	changed := make([]artplugin.Pixel, 0, len(pixels))
+	var changed []tileChange
 	skipped := 0
-	ctx.Docs.View(tileID, func(document client.Document) {
-		tileDoc, isTile := document.Model.(*artplugin.TileDocument)
-		if !isTile {
-			return
-		}
-		for _, pixel := range pixels {
-			current, err := tileDoc.Tile.At(pixel.X, pixel.Y)
-			switch {
-			case err != nil || current == color:
-			case limits.blocks(pixel):
-				skipped++
-			default:
-				changed = append(changed, artplugin.Pixel{Col: pixel.X, Row: pixel.Y, Color: color})
+	for _, pixel := range pixels {
+		tileID, local, onSheet := s.split(ctx.Docs, pixel)
+		current, read := tileColor(ctx.Docs, tileID, local)
+		switch {
+		case !onSheet || !read || current == color:
+		case limits.blocks(local):
+			skipped++
+		default:
+			painted := artplugin.Pixel{Col: local.X, Row: local.Y, Color: color}
+			index := slices.IndexFunc(changed, func(each tileChange) bool { return each.tile == tileID })
+			if index < 0 {
+				changed = append(changed, tileChange{tile: tileID, pixels: nil})
+				index = len(changed) - 1
 			}
+			changed[index].pixels = append(changed[index].pixels, painted)
+		}
+	}
+	s.skipped(ctx, skipped)
+
+	return changed
+}
+
+// tileColor returns the colour of one of a tile's pixels.
+func tileColor(docs frame.Docs, tileID ids.ULID, pixel image.Point) (art.ColorRef, bool) {
+	ref, found := clearColor(), false
+	docs.View(tileID, func(document client.Document) {
+		if tileDoc, isTile := document.Model.(*artplugin.TileDocument); isTile {
+			at, err := tileDoc.Tile.At(pixel.X, pixel.Y)
+			ref, found = at, err == nil
 		}
 	})
-	s.skipped(ctx, skipped)
-	if len(changed) == 0 {
-		return
-	}
-	s.stroke.pixels += len(changed)
-	says := s.paintSentence(ctx.Docs, "Painted", s.stroke.pixels)
-	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: changed}, nil)
+
+	return ref, found
 }
 
 // paintSentence says a stroke or a fill: how many pixels, in which colour,
@@ -146,9 +244,10 @@ func (s *State) paintSentence(docs frame.Docs, did string, pixels int) string {
 
 // fill paints a pixel and every pixel joined to it, side by side, in its
 // colour, as one command and one undo step. It never enters a pixel the
-// sprite's template does not allow.
-func (s *State) fill(ctx *frame.Context, start image.Point) {
-	tileID, ok := s.tileID(ctx.Docs)
+// sprite's template does not allow, and stays on the tile pressed: a fill
+// does not run from one tile of a pattern into the next.
+func (s *State) fill(ctx *frame.Context, pressed image.Point) {
+	tileID, start, ok := s.split(ctx.Docs, pressed)
 	size, sized := s.tileSize(ctx.Docs)
 	if !ok || !sized || !s.paintable(ctx) {
 		return

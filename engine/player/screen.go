@@ -26,8 +26,14 @@ import (
 
 // Drawing, in tile pixels: a character without a sprite is a disc this much
 // of a cell across; a small or medium pickup without one fills the middle of
-// its cell, leaving these eighths around it, and other things on top one.
+// its cell, leaving these eighths around it, and other things on top one. A
+// wall or a door without one has a core at least minCore across, and a door
+// its outline once a tile is minOutline across, as the editor's Map draws
+// them.
 const (
+	minCore      = 2
+	minOutline   = 12
+	outlineWidth = 1
 	discShare    = 0.36
 	ringWidth    = 1.5
 	eighths      = 8
@@ -71,7 +77,7 @@ func NewScreen() *Screen {
 // its art, drawn now from the project's documents.
 func (s *Screen) Start(loaded gameload.Loaded, source gameload.Source) {
 	s.tile, s.npcSprites = loaded.TileSize, loaded.NPCSprites
-	s.art.Draw(source, loaded.Tiles, loaded.TileSize)
+	s.art.Draw(source, loaded.Sprites, loaded.TileSize)
 }
 
 // Art is the art the game shows.
@@ -159,39 +165,66 @@ func (s *Screen) drawCells(played *game.Game, view game.View) {
 				}
 				corner := s.CellAt(view, float64(col), float64(row))
 				rect := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(s.tile, s.tile))}
-				ground, _ := shown.Ground(col, row) //nolint:errcheck // The cell is on the floor.
-				top, _ := shown.Top(col, row)       //nolint:errcheck // The cell is on the floor.
-				s.drawGround(rect, ground)
+				top, _ := shown.Top(col, row) //nolint:errcheck // The cell is on the floor.
+				s.drawGround(shown, col, row, rect)
 				if top != "" {
-					s.drawTop(rect, top)
+					s.drawTop(shown, col, row, rect, top)
 				}
 			}
 		}
 	})
 }
 
-// drawGround draws a cell's ground: its sprite, or its stand-in's colour.
+// drawGround draws the ground a cell shows: its own, or behind a wall the
+// ground of the cells beside it, a quarter each (increment 68).
+func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rectangle) {
+	for _, part := range level.GroundParts(col, row, rect, s.tile) {
+		s.drawGroundPart(level.Kinds(), part, col, row)
+	}
+}
+
+// drawGroundPart draws part of a cell with a ground: that part of the tile
+// of the ground's sprite the cell chooses, or its stand-in's colour.
 // Unassigned ground stays dark.
-func (s *Screen) drawGround(rect image.Rectangle, ground string) {
-	if picture, shown := s.art.Image(ground); shown {
-		drawArt(s.canvas, picture, rect.Min)
+func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col, row int) {
+	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
+		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
+			drawArt(s.canvas, piece, part.Rect.Min)
+		}
 
 		return
 	}
-	if ground != "" {
-		fillRect(s.canvas, rect, hex(tiles.ColorOf(ground)))
+	if part.Ground != "" {
+		fillRect(s.canvas, part.Rect, hex(kinds.ColorOf(part.Ground)))
 	}
 }
 
 // drawTop draws what stands on a cell: its sprite, or its stand-in's colour,
-// a wall or a door filling the cell and pickups smaller.
-func (s *Screen) drawTop(rect image.Rectangle, top string) {
-	if picture, shown := s.art.Image(top); shown {
+// a wall or a door as a core with an arm towards each neighbour it joins,
+// and pickups smaller.
+func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectangle, top string) {
+	if parts, pieced := s.art.Pieces(top, level.Joins(col, row), s.tile); pieced {
+		// A wall drawn as pieces shows the one for what it joins here.
+		for _, part := range parts {
+			if piece, ok := part.Picture.SubImage(part.Rect).(*ebiten.Image); ok {
+				drawArt(s.canvas, piece, rect.Min.Add(part.Rect.Min))
+			}
+		}
+
+		return
+	}
+	if picture, shown := s.art.ImageAt(top, col, row); shown {
 		drawArt(s.canvas, picture, rect.Min)
 
 		return
 	}
-	definition, _ := tiles.Lookup(top)
+	definition, _ := level.Kinds().Lookup(top)
+	fill := hex(level.Kinds().ColorOf(top))
+	if definition.Joins() {
+		s.drawStandInWall(rect, level.Joins(col, row), fill, definition.Category == tiles.CategoryDoor)
+
+		return
+	}
 	inset := 0
 	switch definition.Category {
 	case tiles.CategoryPickupSmall:
@@ -202,7 +235,20 @@ func (s *Screen) drawTop(rect image.Rectangle, top string) {
 		inset = otherTop
 	case tiles.CategoryGround, tiles.CategoryWall, tiles.CategoryDoor:
 	}
-	fillRect(s.canvas, rect.Inset(rect.Dx()*inset/eighths), hex(tiles.ColorOf(top)))
+	fillRect(s.canvas, rect.Inset(rect.Dx()*inset/eighths), fill)
+}
+
+// drawStandInWall draws a wall or a door that has no sprite, as the editor's
+// Map does: the ground shows beside it, and a door has an outline.
+func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, fill color.RGBA, door bool) {
+	parts := tiles.StandInWall(rect, mask, minCore)
+	for _, part := range parts {
+		fillRect(s.canvas, part, fill)
+	}
+	if core := parts[0]; door && s.tile >= minOutline {
+		vector.StrokeRect(s.canvas, float32(core.Min.X), float32(core.Min.Y), float32(core.Dx()), float32(core.Dy()),
+			outlineWidth, hex(hexDark), false)
+	}
 }
 
 // figure is a character or the player, drawn in order of the row it stands

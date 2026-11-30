@@ -662,5 +662,6 @@ func Plugin() plugin.Plugin {
 			AddPortal{}, RemovePortal{}, UpdatePortal{},
 		},
 		Required: nil,
+		Starters: nil,
 	}
 }

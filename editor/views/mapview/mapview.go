@@ -26,6 +26,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/ui/textedit"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/editor/views/zonepalettes"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
@@ -130,25 +131,19 @@ func toolListRows() []ui.Row {
 	return rows
 }
 
-// tilesFor returns the stand-ins a tool paints with.
-func tilesFor(tool Tool) []tiles.Definition {
-	var offered []tiles.Definition
-	for _, definition := range tiles.StandIns() {
-		switch {
-		case tool == ToolGround && definition.Layer == tiles.LayerGround,
-			(tool == ToolWalls || tool == ToolSelect) && definition.IsWall(),
-			tool == ToolObjects && definition.Layer == tiles.LayerTop && !definition.IsWall():
-			offered = append(offered, definition)
-		}
-	}
-	if tool == ToolGround {
-		offered = append(offered, tiles.Definition{
-			ID: "", Name: "Unassigned", Layer: tiles.LayerGround, Category: tiles.CategoryGround,
-			Color: tiles.ColorOf(""), Passable: true, BlocksSight: false, Gettable: false,
+// useKinds takes the project's definitions from the window's documents and
+// gives them to the zone's floors, which are then read by them: what is a
+// wall, what walls join, where stairs lead.
+func (s *State) useKinds(docs frame.Docs) {
+	s.kinds = kinds.Of(docs)
+	for _, floorID := range s.floors {
+		docs.View(floorID, func(document client.Document) {
+			if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
+				floorDoc.Floor.Use(s.kinds)
+			}
 		})
 	}
-
-	return offered
+	s.takeDefinitions(docs)
 }
 
 type stroke struct {
@@ -158,8 +153,10 @@ type stroke struct {
 	// left is set while the pointer is off the floor with the button
 	// held: where it comes back in is painted alone, not joined to last.
 	left bool
-	// cells counts the cells the stroke has painted, for its sentence.
-	cells int
+	// cells counts the cells the stroke has painted, for its sentence, and
+	// under those whose ground went under a wall and shows nowhere
+	// (increment 68).
+	cells, under int
 }
 
 type rectDrag struct {
@@ -273,10 +270,17 @@ type State struct {
 
 	toolList *ui.List
 	// fold is the left panel's fold button and its rail (increment 43).
-	fold foldState
+	fold frame.Rail
+	// kinds is the project's definitions, which the zone's floors are read
+	// by: its own, or the built-in stand-ins while it has none (increment
+	// 71). It is taken from the window's documents each frame.
+	kinds *tiles.Set
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
-	left      int
+	left int
+	// defs is the list's own parts for the definitions a tool paints with
+	// (increment 72).
+	defs      *kindList
 	tileList  *ui.List
 	floorList *ui.List
 	below     *ui.Toggle
@@ -319,7 +323,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		tool: ToolGround, tile: map[Tool]string{ToolGround: "grass", ToolWalls: tiles.UnassignedWall, ToolObjects: "door"},
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
-		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0},
+		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
 		rect:    nil, moving: nil, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
 		sound: ids.ULID{}, portal: ids.ULID{}, startPicked: false,
 		names: project.NewIndex(nil), resizeAsked: nil, placedNPC: ids.ULID{}, zoneNPCs: map[ids.ULID]int{},
@@ -329,7 +333,8 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		pick: nil, picking: newPickParts(), wheel: 0, lastPan: image.Pt(0, 0), panning: false, framed: false, resizing: nil,
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
-		toolList: ui.NewList("tools", string(ToolGround)), fold: newFoldState(), left: 0,
+		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
 		below:     &ui.Toggle{ID: "below", Label: "Show floor below", Rect: ui.Zero(), On: true},
@@ -355,7 +360,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 	for _, quiet := range []*ui.Button{view.deleteBtn, view.removeBn, view.clockBn, view.watchBn, view.keysBn} {
 		quiet.Quiet = true
 	}
-	view.focus.Register(view.nameField)
+	view.focus.Register(view.nameField, view.defs.find, view.defs.form.name, view.defs.form.colour)
 	view.toolList.Rows, view.toolList.InHand = toolListRows(), true
 	view.previewBn.Key = "P"
 
@@ -615,21 +620,25 @@ func onStage(point image.Point) image.Point { return pen.CanvasPoint(point) }
 
 // layoutWidgets places the panel widgets for the window size.
 func (s *State) layoutWidgets(docs frame.Docs) {
+	s.useKinds(docs)
 	s.camera.setTile(projectTileSize(docs))
 	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
 	s.toolList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+toolRows*ui.RowHeight)
-	rowY = s.toolList.Rect.Max.Y + panelGap + headingSpace
+	rowY = s.layoutFind(s.toolList.Rect.Max.Y + panelGap + headingSpace)
 	s.tileList.Rows = s.tileRows()
-	if s.tool == ToolSelect {
+	switch {
+	case s.tool == ToolSelect:
 		s.tileList.Selected = ""
+	case paints(s.tool):
+		s.tileList.Selected = s.tile[s.tool]
 	}
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY)
 	tilesHeight := s.layoutTiles()
 	// With no NPCs to list, the list's place holds the hint's lines.
 	tilesHeight = max(tilesHeight, ui.Gap+len(s.npcHintLines())*ui.LineHeight)
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+tilesHeight)
-	rowY = s.tileList.Rect.Max.Y + panelGap + headingSpace
+	rowY = s.layoutNew(s.tileList.Rect.Max.Y) + panelGap + headingSpace
 	s.floorList.Rows = s.floorRows(docs)
 	s.floorList.Selected = s.floor.String()
 	s.floorList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+floorRows*ui.RowHeight)
@@ -654,6 +663,8 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 		max(bodyTop(inspector), footTop(inspector)-ui.ButtonH-ui.Inset-s.previewHeight(docs)-ui.Gap))
 	s.layoutInspector()
 	s.layoutZonePalettes(docs)
+	inspector = frame.Inspector(s.size)
+	s.layoutHand(inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset)
 }
 
 // layoutTiles chooses how the list of what the tool paints with is laid
@@ -744,19 +755,8 @@ func (s *State) tileRows() []ui.Row {
 		// Select offers the wall families only for walls it has selected.
 		return nil
 	}
-	offered := tilesFor(s.tool)
-	rows := make([]ui.Row, 0, len(offered))
-	for index, definition := range offered {
-		swatch := ui.Hex(definition.Color)
-		row := ui.NewRow(definition.ID, chipName(definition))
-		if index < numberedTiles {
-			row.Key = strconv.Itoa(index + 1)
-		}
-		row.Swatch = &swatch
-		rows = append(rows, row)
-	}
 
-	return rows
+	return s.kindRows()
 }
 
 func (s *State) floorRows(docs frame.Docs) []ui.Row {
@@ -796,7 +796,7 @@ func chipName(definition tiles.Definition) string {
 func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.size = ctx.Size
 	s.cursor = onStage(input.Cursor)
-	s.fold.folded = !ctx.Frame.ShowLeft.On
+	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layoutWidgets(ctx.Docs)
 	// The status bar names what is in hand once the frame has moved it.
 	defer func() { ctx.Frame.SetHand(s.handLine(ctx.Docs)) }()
@@ -882,10 +882,11 @@ func (s *State) updateOver(input *ui.Input, ctx *frame.Context) bool {
 // updateFields handles the anchor's name field and save bar: Enter saves
 // the name.
 func (s *State) updateFields(input *ui.Input, ctx *frame.Context) {
-	if field, outcome := s.focus.Update(input, ctx.Clipboard); field == s.nameField &&
-		outcome == textedit.OutcomeCommit {
+	field, outcome := s.focus.Update(input, ctx.Clipboard)
+	if field == s.nameField && outcome == textedit.OutcomeCommit {
 		s.saveName(ctx)
 	}
+	s.fieldOutcome(field, outcome, ctx)
 	s.save.Unsaved = s.Unsaved(ctx.Docs)
 	switch s.save.Update(input) {
 	case ui.SaveID:
@@ -969,9 +970,8 @@ func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	}
 	for number := 1; number <= numberedTiles; number++ {
 		if input.Consume(ui.Key(strconv.Itoa(number)), ui.Plain()) {
-			offered := slices.DeleteFunc(s.tileRows(), func(row ui.Row) bool { return row.Heading })
-			if number <= len(offered) {
-				s.chooseTile(offered[number-1].ID, ctx)
+			if offered := s.numbered(); number <= len(offered) {
+				s.chooseTile(offered[number-1], ctx)
 			}
 		}
 	}
@@ -982,6 +982,8 @@ func (s *State) setTool(tool Tool) {
 	s.toolList.Selected = string(tool)
 	s.tileList.Selected = s.tile[tool]
 	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+	s.defs.find.Field.Revert()
+	s.closeForm()
 }
 
 func (s *State) stepFloor(delta int, ctx *frame.Context) {
@@ -1011,6 +1013,7 @@ func (s *State) updatePanels(input *ui.Input, ctx *frame.Context) {
 		s.layoutWidgets(ctx.Docs)
 	}
 	s.updateLists(s.listsInput(input), ctx)
+	s.updateKindParts(s.listsInput(input), ctx)
 	s.below.Update(input)
 	if s.previewBn.Update(input) {
 		s.togglePreview(ctx)
@@ -1036,11 +1039,15 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	if s.toolList.Update(input).Changed {
 		s.setTool(Tool(s.toolList.Selected))
 	}
-	if result := s.tileList.Update(input); result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
+	result := s.tileList.Update(input)
+	if result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
 		s.chooseTile(s.tileList.Selected, ctx)
 		if s.tool == ToolSelect {
 			s.tileList.Selected = ""
 		}
+	}
+	if result.Context && result.ContextRow != "" {
+		s.openChipMenu(result.ContextRow, input.Cursor)
 	}
 	if s.floorList.Update(input).Changed {
 		if id, err := ids.Parse(s.floorList.Selected); err == nil {
@@ -1084,6 +1091,12 @@ func (s *State) updateInspectorButtons(input *ui.Input, ctx *frame.Context) {
 	if s.removeBn.Update(input) && !s.placement.IsZero() {
 		s.removePlacement(ctx)
 	}
+	if held, inHand := s.inHand(); s.defs.show.Update(input) && inHand {
+		s.showInProject(ctx, held)
+	}
+	if held, inHand := s.inHand(); s.defs.pieces.Update(input) && inHand {
+		ctx.Requests.Open(spriteView, held.Definition.Sprite, false)
+	}
 	s.updateInspect(input, ctx)
 }
 
@@ -1098,7 +1111,9 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	}
 	switch s.tool {
 	case ToolGround, ToolWalls, ToolObjects, ToolErase:
-		s.updatePaint(input, ctx, floorData, cell, onFloor)
+		if !s.takes(input, ctx, floorData, cell, onFloor) {
+			s.updatePaint(input, ctx, floorData, cell, onFloor)
+		}
 	case ToolAnchor:
 		s.updateAnchor(input, ctx, floorData, cell, onFloor)
 	case ToolNPC:
@@ -1181,7 +1196,7 @@ func (s *State) paintValue() (string, string) {
 func (s *State) updatePaint(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
 	switch {
 	case input.Pressed && onFloor:
-		s.stroke = stroke{active: true, count: s.stroke.count + 1, last: cell, left: false, cells: 0}
+		s.stroke = stroke{active: true, count: s.stroke.count + 1, last: cell, left: false, cells: 0, under: 0}
 		s.paint(ctx, floorData, []Cell{cell})
 	case s.stroke.active && input.Down && !onFloor:
 		s.stroke.left = true
@@ -1207,8 +1222,12 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 		if layer == tilefloor.LayerTop {
 			current, err = floorData.Top(cell.X, cell.Y)
 		}
-		if err == nil && current != tile {
-			changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+		if err != nil || current == tile {
+			continue
+		}
+		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+		if layer == tilefloor.LayerGround && !floorData.ShowsOwnGround(cell.X, cell.Y) {
+			s.stroke.under++
 		}
 	}
 	if len(changed) == 0 {
@@ -1216,13 +1235,14 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	}
 	s.stroke.cells += len(changed)
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
-	says := paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor"))
+	says := s.paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
+		underWall(s.stroke.cells, s.stroke.under)
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
 // paintSentence says a stroke: how many cells it painted, with what, on
 // which floor (increment 51).
-func paintSentence(tile string, cells int, floorName string) string {
+func (s *State) paintSentence(tile string, cells int, floorName string) string {
 	counted := strconv.Itoa(cells) + " cells"
 	if cells == 1 {
 		counted = "1 cell"
@@ -1231,7 +1251,23 @@ func paintSentence(tile string, cells int, floorName string) string {
 		return "Cleared " + counted + " on " + floorName
 	}
 
-	return "Painted " + counted + " of " + tileName(tile) + " on " + floorName
+	return "Painted " + counted + " of " + s.tileName(tile) + " on " + floorName
+}
+
+// underWall says how much of a stroke of ground went under a wall, where it
+// does not show: behind a wall the ground of the cells beside it shows
+// instead, and the ground under it is kept for when the wall goes
+// (increment 68). It is short, and says "hidden" early, so a narrow status
+// bar that cuts the sentence still says what happened.
+func underWall(cells, under int) string {
+	switch {
+	case under == 0:
+		return ""
+	case cells == 1:
+		return " · hidden under a wall"
+	}
+
+	return " · " + strconv.Itoa(under) + " hidden under a wall"
 }
 
 // command sends an edit, reporting a refusal in the status bar.
@@ -1508,7 +1544,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 		}
 		cells := []tilefloor.Cell{}
 		for _, cell := range s.selected {
-			if top, err := floorDoc.Floor.Top(cell.X, cell.Y); err == nil && tiles.IsWall(top) && top != family {
+			if top, err := floorDoc.Floor.Top(cell.X, cell.Y); err == nil && s.kinds.IsWall(top) && top != family {
 				cells = append(cells, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: family})
 			}
 		}
@@ -1516,7 +1552,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 			return
 		}
 		name := family
-		if definition, found := tiles.Lookup(family); found {
+		if definition, found := s.kinds.Lookup(family); found {
 			name = definition.Name
 		}
 		s.paintTogether(ctx, cells, func() {
@@ -1579,7 +1615,7 @@ func (s *State) openReplace(ctx *frame.Context) {
 		s.subscribe(id, ctx)
 	}
 	list := ui.NewList("families", "")
-	for _, family := range tiles.WallFamilies() {
+	for _, family := range s.kinds.Walls() {
 		if family.ID != from {
 			swatch := ui.Hex(family.Color)
 			row := ui.NewRow(family.ID, family.Name)
@@ -1591,7 +1627,7 @@ func (s *State) openReplace(ctx *frame.Context) {
 		list.Selected = list.Rows[0].ID
 	}
 	fromName := from
-	if definition, found := tiles.Lookup(from); found {
+	if definition, found := s.kinds.Lookup(from); found {
 		fromName = definition.Name
 	}
 	s.dialog = ui.NewDialog("Replace “"+fromName+"” everywhere with:", nil,
@@ -1723,6 +1759,10 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	case "tool", "tile", "npc", "floor":
 		return s.locateInLists(kind, value, docs)
 	case "ui":
+		if s.inLeftPanel(value) {
+			return s.locateInLists(kind, value, docs)
+		}
+
 		return s.locateInspector(name, value, docs)
 	case "live-npc":
 		return s.locateLiveNPC(value)
@@ -1742,9 +1782,11 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 		case "tool":
 			return s.toolList.Locate(value)
 		case "tile":
-			return s.tileList.Locate(value)
+			return s.locateTile(value)
 		case "npc":
 			return s.locateNPC(value)
+		case "ui":
+			return s.locateKindPart(value)
 		}
 
 		return s.locateFloor(value)
@@ -1756,6 +1798,22 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 	s.layoutWidgets(docs)
 
 	return find()
+}
+
+// locateTile finds a definition in the list of the tool in hand by the ID
+// floors hold for it, or else by its name, as a script names one its author
+// made, whose ID is its document's.
+func (s *State) locateTile(value string) (image.Point, bool) {
+	if point, found := s.tileList.Locate(value); found {
+		return point, true
+	}
+	for _, row := range s.tileList.Rows {
+		if row.Label == value && !row.Heading {
+			return s.tileList.Locate(row.ID)
+		}
+	}
+
+	return image.Pt(0, 0), false
 }
 
 // locateInspector finds a widget for an input script, scrolling the
@@ -1787,7 +1845,8 @@ func (s *State) locateLaidOut(name, value string) (image.Point, bool) {
 // "floor:N" when the Nth floor from the bottom is shown,
 // "bounds:C,R,W,H" when the current floor has those bounds, "zoom:N" when
 // the zoom control shows N%, "sprite:…" and "art:…" for the art sprites
-// show stand-ins with (hasArt), "launched" while Launch's game runs in the
+// show stand-ins with and "behind:…" for the ground a cell shows in each
+// quarter (hasArt), "launched" while Launch's game runs in the
 // Play tab, "previewing"
 // while this window runs a preview, "player:C,R" or "remote-player:C,R"
 // when this window's or another window's player stands on that cell, and
@@ -1810,7 +1869,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return !s.floor.IsZero() && s.framed && docs.View(s.floor, func(client.Document) {})
 	case strings.HasPrefix(state, "bounds:"):
 		return s.hasBounds(strings.TrimPrefix(state, "bounds:"), docs)
-	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"):
+	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
+		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)
@@ -1833,8 +1893,10 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "floor:"):
 		return s.showsFloor(strings.TrimPrefix(state, "floor:"))
 	}
+	// What is left is a state of the list a tool paints with, or none.
+	found, _ := s.kindState(state)
 
-	return false
+	return found
 }
 
 // hasPlayerState answers "player:C,R", "remote-player:C,R" and
@@ -1919,6 +1981,9 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		return center(s.keysBn.Rect), true
 	}
 	if at, found := s.locatePreviewWidget(widget); found {
+		return at, true
+	}
+	if at, found := s.locateKindPart(widget); found {
 		return at, true
 	}
 	s.zoom.layout(s.Grid(), s.camera)

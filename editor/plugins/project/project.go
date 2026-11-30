@@ -356,5 +356,6 @@ func Plugin() plugin.Plugin {
 		Documents: []model.DocumentType{{Format: Format(), Decode: Decode, Layout: nil, Prepare: nil}},
 		Edits:     []model.EditKind{Create{}, Delete{}, Rename{}, Move{}, FolderChange{}, Retag{}, Touch{}},
 		Required:  nil,
+		Starters:  nil,
 	}
 }

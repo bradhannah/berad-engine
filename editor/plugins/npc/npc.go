@@ -286,5 +286,6 @@ func Plugin() plugin.Plugin {
 		Edits: append([]model.EditKind{SetZone{}, SetBehaviour{}, SetSprite{}, SetNotes{}, SetPath{}},
 			stateplugin.OwnerEdits("npc", npc.FormatName, owned)...),
 		Required: nil,
+		Starters: nil,
 	}
 }

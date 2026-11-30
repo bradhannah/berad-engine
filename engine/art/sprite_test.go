@@ -18,7 +18,7 @@ func TestSprite(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoded, err := art.DecodeSprite(data)
-	if err != nil || decoded != sprite {
+	if err != nil || !decoded.Equal(sprite) {
 		t.Fatalf("round trip: %+v %v", decoded, err)
 	}
 	if _, err := art.DecodeSprite([]byte(`{"tile":"00000000000000000000000000"}`)); !errors.Is(err, art.ErrData) {
@@ -34,15 +34,16 @@ func TestSpriteTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoded, err := art.DecodeSprite(data)
-	if err != nil || decoded != sprite {
+	if err != nil || !decoded.Equal(sprite) {
 		t.Fatalf("round trip: %+v %v", decoded, err)
 	}
 	plain, err := art.Sprite{Tile: id(5), Template: ids.ULID{}}.Encode()
 	if err != nil || strings.Contains(string(plain), "template") {
 		t.Fatalf("a sprite drawn to no template is saved as %s: %v", plain, err)
 	}
-	if art.SpriteFormat().Current != 2 || art.SpriteFormat().Migrations[1] == nil {
-		t.Fatal("sprites are version 2 and read version 1")
+	if art.SpriteFormat().Current != 3 || art.SpriteFormat().Migrations[1] == nil ||
+		art.SpriteFormat().Migrations[2] == nil {
+		t.Fatal("sprites are version 3 and read versions 1 and 2")
 	}
 	upgraded, err := art.SpriteFormat().Migrations[1](plain)
 	if err != nil || string(upgraded) != string(plain) {
@@ -111,5 +112,111 @@ func TestStandInSprites(t *testing.T) {
 	}
 	if _, err := art.DecodeStandInSprites([]byte(`{"sprites":{"no-such":"01J00000000000000000000002"}}`)); err == nil {
 		t.Fatal("decoded a sprite showing a stand-in there is no such")
+	}
+}
+
+// TestAPatternRepeatsFromTheOrigin lays six tiles three across and two
+// down: the cell at a column and row shows the tile at the column and row
+// within the grid, which repeats in every direction and does not break at
+// the origin (increment 70).
+func TestAPatternRepeatsFromTheOrigin(t *testing.T) {
+	t.Parallel()
+	sprite := art.Sprite{
+		Tile: id(1), More: []ids.ULID{id(2), id(3), id(4), id(5), id(6)}, Arrange: art.ArrangePattern, Across: 3,
+	}
+	if err := sprite.Validate(); err != nil || sprite.Down() != 2 {
+		t.Fatalf("six tiles three across are two down: %d %v", sprite.Down(), err)
+	}
+	for _, check := range []struct{ col, row, want int }{
+		{0, 0, 0}, {2, 0, 2}, {3, 0, 0}, {0, 1, 3}, {2, 1, 5}, {0, 2, 0},
+		{-1, 0, 2}, {-3, -1, 3}, {-4, -2, 2}, {7, 5, 4},
+	} {
+		if got := sprite.IndexAt(check.col, check.row); got != check.want {
+			t.Errorf("cell %d,%d shows tile %d, want %d", check.col, check.row, got, check.want)
+		}
+	}
+	if got := sprite.TileAt(4, 1); got != id(5) {
+		t.Fatalf("cell 4,1 shows %v, want the fifth tile", got)
+	}
+	if one := art.OneTile(id(1), ids.ULID{}); one.IndexAt(7, -3) != 0 || one.TileAt(7, -3) != id(1) {
+		t.Fatal("a sprite of one tile shows it in every cell")
+	}
+}
+
+// TestRandomPicksAreFixed holds the tile each cell picks at random. These
+// answers must never change: every map painted with a random sprite shows
+// them, in the editor and in a game. Another arrangement number moves the
+// picks, and the weights are kept to.
+func TestRandomPicksAreFixed(t *testing.T) {
+	t.Parallel()
+	sprite := art.Sprite{
+		Tile: id(1), More: []ids.ULID{id(2), id(3)}, Arrange: art.ArrangeRandom, Weights: []int{3, 2, 1}, Shuffle: 4,
+	}
+	if err := sprite.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	picks := func(row int) string {
+		line := ""
+		for col := -2; col < 6; col++ {
+			line += string(rune('0' + sprite.IndexAt(col, row)))
+		}
+
+		return line
+	}
+	for row, want := range map[int]string{-1: "11110000", 0: "12022022", 1: "01112000", 2: "10221101"} {
+		if got := picks(row); got != want {
+			t.Errorf("row %d, columns -2 to 5, arrangement 4: %s, want %s", row, got, want)
+		}
+	}
+	var counts [3]int
+	for row := range 100 {
+		for col := range 100 {
+			counts[sprite.IndexAt(col, row)]++
+		}
+	}
+	if counts != [3]int{5021, 3314, 1665} {
+		t.Errorf("ten thousand cells at 3 to 2 to 1: %v", counts)
+	}
+	sprite.Shuffle = 5
+	if got := picks(0); got != "01010110" {
+		t.Errorf("arrangement 5 picks afresh: %s", got)
+	}
+}
+
+// TestSpriteTilesMustFitHowTheyAreArranged refuses a pattern that is not a
+// full grid or is too large, weights that do not match the tiles or are out
+// of range, and an arrangement it does not know.
+func TestSpriteTilesMustFitHowTheyAreArranged(t *testing.T) {
+	t.Parallel()
+	many := make([]ids.ULID, art.MaxTiles)
+	for index := range many {
+		many[index] = id(100 + index)
+	}
+	for name, sprite := range map[string]art.Sprite{
+		"five tiles two across":   {Tile: id(1), More: []ids.ULID{id(2), id(3), id(4), id(5)}, Arrange: art.ArrangePattern, Across: 2},
+		"a pattern none across":   {Tile: id(1), More: []ids.ULID{id(2)}, Arrange: art.ArrangePattern},
+		"nine across":             {Tile: id(1), More: many[:8], Arrange: art.ArrangePattern, Across: 9},
+		"two tiles, one weight":   {Tile: id(1), More: []ids.ULID{id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1}},
+		"a weight of none":        {Tile: id(1), More: []ids.ULID{id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1, 0}},
+		"a weight of ten":         {Tile: id(1), More: []ids.ULID{id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1, 10}},
+		"an unknown arrangement":  {Tile: id(1), Arrange: "spiral"},
+		"a tile with no ID":       {Tile: id(1), More: []ids.ULID{{}}},
+		"more tiles than allowed": {Tile: id(1), More: many},
+	} {
+		data, err := sprite.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := art.DecodeSprite(data); !errors.Is(err, art.ErrData) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	kept := art.Sprite{Tile: id(1), More: []ids.ULID{id(2), id(3)}}
+	if err := kept.Validate(); err != nil || kept.IndexAt(5, 5) != 0 {
+		t.Fatalf("a sprite showing one tile keeps its others: %v", err)
+	}
+	old, err := art.DecodeSprite([]byte(`{"tile":"` + id(5).String() + `"}`))
+	if err != nil || !old.Equal(art.OneTile(id(5), ids.ULID{})) {
+		t.Fatalf("a sprite saved before reads as one tile: %+v %v", old, err)
 	}
 }

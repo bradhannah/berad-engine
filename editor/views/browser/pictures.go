@@ -15,6 +15,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Pictures (increment 32): art found by looking. Each sprite shows as the
@@ -224,6 +225,8 @@ func (s *State) drawPicture(
 		}
 	case entry.Format == artplugin.TemplateFormatName:
 		s.drawTemplate(screen, docs, documentID, box)
+	case entry.Format == tiles.FormatName:
+		s.drawDefinitionPicture(screen, docs, documentID, box)
 	default:
 		ui.DrawIcon(screen, row.Icon, ui.Center(box).Sub(image.Pt(ui.IconSize/ui.Half, ui.IconSize/ui.Half)))
 	}

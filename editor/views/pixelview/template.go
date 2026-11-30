@@ -289,10 +289,14 @@ func (s *State) drawTemplate(screen *ebiten.Image, docs frame.Docs, size int) {
 	if !ok || !s.overlay.On {
 		return
 	}
-	rect := s.tileRect(size)
-	tileart.DrawMarks(screen, template, rect, size, s.zoom)
-	placed := tileart.Placed{Rect: rect, Size: size, Zoom: s.zoom, Within: s.stage()}
-	tileart.DrawGuides(screen, s.theme, template, placed)
+	for row := range s.sheetSize.Y {
+		for col := range s.sheetSize.X {
+			rect := s.placeRect(image.Pt(col, row), size)
+			tileart.DrawMarks(screen, template, rect, size, s.zoom)
+			placed := tileart.Placed{Rect: rect, Size: size, Zoom: s.zoom, Within: s.stage()}
+			tileart.DrawGuides(screen, s.theme, template, placed)
+		}
+	}
 }
 
 // drawTemplateMarks outlines the pixels painted where the template
@@ -300,10 +304,10 @@ func (s *State) drawTemplate(screen *ebiten.Image, docs frame.Docs, size int) {
 func (s *State) drawTemplateMarks(screen *ebiten.Image, docs frame.Docs, size int) {
 	discouraged, notAllowed := s.templatePixels(docs)
 	for _, pixel := range discouraged {
-		ui.StrokeRect(screen, s.pixelRect(pixel, size).Inset(1), hoverWidth, tileart.DiscouragedInk())
+		ui.StrokeRect(screen, s.pixelRect(s.onSheet(pixel, size), size).Inset(1), hoverWidth, tileart.DiscouragedInk())
 	}
 	for _, pixel := range notAllowed {
-		ui.StrokeRect(screen, s.pixelRect(pixel, size).Inset(1), hoverWidth, ui.ColorWarn())
+		ui.StrokeRect(screen, s.pixelRect(s.onSheet(pixel, size), size).Inset(1), hoverWidth, ui.ColorWarn())
 	}
 }
 

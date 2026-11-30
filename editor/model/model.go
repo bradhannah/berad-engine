@@ -204,6 +204,42 @@ type RequiredDocument struct {
 	ReadOnly bool
 }
 
+// Starter makes a project's first documents of some kind, once (increment
+// 71): the definitions a project starts with are made from the built-in
+// stand-ins, and are then the project's own, to rename or delete. The
+// orchestrator runs every starter when a project opens, after it has added
+// the documents every project holds and before it replays the journal. A
+// starter keeps its own record of having run, in a document every project
+// holds, and does nothing once it has. What it returns must be the same
+// every time for the same files, so a project reopened after a crash is
+// started the same way again.
+type Starter struct {
+	Name string
+	Run  func(project Held) (Started, error)
+}
+
+// Held is a project's documents as a starter reads them. It must not
+// change a document it is shown; it returns a changed copy instead.
+type Held interface {
+	Document(id ids.ULID) (Document, bool)
+	OfFormat(format string) []ids.ULID
+}
+
+// Started is what a starter makes: documents to add, each under a fixed ID,
+// and documents the project already holds, changed.
+type Started struct {
+	Add    []StartedDocument
+	Change map[ids.ULID]Document
+}
+
+// StartedDocument is a document a starter adds. One the project already
+// holds under that ID is left as it is.
+type StartedDocument struct {
+	ID       ids.ULID
+	Name     string
+	Document Document
+}
+
 // Pickable is implemented by documents that hold things a pick on map can
 // choose, such as a floor holding anchors.
 type Pickable interface {

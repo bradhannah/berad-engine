@@ -29,6 +29,9 @@ type cellMenu struct {
 	ui.Menu
 
 	cell Cell
+	// row is the definition in the left panel's list the menu was opened
+	// on, by the name floors hold for it (increment 72), or "".
+	row string
 }
 
 func menuItem(id, label string, disabled bool) ui.MenuItem {
@@ -47,7 +50,7 @@ func dangerItem(id, label string) ui.MenuItem {
 func (s *State) openMenu(ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool, at image.Point) {
 	s.askAudio(ctx)
 	items := s.menuItems(floorData, cell, onFloor)
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell}
+	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
 	s.menu.OpenAt(at, s.Grid())
 }
 
@@ -82,7 +85,7 @@ func (s *State) menuItems(floorData *floor.Floor, cell Cell, onFloor bool) []ui.
 		here = append(here, menuItem(menuPlaceNPC, "Place an NPC here", true))
 	}
 	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // The cell is on the floor.
-		here = append(here, menuItem(menuClearTop, "Remove “"+tileName(top)+"”", false))
+		here = append(here, menuItem(menuClearTop, "Remove “"+s.tileName(top)+"”", false))
 	}
 	remove, add := s.markItems(floorData, cell)
 	items = append(items, remove...)
@@ -150,7 +153,7 @@ func (s *State) updateMenu(input *ui.Input, ctx *frame.Context) {
 	if !menu.IsOpen() {
 		s.menu = nil
 	}
-	if chosen == "" {
+	if chosen == "" || s.chooseDefinition(ctx, chosen, menu.row) {
 		return
 	}
 	ctx.Docs.View(s.floor, func(document client.Document) {

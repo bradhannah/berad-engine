@@ -24,7 +24,7 @@ func (s *State) handLine(docs frame.Docs) string {
 	default:
 		parts = append(parts, toolLabel(s.tool))
 		if paints(s.tool) {
-			parts = append(parts, tileName(s.tile[s.tool]))
+			parts = append(parts, s.tileName(s.tile[s.tool]))
 		}
 	}
 	if over := s.pointerOver(docs); over != "" {
@@ -71,7 +71,7 @@ func (s *State) pointerOver(docs frame.Docs) string {
 		if top != "" {
 			shown = top
 		}
-		over += ": " + tileName(shown)
+		over += ": " + s.tileName(shown)
 	})
 
 	return over

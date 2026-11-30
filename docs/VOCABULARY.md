@@ -133,9 +133,16 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Edit** | One kind of change, implemented by a plug-in, that knows how to undo itself |
 | **Project data** / **Session state** | Saved, undoable content / live, unsaved, never-undone state |
 | **Project index** | The orchestrator's list of every document; creating, renaming and deleting documents are edits on it |
-| **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite |
+| **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite; the built-in ones became each project's first definitions |
+| **Definition** | A ground, wall, door, stairs or pickup a project's author makes: a document with a name, what it does, a flat colour and the sprite that shows it; a cell of a floor names one |
+| **In hand** | What the next click will use: the tool, and for a tool that paints, the definition it paints with. The status bar and the Map's inspector say it |
+| **Kind** (of definition) | Which of the five a definition is: ground, wall, door, stairs or pickup. It is fixed when the definition is made and decides which settings it has |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
+| **Piece** (of a wall) | What a wall's cell shows for one way of joining its four neighbours; there are sixteen. Its author draws four (Alone, Straight across, Straight down, Cross) and the rest are put together from their quarters, unless drawn by hand |
 | **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
+| **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
+| **Arrangement** | How a cell chooses among a sprite's tiles (one, a pattern, at random); also the number that fixes every random pick, which Shuffle changes |
+| **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall each shows the ground of a cell beside it |
 | **Draft** | A text field's unsaved text; Save, Cmd+S, or Enter in a one-line field saves it as an ordinary edit |
 | **Save bar** | The strip at the foot of an inspector, or of Text, that says how many changes are unsaved and holds Revert and Save |
 | **Section** | A group of one document type in the project browser, such as Zones or NPCs, with a count and a [+] |

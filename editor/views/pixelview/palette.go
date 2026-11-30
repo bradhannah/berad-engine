@@ -158,7 +158,7 @@ func (s *State) layoutPanel(docs frame.Docs) {
 	inspector := frame.Inspector(s.size)
 	left, width := inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset
 	s.panel = newPanelLayout()
-	s.layoutShows(docs, left, width, inspector.Max.Y-ui.Inset)
+	s.layoutUsedBy(docs, inspector.Max.Y-ui.Inset)
 	s.layoutTemplateChoice(docs, left, width, s.panel.showsTop-ui.Inset)
 	editTop := s.panel.templateTop - ui.Inset - ui.ButtonH
 	s.edit.Rect = image.Rect(left, editTop, left+editWidth, editTop+ui.ButtonH)
@@ -249,8 +249,6 @@ func (s *State) updatePanel(input *ui.Input, ctx *frame.Context) {
 		s.editPalette(ctx)
 	case s.templateChoice.Update(input):
 		s.openTemplates(ctx.Docs)
-	case s.shows.Update(input):
-		s.openShows(ctx.Docs)
 	case input.Cursor.In(s.panel.area) && input.WheelY != 0:
 		s.scrollPanel(-input.WheelPan().Y)
 		input.WheelX, input.WheelY = 0, 0
@@ -323,7 +321,7 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 	s.drawChosen(screen, docs, left, inspector.Dx()-ui.Half*ui.Inset)
 	s.edit.Draw(screen, s.theme)
 	s.drawTemplateChoice(screen, left)
-	s.drawShows(screen, left)
+	s.drawUsedBy(screen, docs, left, inspector.Dx()-ui.Half*ui.Inset)
 }
 
 // drawChosen draws the chosen colour: its swatch, its name, its label and its

@@ -21,19 +21,21 @@ import (
 func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	s.layout(docs)
 	kind, value, _ := strings.Cut(name, ":")
-	if kind == "menu" && s.templateMenu.IsOpen() {
-		return s.templateMenu.Locate(value)
-	}
 	if kind == "menu" {
-		return s.showsMenu.Locate(value)
+		return s.templateMenu.Locate(value)
 	}
 	switch kind {
 	case "ui":
 		return s.locateWidget(value)
+	case "card":
+		return s.strip.locateCard(value)
+	case pieceState:
+		return s.strip.locatePiece(value)
 	case "pixel":
 		pixel, ok := parsePixel(value)
 		size, loaded := s.tileSize(docs)
-		if !ok || !loaded || pixel.X < 0 || pixel.Y < 0 || pixel.X >= size || pixel.Y >= size {
+		if !ok || !loaded || pixel.X < 0 || pixel.Y < 0 || pixel.X >= size*s.sheetSize.X ||
+			pixel.Y >= size*s.sheetSize.Y {
 			return image.Pt(0, 0), false
 		}
 
@@ -84,10 +86,19 @@ func (s *State) headerName(paletteID ids.ULID) string {
 	return ""
 }
 
-// locateWidget finds a button, a field or the grid toggle by its ID.
+// locateWidget finds a button, a field or the grid toggle by its ID, a tool
+// in the left panel as "tool-<tool>", and the fold button and the folded
+// panel's rail as the frame names them.
 func (s *State) locateWidget(widget string) (image.Point, bool) {
-	buttons := append([]*ui.Button{s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.shows, s.templateChoice, s.clearThem},
-		s.tools...)
+	if tool, isTool := strings.CutPrefix(widget, "tool-"); isTool {
+		return s.toolList.Locate(tool)
+	}
+	if at, found := s.fold.Locate("ui:" + widget); found {
+		return at, true
+	}
+	buttons := append([]*ui.Button{
+		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.templateChoice, s.clearThem, s.outline, s.solid,
+	}, s.strip.buttons()...)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
@@ -103,7 +114,8 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 }
 
 // hasState answers input scripts waiting for the window: "loaded" once the
-// tile and Default are, "tool:<tool>", "color:<colour>",
+// tile and Default are, "tool:<tool>", "filled:<tool>" while that tool
+// draws its shape filled, "color:<colour>",
 // "zoom:<whole number>", "pixel:<col>,<row>:<colour>" once a pixel is that
 // colour, "shows:<stand-in>" once the sprite shows that stand-in ("shows:"
 // for none), "template:<name>" once it is drawn to that template
@@ -120,6 +132,10 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return tiled && paletted
 	case "tool":
 		return string(s.tool) == value
+	case "filled":
+		return s.filled[Tool(value)]
+	case "arranged", "weights", "in-hand", piecesState, pieceState:
+		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)
 
@@ -129,7 +145,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case "pixel":
 		return s.hasPixel(value, docs)
 	case "shows":
-		return s.shownStandIn(docs) == value
+		return s.shows(docs, value)
 	case "template":
 		return s.templateName(docs) == value
 	case "painted":

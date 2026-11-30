@@ -1,174 +1,159 @@
 package pixelview
 
 import (
-	"image"
-	"strings"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
-	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/engine/art"
-	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
-// "Shows" chooses the stand-in a sprite is drawn for on every map, until the
-// definition editor gives definitions sprites of their own. A sprite shows at
-// most one stand-in, and each stand-in has at most one sprite. A wall's
-// sprite is the same in every cell until wall families exist. The player is
-// offered first, and shown the same way.
+// "Used by" says what a sprite shows (increment 71): the definitions that
+// chose it, and the player when the game's settings did. It is a fact to
+// read, not a choice to make: a sprite is chosen from the thing it shows,
+// in the Project window, and one sprite can serve several. It replaces the
+// Shows menu, which tied a sprite to one built-in stand-in.
 
-// showsItem prefixes a stand-in's ID in the Shows menu; the item for nothing
-// is the prefix alone.
-const showsItem = "standin:"
+// usedLines is how many users the panel lists before it counts the rest.
+const usedLines = 3
 
-// ruledItems is how many of the Shows menu's first items have a rule above
-// them: the player, after Nothing, and the first stand-in, after the player.
-const ruledItems = 2
+// use is one thing a sprite shows: the name floors hold for a definition,
+// or art.Player, and what to call it.
+type use struct {
+	key, named string
+}
 
-// standInSprites returns which sprite shows each stand-in.
-func standInSprites(docs frame.Docs) map[string]ids.ULID {
-	record := map[string]ids.ULID{}
+// usedBy lists what the sprite shows: the player first, then the project's
+// definitions in their order. A project that has not been given its first
+// definitions is read from the record of stand-in sprites.
+func (s *State) usedBy(docs frame.Docs) []use {
+	var users []use
+	docs.View(game.SettingsID(), func(document client.Document) {
+		if settings, ok := document.Model.(*gameplugin.SettingsDocument); ok && settings.Settings.Player == s.sprite {
+			users = append(users, use{key: art.Player, named: "The player"})
+		}
+	})
+	if !kinds.Owned(docs) {
+		return append(users, s.shownByRecord(docs)...)
+	}
+	for _, held := range kinds.All(docs) {
+		if held.Definition.Sprite == s.sprite {
+			users = append(users, use{
+				key:   held.Definition.ID,
+				named: held.Definition.Name + " · " + articled(held.Definition.Category.Kind()),
+			})
+		}
+	}
+
+	return users
+}
+
+// shownByRecord lists the stand-ins the record of stand-in sprites says the
+// sprite shows, and the player.
+func (s *State) shownByRecord(docs frame.Docs) []use {
+	var users []use
 	docs.View(art.StandInsID(), func(document client.Document) {
-		if standIns, ok := document.Model.(*artplugin.StandInsDocument); ok {
-			for _, standIn := range standIns.Sprites.StandIns() {
-				record[standIn], _ = standIns.Sprites.Sprite(standIn)
+		standIns, ok := document.Model.(*artplugin.StandInsDocument)
+		if !ok {
+			return
+		}
+		for _, standIn := range standIns.Sprites.StandIns() {
+			if sprite, _ := standIns.Sprites.Sprite(standIn); sprite != s.sprite {
+				continue
 			}
+			named := "The player"
+			if definition, known := tiles.Lookup(standIn); known {
+				named = definition.Name + " · " + articled(definition.Category.Kind())
+			}
+			users = append(users, use{key: standIn, named: named})
 		}
 	})
 
-	return record
+	return users
 }
 
-// shownStandIn returns the stand-in the sprite shows, the player, or "" for
-// none.
-func (s *State) shownStandIn(docs frame.Docs) string {
-	record := standInSprites(docs)
-	if record[art.Player] == s.sprite {
-		return art.Player
+// articled names a kind of thing as "a ground", "stairs".
+func articled(kind tiles.Kind) string {
+	if kind == tiles.KindStairs {
+		return "stairs"
 	}
-	for _, definition := range tiles.StandIns() {
-		if record[definition.ID] == s.sprite {
-			return definition.ID
+
+	return "a " + string(kind)
+}
+
+// shownStandIn returns the first thing the sprite shows, by the name floors
+// hold for it, or "" for none: the zones it is placed in offer their
+// palettes first.
+func (s *State) shownStandIn(docs frame.Docs) string {
+	for _, user := range s.usedBy(docs) {
+		if user.key != art.Player {
+			return user.key
 		}
 	}
 
 	return ""
 }
 
-// standInName names a stand-in, or the player, as authors know it.
-func standInName(standIn string) string {
-	if standIn == art.Player {
-		return "Player"
+// shows reports whether the sprite shows a definition, by the name floors
+// hold for it, or the player; "" asks whether it shows nothing.
+func (s *State) shows(docs frame.Docs, key string) bool {
+	users := s.usedBy(docs)
+	if key == "" {
+		return len(users) == 0
 	}
-	if definition, ok := tiles.Lookup(standIn); ok {
-		return definition.Name
-	}
-
-	return standIn
-}
-
-// spriteName names a sprite from the project index.
-func spriteName(docs frame.Docs, sprite ids.ULID) string {
-	name := "another sprite"
-	docs.View(project.IndexID(), func(document client.Document) {
-		if index, ok := document.Model.(*project.Index); ok {
-			name = index.Name(sprite, name)
+	for _, user := range users {
+		if user.key == key {
+			return true
 		}
-	})
+	}
 
-	return name
+	return false
 }
 
-// layoutShows places the Shows heading and its button at the foot of the
+// layoutUsedBy places the Used by heading and its lines at the foot of the
 // panel.
-func (s *State) layoutShows(docs frame.Docs, left, width, bottom int) {
-	top := bottom - ui.ButtonH
-	s.shows.Rect = image.Rect(left, top, left+width, top+ui.ButtonH)
-	s.panel.showsTop = top - ui.LineHeight
-	s.shows.Label = "Nothing"
-	if standIn := s.shownStandIn(docs); standIn != "" {
-		s.shows.Label = standInName(standIn)
-	}
+func (s *State) layoutUsedBy(docs frame.Docs, bottom int) {
+	lines := min(max(len(s.usedBy(docs)), 1), usedLines+1)
+	s.panel.showsTop = bottom - lines*ui.LineHeight - ui.LineHeight
 }
 
-// openShows offers nothing, the player and every stand-in, naming the
-// sprite that already shows one.
-func (s *State) openShows(docs frame.Docs) {
-	record := standInSprites(docs)
-	standIns := tiles.StandIns()
-	shows := make([]string, 0, 1+len(standIns))
-	shows = append(shows, art.Player)
-	for _, definition := range standIns {
-		shows = append(shows, definition.ID)
+// usedByLines is what the panel lists: each thing the sprite shows, up to a
+// few and then how many more, or that nothing uses it yet.
+func (s *State) usedByLines(docs frame.Docs) []string {
+	users := s.usedBy(docs)
+	if len(users) == 0 {
+		return []string{"Nothing uses this sprite yet."}
 	}
-	items := make([]ui.MenuItem, 0, 1+len(shows))
-	items = append(items, ui.MenuItem{ID: showsItem, Label: "Nothing", Icon: ui.IconNone, Disabled: false,
-		Danger: false, Rule: false})
-	for _, standIn := range shows {
-		label := standInName(standIn)
-		if sprite, shown := record[standIn]; shown && sprite != s.sprite {
-			label += " — " + spriteName(docs, sprite)
+	lines := make([]string, 0, usedLines+1)
+	for index, user := range users {
+		if index == usedLines && len(users) > usedLines+1 {
+			lines = append(lines, "and "+strconv.Itoa(len(users)-usedLines)+" more")
+
+			break
 		}
-		items = append(items, ui.MenuItem{
-			ID: showsItem + standIn, Label: label, Icon: ui.IconNone, Disabled: false, Danger: false,
-			Rule: len(items) <= ruledItems,
-		})
+		lines = append(lines, user.named)
 	}
-	window := frame.AboveStatus(s.size)
-	s.showsMenu.Items = items
-	s.showsMenu.Width = min(ui.MenuWidth(items, s.theme), window.Dx()-ui.Half*ui.Inset)
-	s.showsMenu.OpenAt(image.Pt(s.shows.Rect.Min.X, s.shows.Rect.Max.Y+ui.Gap), window)
+
+	return lines
 }
 
-// updateShows handles the open Shows menu, which takes all input.
-func (s *State) updateShows(input *ui.Input, ctx *frame.Context) {
-	chosen := s.showsMenu.Update(input)
-	input.ClearAll()
-	if strings.HasPrefix(chosen, showsItem) {
-		s.chooseShows(ctx, strings.TrimPrefix(chosen, showsItem))
+// drawUsedBy draws the Used by heading and what the sprite shows.
+func (s *State) drawUsedBy(screen *ebiten.Image, docs frame.Docs, left, width int) {
+	s.theme.Heading(screen, "USED BY", left, s.panel.showsTop)
+	lines := s.usedByLines(docs)
+	ink := ui.ColorInk()
+	if len(s.usedBy(docs)) == 0 {
+		ink = ui.ColorMuted()
 	}
-}
-
-// chooseShows makes the sprite show a stand-in, or nothing, in one undo
-// step: the stand-in it showed goes back to its flat colour, and a stand-in
-// another sprite showed is taken over.
-func (s *State) chooseShows(ctx *frame.Context, standIn string) {
-	current := s.shownStandIn(ctx.Docs)
-	if standIn == current {
-		return
+	for index, line := range lines {
+		s.theme.DrawText(screen, s.theme.FitText(line, width), left, s.panel.showsTop+(index+1)*ui.LineHeight, ink)
 	}
-	s.stroke.count++
-	gesture := s.gesture()
-	if current != "" {
-		back := artplugin.StandInArgs{StandIn: current, Sprite: ids.ULID{}}
-		s.command(ctx, art.StandInsID(), artplugin.StandInEdit, gesture, back, nil)
-	}
-	if standIn == "" {
-		ctx.Frame.Status("Shows nothing: " + standInName(current) + " is its flat colour again")
-
-		return
-	}
-	status := "Shows " + standInName(standIn) + " on every map"
-	if standIn == art.Player {
-		status = "Shows the player"
-	}
-	if previous, shown := standInSprites(ctx.Docs)[standIn]; shown {
-		status += ", in place of " + spriteName(ctx.Docs, previous)
-	}
-	set := artplugin.StandInArgs{StandIn: standIn, Sprite: s.sprite}
-	s.command(ctx, art.StandInsID(), artplugin.StandInEdit, gesture, set, func() { ctx.Frame.Status(status) })
-}
-
-// drawShows draws the Shows heading and its button.
-func (s *State) drawShows(screen *ebiten.Image, left int) {
-	if s.shows.Rect.Empty() {
-		return
-	}
-	s.theme.Heading(screen, "SHOWS", left, s.panel.showsTop)
-	s.shows.Draw(screen, s.theme)
 }

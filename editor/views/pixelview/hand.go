@@ -37,10 +37,25 @@ func toolLabel(tool Tool) string {
 	return ""
 }
 
+// toolInHand is the tool's name, and for a rectangle or an ellipse whether
+// it is drawn in outline or filled.
+func (s *State) toolInHand() string {
+	switch {
+	case s.erasesBox():
+		return toolLabel(s.tool) + ", a box"
+	case !hasFill(s.tool):
+		return toolLabel(s.tool)
+	case s.filled[s.tool]:
+		return toolLabel(s.tool) + ", filled"
+	}
+
+	return toolLabel(s.tool) + ", outline"
+}
+
 // handLine is what the status bar says is in hand.
 func (s *State) handLine(docs frame.Docs) string {
-	parts := []string{s.spriteName(docs), toolLabel(s.tool)}
-	if s.tool == ToolPencil || s.tool == ToolFill {
+	parts := []string{s.spriteName(docs), s.toolInHand()}
+	if paints(s.tool) {
 		if name, named := s.colorName(docs, s.color); named && s.chosen {
 			parts = append(parts, name)
 		} else if !s.chosen {

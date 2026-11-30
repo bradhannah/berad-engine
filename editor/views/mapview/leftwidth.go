@@ -21,7 +21,7 @@ func (s *State) panelFull() int {
 }
 
 // LeftEdge is where the left panel ends, while it shows unfolded.
-func (s *State) LeftEdge() (int, bool) { return s.panelFull(), !s.fold.folded }
+func (s *State) LeftEdge() (int, bool) { return s.panelFull(), !s.fold.Folded }
 
 // SetLeftWidth sets the left panel's width; zero is PanelWidth.
 func (s *State) SetLeftWidth(width int) { s.left = width }
@@ -53,5 +53,6 @@ func (s *State) fitLists() {
 		for _, list := range []*ui.List{s.toolList, s.tileList, s.floorList} {
 			list.Rect = list.Rect.Add(image.Pt(0, before-s.lists.Offset))
 		}
+		s.shiftKindParts(image.Pt(0, before-s.lists.Offset))
 	}
 }

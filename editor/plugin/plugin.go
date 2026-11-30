@@ -27,6 +27,8 @@ type Plugin struct {
 	Documents []model.DocumentType
 	Edits     []model.EditKind
 	Required  []model.RequiredDocument
+	// Starters make a project's first documents of some kind, once.
+	Starters []model.Starter
 }
 
 // Registry is the immutable set of plug-ins a program was built with.
@@ -36,6 +38,7 @@ type Registry struct {
 	edits     map[string]model.EditKind
 	formats   *content.Registry
 	required  []model.RequiredDocument
+	starters  []model.Starter
 }
 
 // NewRegistry validates and registers plug-ins in the order given.
@@ -46,6 +49,7 @@ func NewRegistry(plugins ...Plugin) (*Registry, error) {
 		edits:     map[string]model.EditKind{},
 		formats:   content.NewRegistry(),
 		required:  nil,
+		starters:  nil,
 	}
 	for _, entry := range plugins {
 		if err := registry.add(entry); err != nil {
@@ -86,6 +90,12 @@ func (r *Registry) add(entry Plugin) error {
 	if err := r.addRequired(entry); err != nil {
 		return err
 	}
+	for _, starter := range entry.Starters {
+		if starter.Name == "" || starter.Run == nil {
+			return fmt.Errorf("%w: %q has an incomplete starter", ErrInvalid, entry.Name)
+		}
+		r.starters = append(r.starters, starter)
+	}
 	r.names = append(r.names, entry.Name)
 
 	return nil
@@ -113,6 +123,10 @@ func (r *Registry) addRequired(entry Plugin) error {
 func (r *Registry) Required() []model.RequiredDocument {
 	return slices.Clone(r.required)
 }
+
+// Starters returns the starters that make a project's first documents, in
+// registration order.
+func (r *Registry) Starters() []model.Starter { return slices.Clone(r.starters) }
 
 // IsRequired reports whether a document is one every project must hold.
 func (r *Registry) IsRequired(id ids.ULID) bool {

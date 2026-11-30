@@ -19,6 +19,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
@@ -100,7 +101,7 @@ type kindInfo struct {
 func kindOrder() []string {
 	return []string{
 		zone.FormatName, floor.FormatName, flow.FormatName, npc.FormatName, art.SpriteFormatName,
-		art.PaletteFormatName, artplugin.TemplateFormatName, kindSound,
+		art.PaletteFormatName, artplugin.TemplateFormatName, tiles.FormatName, kindSound,
 	}
 }
 
@@ -113,7 +114,7 @@ func kindInfoOf(format string) (kindInfo, bool) {
 	many, listed := map[string]string{
 		zone.FormatName: "Zones", floor.FormatName: floorsLabel, flow.FormatName: "Workflows", npc.FormatName: "NPCs",
 		art.SpriteFormatName: "Sprites", art.PaletteFormatName: "Palettes",
-		artplugin.TemplateFormatName: "Templates", kindSound: "Sounds",
+		artplugin.TemplateFormatName: "Templates", tiles.FormatName: "Definitions", kindSound: "Sounds",
 	}[format]
 	if format == kindSound {
 		return kindInfo{many: many, one: "Sound", icon: ui.IconSound}, true

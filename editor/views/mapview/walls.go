@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Cell is a floor position.
@@ -15,7 +14,7 @@ type Cell = image.Point
 func isWallAt(floorData *floor.Floor, cell Cell) bool {
 	top, err := floorData.Top(cell.X, cell.Y)
 
-	return err == nil && tiles.IsWall(top)
+	return err == nil && floorData.Kinds().IsWall(top)
 }
 
 func neighbours4(cell Cell) [4]Cell {
@@ -63,7 +62,7 @@ func RoomWalls(floorData *floor.Floor, start Cell) ([]Cell, bool) {
 				return nil, false
 			}
 			top, _ := floorData.Top(next.X, next.Y) //nolint:errcheck // In bounds, checked above.
-			if inside[next] || tiles.Joins(top) {
+			if inside[next] || floorData.Kinds().Joins(top) {
 				continue
 			}
 			inside[next] = true

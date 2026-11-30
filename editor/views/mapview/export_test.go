@@ -110,3 +110,28 @@ func (s *State) TileChips() (int, []string) {
 
 // PreviewButton returns the Preview button's label and key.
 func (s *State) PreviewButton() (string, string) { return s.previewBn.Label, s.previewBn.Key }
+
+// KindParts returns the left panel's parts for what a tool paints with, top
+// to bottom, leaving out those not shown: Find, the list, + New or the
+// fields that make a definition, and the floors.
+func (s *State) KindParts() []frametest.Part {
+	form := &s.defs.form
+	all := []frametest.Part{
+		{Name: "Find", Rect: s.defs.find.Rect}, {Name: "the list", Rect: s.tileList.Rect},
+		{Name: "+ New", Rect: s.defs.add.Rect}, {Name: "Name", Rect: form.name.Rect},
+		{Name: "Flat colour", Rect: form.colour.Rect}, {Name: "Can be walked on", Rect: form.walk.Rect},
+		{Name: "Make", Rect: form.make.Rect}, {Name: "the floors", Rect: s.floorList.Rect},
+	}
+	shown := make([]frametest.Part, 0, len(all))
+	for _, part := range all {
+		if !part.Rect.Empty() {
+			shown = append(shown, part)
+		}
+	}
+
+	return shown
+}
+
+// HandParts returns where the inspector's part for what is in hand starts,
+// and its button.
+func (s *State) HandParts() (int, image.Rectangle) { return s.defs.handTop, s.defs.show.Rect }

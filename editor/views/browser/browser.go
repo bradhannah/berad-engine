@@ -40,6 +40,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
 	"github.com/bradhannah/berad-engine/engine/zone"
@@ -87,6 +88,8 @@ const (
 	dialogDelete
 	dialogBehaviour
 	dialogSprite
+	dialogDefinitionSprite
+	dialogPlayerSprite
 	dialogDeleteCue
 	dialogMoveZone
 	dialogZoneLoop
@@ -118,6 +121,9 @@ type State struct {
 	tileSize   *ui.TextField
 	screenCols *ui.TextField
 	screenRows *ui.TextField
+	// playerChoose and playerOpen choose and open the sprite that shows the
+	// player, in the Settings inspector (increment 71).
+	playerChoose, playerOpen *ui.Button
 
 	newMenu                             *ui.Button
 	menu                                ui.Menu
@@ -137,6 +143,8 @@ type State struct {
 	context     contextClick
 
 	npc *npcPanel
+	// definition is the inspector's part for a selected definition.
+	definition *definitionPanel
 	// audio is the Audio section's cues.
 	audio *audioState
 
@@ -223,22 +231,24 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 		window: window, theme: theme, size: image.Pt(0, 0), subs: map[ids.ULID]bool{},
 		list:   ui.NewList("documents", ""),
 		closed: map[string]bool{}, revealed: "",
-		focus:      ui.Focus{},
-		search:     ui.NewTextField("search", textedit.NewField("", false, searchBytes), false, theme),
-		name:       ui.NewTextField("name", textedit.NewField("", false, project.MaxNameLength), false, theme),
-		tags:       ui.NewTextField("tags", textedit.NewField("", false, searchBytes*ui.Half), false, theme),
-		named:      "",
-		tileSize:   ui.NewTextField("tile-size", textedit.NewField("", false, tileSizeBytes), false, theme),
-		screenCols: ui.NewTextField("screen-columns", textedit.NewField("", false, tileSizeBytes), false, theme),
-		screenRows: ui.NewTextField("screen-rows", textedit.NewField("", false, tileSizeBytes), false, theme),
-		newMenu:    button("new", "New"), menu: ui.Menu{Items: menuItems(), Width: 0},
+		focus:        ui.Focus{},
+		search:       ui.NewTextField("search", textedit.NewField("", false, searchBytes), false, theme),
+		name:         ui.NewTextField("name", textedit.NewField("", false, project.MaxNameLength), false, theme),
+		tags:         ui.NewTextField("tags", textedit.NewField("", false, searchBytes*ui.Half), false, theme),
+		named:        "",
+		tileSize:     ui.NewTextField("tile-size", textedit.NewField("", false, tileSizeBytes), false, theme),
+		screenCols:   ui.NewTextField("screen-columns", textedit.NewField("", false, tileSizeBytes), false, theme),
+		screenRows:   ui.NewTextField("screen-rows", textedit.NewField("", false, tileSizeBytes), false, theme),
+		playerChoose: ui.NewQuietButton("player-choose-sprite", "Choose…"),
+		playerOpen:   ui.NewQuietButton("player-open-sprite", "Open sprite"),
+		newMenu:      button("new", "New"), menu: ui.Menu{Items: menuItems(), Width: 0},
 		open: button("open", "Open"), floorButton: button(newFloor, "Add floor"), up: button("move-up", "Move up"),
 		down: button("move-down", "Move down"), remove: button("delete", "Delete"),
 		moveBn: button("move-to", "Move to…"), newFolderBn: button("new-folder", "New folder"),
 		moveMenu: ui.Menu{Items: nil, Width: 0}, tagBns: nil, save: ui.NewSaveBar(),
 		guard:       frame.Guard{},
 		contextMenu: ui.Menu{Items: nil, Width: 0}, contextAt: image.Pt(0, 0), context: noContextClick(),
-		npc: newNPCPanel(theme), audio: newAudioState(),
+		npc: newNPCPanel(theme), definition: newDefinitionPanel(theme), audio: newAudioState(),
 		dialog: nil, dialogKind: dialogNone, deleting: ids.ULID{}, gestures: 0,
 		zonePalettes: zonepalettes.New(theme), spritePalettes: nil,
 		zones: nil, zonesFor: ids.ULID{}, recentZones: nil, zoneNotes: newZoneNotes(theme), zoneNoted: ids.ULID{},
@@ -272,7 +282,8 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 	view.tags.Placeholder = "town, guards"
 	view.menu.Width = ui.MenuWidth(view.menu.Items, theme)
 	view.viewName.Placeholder = "Name the view"
-	view.focus.Register(view.search, view.name, view.tags, view.npc.path, view.npc.notes, view.zoneNotes, view.tileSize,
+	view.focus.Register(view.search, view.name, view.tags, view.npc.path, view.npc.notes, view.definition.colour,
+		view.zoneNotes, view.tileSize,
 		view.screenCols, view.screenRows, view.viewName)
 
 	return view
@@ -280,7 +291,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 
 // menuItems lists what New ▾ creates.
 func menuItems() []ui.MenuItem {
-	return []ui.MenuItem{
+	items := []ui.MenuItem{
 		{ID: newZone, Label: zoneWord, Icon: ui.IconZone, Disabled: false, Danger: false, Rule: false},
 		{ID: newFloor, Label: "Floor in the selected zone", Icon: ui.IconFloor, Disabled: false, Danger: false, Rule: false},
 		{ID: newWorkflow, Label: flow.PurposeBehaviour.Label(), Icon: ui.IconWorkflow, Disabled: false, Danger: false,
@@ -304,7 +315,12 @@ func menuItems() []ui.MenuItem {
 			Danger: false, Rule: false},
 		{ID: newFolderPrefix + artplugin.TemplateFormatName, Label: "Template folder", Icon: ui.IconFolder,
 			Disabled: false, Danger: false, Rule: false},
+		{ID: newFolderPrefix + tiles.FormatName, Label: "Definition folder", Icon: ui.IconFolder,
+			Disabled: false, Danger: false, Rule: false},
 	}
+	after := slices.IndexFunc(items, func(item ui.MenuItem) bool { return item.ID == newTemplate }) + 1
+
+	return slices.Insert(items, after, definitionItems()...)
 }
 
 // Title is the window title.
@@ -362,6 +378,14 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	}
 	if update.Session != nil {
 		s.heardHome(update.Session)
+	}
+	if shown, err := ids.Parse(update.Item); update.Attention && err == nil {
+		// Another window asked for a thing to be shown here, as the Map's
+		// Show in Project does (increment 72).
+		s.focus.Set(nil)
+		if !s.reveal(ctx.Docs, shown) {
+			ctx.Frame.Status("What was to be shown is no longer in the project")
+		}
 	}
 	if update.Event == nil && update.Snapshot == nil {
 		return
@@ -602,6 +626,7 @@ func (s *State) sync(ctx *frame.Context) {
 	s.syncName(ctx.Docs)
 	s.syncSettings(ctx.Docs)
 	s.syncNPC(ctx)
+	s.syncDefinition(ctx)
 	s.syncZoneNotes(ctx)
 	s.syncConstants(ctx)
 	s.syncCueUses(ctx)
@@ -784,6 +809,8 @@ func (s *State) buttons(input *ui.Input, ctx *frame.Context) {
 		}
 	default:
 		s.updateNPC(input, ctx)
+		s.updateDefinition(input, ctx)
+		s.updatePlayer(input, ctx)
 		s.updateTagChips(input)
 	}
 }
@@ -852,6 +879,9 @@ func (s *State) create(ctx *frame.Context, item string) {
 		s.createPalette(ctx)
 	case newTemplate:
 		s.createTemplate(ctx)
+	}
+	if kind, isDefinition := strings.CutPrefix(item, newDefinitionPrefix); isDefinition {
+		s.createDefinition(ctx, tiles.Kind(kind))
 	}
 }
 
@@ -1246,6 +1276,11 @@ func (s *State) askDelete(ctx *frame.Context, entry project.Entry, floors []stri
 
 		return
 	}
+	if used := usedOnFloors(uses); entry.Format == tiles.FormatName && used != notUsedYet {
+		ctx.Frame.Refuse("“" + entry.Name + "” is used: " + used + ". Paint those cells with another first.")
+
+		return
+	}
 	s.confirmDelete(entry, floors, uses, open)
 }
 
@@ -1319,6 +1354,10 @@ func (s *State) useChosen(ctx *frame.Context, kind dialogKind, chosen string) {
 		s.setBehaviour(ctx, chosen)
 	case dialogSprite:
 		s.setSprite(ctx, chosen)
+	case dialogDefinitionSprite:
+		s.setDefinitionSprite(ctx, chosen)
+	case dialogPlayerSprite:
+		s.setPlayerSprite(ctx, chosen)
 	case dialogZoneLoop:
 		s.setZoneLoop(ctx, chosen)
 	case dialogNone, dialogDelete, dialogDeleteCue, dialogMoveZone:
@@ -1429,18 +1468,26 @@ func (s *State) locateKind(kind, value string, docs frame.Docs) (image.Point, bo
 
 		return s.scrolledTo(value, point, found, docs, widget)
 	case stateKind:
-		if found, answered := s.constantState(value); answered {
-			return image.Pt(0, 0), found
-		}
-		found, answered := s.hasZoneState(docs, value)
-		if !answered {
-			found = s.hasRowState(value)
-		}
-
-		return image.Pt(0, 0), found
+		return image.Pt(0, 0), s.hasState(docs, value)
 	}
 
 	return image.Pt(0, 0), false
+}
+
+// hasState answers a state of the window by the part of it that knows:
+// the constants, a definition's panel, the Zone box, then the rows.
+func (s *State) hasState(docs frame.Docs, state string) bool {
+	if found, answered := s.constantState(state); answered {
+		return found
+	}
+	if found, answered := s.hasDefinitionState(docs, state); answered {
+		return found
+	}
+	if found, answered := s.hasZoneState(docs, state); answered {
+		return found
+	}
+
+	return s.hasRowState(state)
 }
 
 // hasRowState answers a row's states: "row-detail:<name>=<detail>", the
@@ -1511,7 +1558,8 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		return ui.Center(s.npc.zone), true
 	}
 	fields := []*ui.TextField{
-		s.search, s.name, s.tags, s.npc.path, s.npc.notes, s.zoneNotes, s.tileSize, s.screenCols, s.screenRows,
+		s.search, s.name, s.tags, s.npc.path, s.npc.notes, s.definition.colour, s.zoneNotes, s.tileSize, s.screenCols,
+		s.screenRows,
 		s.viewName,
 	}
 	for _, field := range fields {
@@ -1524,6 +1572,11 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 			return ui.Center(button.Rect), true
 		}
 	}
+	for _, toggle := range []*ui.Toggle{s.definition.walk, s.definition.sight, s.definition.pick} {
+		if toggle.ID == widget && !toggle.Rect.Empty() {
+			return ui.Center(toggle.Rect), true
+		}
+	}
 
 	return s.locateArt(widget)
 }
@@ -1533,6 +1586,9 @@ func (s *State) allButtons() []*ui.Button {
 	return append([]*ui.Button{
 		s.newMenu, s.open, s.floorButton, s.up, s.down, s.remove, s.moveBn, s.newFolderBn, s.npc.choose, s.npc.open,
 		s.npc.chooseSprite, s.npc.openSprite, s.npc.showOnMap, s.loop.choose, s.loop.open,
+		s.definition.first, s.definition.second, s.definition.chooseSprite, s.definition.openSprite,
+		s.definition.pieces,
+		s.playerChoose, s.playerOpen,
 		s.audio.open, s.clearBn, s.saveViewBn, s.keepViewBn, s.deleteViewBn,
 	}, append(append(append(s.tagBns, s.facetButtons()...), s.viewButtons()...), s.preview.floorTabs...)...)
 }

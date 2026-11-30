@@ -12,7 +12,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // The look: the ground floor drawn at most this tall, the width of its
@@ -80,11 +79,11 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 // cellColour is a cell's colour: its top tile's, else its ground's.
 func cellColour(ground *floor.Floor, col, row int) uint32 {
 	if top, err := ground.Top(col, row); err == nil && top != "" {
-		return tiles.ColorOf(top)
+		return ground.Kinds().ColorOf(top)
 	}
 	groundTile, _ := ground.Ground(col, row) //nolint:errcheck // Inside the floor's bounds.
 
-	return tiles.ColorOf(groundTile)
+	return ground.Kinds().ColorOf(groundTile)
 }
 
 // looked is the zone the look shows: the one under the cursor, else the

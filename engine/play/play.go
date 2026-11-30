@@ -6,10 +6,12 @@
 // A tap moves exactly one cell; holding a direction keeps walking, a step
 // every StepTicks ticks, in any of eight directions. A step is taken the tick
 // its key goes down: the player stands in the new cell at once, and is only
-// drawn sliding into it over SlideTicks. The player cannot squeeze diagonally
-// between two cells that block. Walking onto stairs takes the player to the
-// same cell of the floor above or below; every floor of a zone shares the
-// zone origin, so stairs line up.
+// drawn sliding into it over SlideTicks. A key pressed while a step is under
+// way cuts that step short and takes its own at once, so taps are never lost
+// however quickly they come, and tapping can outrun holding (increment 67).
+// The player cannot squeeze diagonally between two cells that block. Walking
+// onto stairs takes the player to the same cell of the floor above or below;
+// every floor of a zone shares the zone origin, so stairs line up.
 package play
 
 import (
@@ -18,7 +20,6 @@ import (
 
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
-	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // Timing, in ticks of the game loop (60 a second).
@@ -31,8 +32,9 @@ const (
 	// tick a key goes down already shows a third of the step. It changes
 	// only how the step looks.
 	SlideTicks = 8
-	// JoinTicks is how soon after a step a second direction can turn it into
-	// a diagonal, so two keys pressed almost together move diagonally.
+	// JoinTicks is how soon after a step a second direction, pressed while
+	// the first is still held, turns it into a diagonal, so two keys pressed
+	// almost together move diagonally.
 	JoinTicks = 4
 )
 
@@ -71,8 +73,9 @@ func (d Direction) Delta() image.Point {
 type Input struct {
 	// Held is the directions held now.
 	Held Direction
-	// Pressed is the directions first pressed on this tick. A tap that starts
-	// and ends during a step is remembered and taken when the step ends.
+	// Pressed is the directions first pressed on this tick. Pressed while a
+	// step is under way, they take a step of their own at once, whatever
+	// else is still held.
 	Pressed Direction
 }
 
@@ -123,10 +126,13 @@ type Player struct {
 	// it is taken.
 	Floor ids.ULID
 	Cell  image.Point
-	// From is the cell the current step left, which the player is drawn
-	// sliding from; it equals Cell when the player stands still, or when
-	// stairs took them to another floor.
+	// From is the cell the current step left; it equals Cell when the player
+	// stands still, or when stairs took them to another floor.
 	From image.Point
+	// SlideX and SlideY are where the player was drawn, in cells, when the
+	// current step was taken, which they are drawn sliding from: the cell
+	// the step left, or a point short of it when the step cut another short.
+	SlideX, SlideY float64
 	// Progress counts the ticks of the current step, from 1 on the tick it
 	// was taken; it is 0 between steps.
 	Progress int
@@ -137,16 +143,18 @@ type Player struct {
 // Moving reports whether a step is under way, so no other can start yet.
 func (p Player) Moving() bool { return p.Progress > 0 }
 
-// At returns where the player is drawn, in cells: sliding from From to Cell
-// during the first SlideTicks of a step, easing out.
+// At returns where the player is drawn, in cells: sliding to Cell during the
+// first SlideTicks of a step, easing out, from where they were drawn when the
+// step was taken.
 func (p Player) At() (float64, float64) {
-	left := 1 - float64(min(p.Progress, SlideTicks))/SlideTicks
-	share := 1 - left*left*left
-	if !p.Moving() {
-		share = 1
+	cellX, cellY := float64(p.Cell.X), float64(p.Cell.Y)
+	if !p.Moving() || p.Progress >= SlideTicks {
+		return cellX, cellY
 	}
+	left := 1 - float64(p.Progress)/SlideTicks
+	share := 1 - left*left*left
 
-	return float64(p.From.X) + float64(p.Cell.X-p.From.X)*share, float64(p.From.Y) + float64(p.Cell.Y-p.From.Y)*share
+	return p.SlideX + (cellX-p.SlideX)*share, p.SlideY + (cellY-p.SlideY)*share
 }
 
 // Outcome is what a tick did that the player may need telling.
@@ -171,15 +179,13 @@ const (
 type Run struct {
 	tick   uint64
 	player Player
-	queued Direction
 }
 
 // Start begins a run with the player standing on a cell.
 func Start(floor ids.ULID, cell image.Point) *Run {
 	return &Run{
 		tick:   0,
-		player: Player{Floor: floor, Cell: cell, From: cell, Progress: 0, Facing: image.Pt(0, 1)},
-		queued: 0,
+		player: standing(floor, cell, image.Pt(0, 1)),
 	}
 }
 
@@ -195,8 +201,15 @@ func CanStand(zone Zone, floor ids.ULID, cell image.Point) bool {
 // they were, wherever they were and whatever step was under way. The run
 // goes on from there: its ticks count on.
 func (r *Run) Place(floor ids.ULID, cell image.Point) {
-	r.player.Floor, r.player.Cell, r.player.From, r.player.Progress = floor, cell, cell, 0
-	r.queued = 0
+	r.player = standing(floor, cell, r.player.Facing)
+}
+
+// standing is a player standing still on a cell.
+func standing(floor ids.ULID, cell, facing image.Point) Player {
+	return Player{
+		Floor: floor, Cell: cell, From: cell, SlideX: float64(cell.X), SlideY: float64(cell.Y), Progress: 0,
+		Facing: facing,
+	}
 }
 
 // Tick returns how many ticks the run has taken.
@@ -218,61 +231,64 @@ func (r *Run) Step(zone Zone, input Input) Outcome {
 	if climb == 0 {
 		return Walking
 	}
-	r.queued = 0
 
 	return r.climb(zone, floors, index+climb)
 }
 
 // walk moves the player on their floor for one tick. On a step onto stairs
 // it returns where they lead.
+//
+// While a step is under way, a key pressed on this tick is taken at once: it
+// turns a step just taken into a diagonal when it joins the key that took
+// it, and otherwise cuts the step short and takes one of its own, in the
+// direction pressed alone. A press that cannot step, into a wall, leaves the
+// step under way as it is.
 func (r *Run) walk(floor *tilefloor.Floor, input Input) int {
 	if r.player.Moving() {
-		climb, joined := r.join(floor, input.Held)
-		if joined {
+		if climb, joined := r.join(floor, input); joined {
 			return climb
 		}
-		if input.Pressed != 0 {
-			r.queued = input.Held | input.Pressed
+		if climb, took := r.begin(floor, input.Pressed.Delta()); took {
+			return climb
 		}
 		if r.player.Progress < StepTicks {
 			r.player.Progress++
 
 			return 0
 		}
-		r.player.From, r.player.Progress = r.player.Cell, 0
+		r.player = standing(r.player.Floor, r.player.Cell, r.player.Facing)
 	}
-	want := input.Held | input.Pressed
-	if want.Delta() == image.Pt(0, 0) {
-		want = r.queued
-	}
-	r.queued = 0
+	climb, _ := r.begin(floor, (input.Held | input.Pressed).Delta())
 
-	return r.begin(floor, want.Delta())
+	return climb
 }
 
-// begin takes a step if the player can, and returns where stairs in its cell
-// lead.
-func (r *Run) begin(floor *tilefloor.Floor, delta image.Point) int {
+// begin takes a step if the player can, from where they stand and drawn from
+// where they are drawn now, and reports whether it did and where stairs in
+// its cell lead.
+func (r *Run) begin(floor *tilefloor.Floor, delta image.Point) (int, bool) {
 	if delta == image.Pt(0, 0) {
-		return 0
+		return 0, false
 	}
 	r.player.Facing = delta
 	if !CanStep(floor, r.player.Cell, delta) {
-		return 0
+		return 0, false
 	}
+	r.player.SlideX, r.player.SlideY = r.player.At()
 	r.player.From, r.player.Cell, r.player.Progress = r.player.Cell, r.player.Cell.Add(delta), 1
 
-	return climbAt(floor, r.player.Cell)
+	return climbAt(floor, r.player.Cell), true
 }
 
-// join turns a step just taken into a diagonal when a second direction
-// arrives soon after the first, and reports whether it did and where stairs
-// in the new cell lead.
-func (r *Run) join(floor *tilefloor.Floor, held Direction) (int, bool) {
+// join turns a step just taken into a diagonal when a second direction is
+// pressed soon after the first, with the first still held, and reports
+// whether it did and where stairs in the new cell lead. Only a press joins:
+// a key still held from an earlier step does not bend a later one.
+func (r *Run) join(floor *tilefloor.Floor, input Input) (int, bool) {
 	step := r.player.Cell.Sub(r.player.From)
-	wanted := held.Delta()
-	if r.player.Progress > JoinTicks || step == image.Pt(0, 0) || (step.X != 0 && step.Y != 0) ||
-		wanted.X == 0 || wanted.Y == 0 {
+	wanted := (input.Held | input.Pressed).Delta()
+	if input.Pressed == 0 || r.player.Progress > JoinTicks || step == image.Pt(0, 0) ||
+		(step.X != 0 && step.Y != 0) || wanted.X == 0 || wanted.Y == 0 {
 		return 0, false
 	}
 	if (step.X == 0 || step.X == wanted.X) && (step.Y == 0 || step.Y == wanted.Y) &&
@@ -297,6 +313,7 @@ func (r *Run) climb(zone Zone, floors []ids.ULID, target int) Outcome {
 		return StairsBlocked
 	}
 	r.player.Floor, r.player.From = floors[target], r.player.Cell
+	r.player.SlideX, r.player.SlideY = float64(r.player.Cell.X), float64(r.player.Cell.Y)
 
 	return Climbed
 }
@@ -308,7 +325,7 @@ func climbAt(floor *tilefloor.Floor, cell image.Point) int {
 	}
 	top, _ := floor.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 
-	return tiles.Climb(top)
+	return floor.Kinds().Climb(top)
 }
 
 // CanStep reports whether a step can be taken: its cell can be stood on and,
@@ -332,5 +349,5 @@ func Standable(floor *tilefloor.Floor, cell image.Point) bool {
 	ground, _ := floor.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floor.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
 
-	return tiles.Passable(ground) && tiles.Passable(top)
+	return floor.Kinds().Passable(ground) && floor.Kinds().Passable(top)
 }

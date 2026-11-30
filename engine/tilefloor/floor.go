@@ -85,6 +85,11 @@ type Floor struct {
 	placements []Placement
 	sounds     []Sound
 	portals    []Portal
+	// kinds is the definitions the floor's cells are read by: what blocks,
+	// what walls join, where stairs lead. It is never saved. Whoever loads a
+	// floor gives it the project's with Use; until then it is read by the
+	// built-in stand-ins (increment 71).
+	kinds *tiles.Set
 }
 
 // wireFloor is the saved form. MinCol and MinRow are the floor's top-left
@@ -121,7 +126,7 @@ func NewAt(bounds image.Rectangle, ground string) (*Floor, error) {
 
 	return &Floor{
 		bounds: bounds, ground: cells, top: make([]string, len(cells)), anchors: []Anchor{}, placements: []Placement{},
-		sounds: []Sound{}, portals: []Portal{},
+		sounds: []Sound{}, portals: []Portal{}, kinds: nil,
 	}, nil
 }
 
@@ -190,7 +195,7 @@ func (f *Floor) Joins(col, row int) tiles.Mask {
 			return false
 		}
 
-		return tiles.Joins(f.top[f.offset(c, r)])
+		return f.Kinds().Joins(f.top[f.offset(c, r)])
 	}
 
 	return tiles.MaskOf(joined(col, row-1), joined(col+1, row), joined(col, row+1), joined(col-1, row))
@@ -356,7 +361,38 @@ func (f *Floor) Clone() *Floor {
 	return &Floor{
 		bounds: f.bounds, ground: slices.Clone(f.ground), top: slices.Clone(f.top), anchors: slices.Clone(f.anchors),
 		placements: slices.Clone(f.placements), sounds: slices.Clone(f.sounds), portals: slices.Clone(f.portals),
+		kinds: f.kinds,
 	}
+}
+
+// Counts returns how many of the floor's cells name each definition, as
+// their ground or as what stands on them. Cells with nothing are not
+// counted.
+func (f *Floor) Counts() map[string]int {
+	counts := map[string]int{}
+	for _, layer := range [][]string{f.ground, f.top} {
+		for _, tile := range layer {
+			if tile != "" {
+				counts[tile]++
+			}
+		}
+	}
+
+	return counts
+}
+
+// Use gives the floor the definitions its cells are read by. A nil set is
+// the built-in stand-ins.
+func (f *Floor) Use(kinds *tiles.Set) { f.kinds = kinds }
+
+// Kinds returns the definitions the floor's cells are read by: the
+// project's, once given with Use, or the built-in stand-ins.
+func (f *Floor) Kinds() *tiles.Set {
+	if f.kinds == nil {
+		return tiles.BuiltIn()
+	}
+
+	return f.kinds
 }
 
 // Equal reports whether two floors hold the same bounds, tiles, anchors,

@@ -254,7 +254,7 @@ func (s *State) askWhich(floorData *floor.Floor, cell Cell) {
 		items = append(items, menuItem(selectItem+string(each.kind), each.label, false))
 	}
 	at := pen.WindowRect(s.camera.cellRect(cell, s.stage())).Max
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell}
+	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
 	s.menu.OpenAt(at, s.Grid())
 }
 

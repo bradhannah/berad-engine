@@ -279,6 +279,13 @@ under consideration), **open** (undecided).
 - **Agreed:** right-clicking in the project browser makes documents and
   folders where the click landed: a section heading makes them at the top
   of its section, a folder inside it, and a document beside it.
+- **Agreed (2026-11-29):** a right-click in the **empty part of the list
+  offers what the place in hand holds,** not everything. Its author said:
+  "I would prefer it is context sensitive to our project resource
+  selection." A place that lists one kind offers that kind and its folder,
+  made in the folder in hand; Home and a search's matches offer everything
+  New ▾ makes; World state and Settings offer nothing. New ▾ is unchanged.
+  See [increment 74](increments/0074-a-right-click-for-the-place.md).
 
 ## Maps and tiles
 
@@ -310,6 +317,25 @@ under consideration), **open** (undecided).
 - **Agreed:** a cell has its **ground** and at most **one thing on top** (a
   wall, a door, stairs or a pickup stand-in). Objects and placements come
   later.
+- **Agreed (2026-11-29):** **behind a wall, each quarter of its cell shows
+  the ground of the cell beside it**: the open cell above or below that
+  quarter; failing that, the one beside it; failing that, the one at its
+  corner; failing all three, the wall's own. So a room's walls have the
+  outside's ground on their outer half and the room's floor on their inner
+  half, and a wall with clear pixels never puts grass indoors. Its author
+  raised it: "you could have grass indoors", and asked for "a quadrant
+  notion". A door keeps its own ground. The Map and a game draw it from one
+  plan. (Rejected: walls that must fill their cell, which any wall can
+  still do by having no clear pixels; and a wall told which side of its
+  cell it favours.) See
+  [increment 68](increments/0068-the-ground-behind-a-wall.md).
+- **Agreed (2026-11-28):** **ground painted under a wall stays under it,**
+  kept for when the wall goes, and the Map's status bar says how many cells
+  of a stroke were hidden that way. (Rejected: the ground replacing the
+  wall, and refusing the stroke.)
+- **Agreed (2026-11-29):** a wall or a door with **no art is drawn the same
+  in a game as on the Map**: a core half a cell wide with an arm towards
+  each neighbour it joins, the ground showing beside it.
 - **Agreed:** **stairs** are stand-ins, up or down. Walking onto them takes the
   player to the same cell one floor up or down.
 - **Agreed (2026-10-25):** stairs are **one-way** or **two-way**. One-way
@@ -334,6 +360,50 @@ under consideration), **open** (undecided).
   later.
 - **Agreed:** stand-ins are **built in** for now; editable definitions arrive
   with the definition editor.
+- **Agreed (2026-11-29):** **definitions are the project's own.** Its author
+  asked on 2026-11-28 "to be able to dynamicaly describe create different
+  wall types, ground types etc.", and on 2026-11-29 for "a new project
+  resource type where we have specific menus for configuring them". The
+  Project window has a place, Definitions, listing the grounds, walls,
+  doors, stairs and pickups; each is a document with a name, a folder and
+  tags. Its inspector shows only what fits its kind: a ground can be walked
+  on or not and can block sight, a wall always blocks walking and can block
+  sight, a door is walked through, stairs lead up or down, a pickup is
+  small or medium. Each has a flat colour and the sprite that shows it,
+  chosen there. A project made before opens with the built-in ten as its
+  own, each keeping the name its floors hold, and a lettered wall family
+  only where a floor uses it. A definition a map uses is not deleted. The
+  Pixel editor's Shows menu is gone: it says what a sprite is used by, and
+  the sprite that shows the player is chosen in Settings. See
+  [increment 71](increments/0071-definitions.md).
+- **Agreed (2026-11-29):** **the Map lists every definition the tool in
+  hand paints with,** under its folder's name, each showing its sprite or
+  its flat colour. Its author asked that it be "clean and easy to select
+  them in the map editor". Find appears once there are more than nine and
+  narrows the list by name. + New ground… makes one in place, from a name,
+  a flat colour and whether it can be walked on, and takes it in hand. A
+  right-click on one offers Show in Project, Move up and Move down; the
+  order is the project's, the same on every map, and an edit like any
+  other. Alt-click on a cell takes what it holds in hand. 1 to 9 take the
+  first nine of the list. The inspector says what is in hand: its name,
+  what it does and its sprite. Walls, and doors, stairs and pickups, have
+  the same list under their own tools. See
+  [increment 72](increments/0072-definitions-in-the-map.md).
+- **Agreed (2026-11-29):** **a wall is drawn as four pieces.** Of five
+  ideas drawn for walls its author chose "2 and 4 yes": the ground behind a
+  wall, and this. The four are Alone, Straight across, Straight down and
+  Cross. A cell of a wall that joins its neighbours any other way shows a
+  piece put together from their quarters: each quarter comes from the one
+  of the four that joins as that quarter does on its two sides, the same
+  corner of it. A straight or the cross not yet drawn takes its quarters
+  from Alone, so a wall with one tile looks as it always did. Any of the
+  other twelve can be drawn by hand, starting from how it was put together,
+  and is then used as drawn; Put together again drops the drawing. The
+  pieces are the tiles of a sprite of the wall's own, arranged as Wall
+  pieces in the Pixel editor, which lists all sixteen as they will look. A
+  wall's inspector counts the pieces drawn, with Open its pieces. Mirrored
+  pieces, walls set to one side of their cell and a check of the cuts are
+  left out. See [increment 73](increments/0073-a-walls-four-pieces.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.
@@ -437,6 +507,19 @@ under consideration), **open** (undecided).
   tools (pencil, line, rectangle, circle, ellipse, fill, select, eyedropper),
   with filled and outline modes. Gradients and similar come later.
 - **Agreed:** no vector art; shape tools produce pixel art.
+- **Agreed (2026-11-29):** the Pixel editor's **tools are listed down the
+  left, grouped by job** (Draw, Shapes, Fill and pick), each with its key,
+  in a panel that folds to a rail and is as wide as it is dragged, as the
+  Map's is. (Rejected: more buttons in the row above the canvas.)
+- **Agreed (2026-11-29):** a **line, a rectangle and an ellipse** are
+  dragged out and painted on letting go, as one step of undo; the pixels
+  show while dragging and Escape drops the shape. Each is one pixel thick;
+  the rectangle and the ellipse are in outline or filled, each its own;
+  Shift keeps a shape regular, which is how a circle is drawn. The chosen
+  colour paints and clear cuts out, and a template's refused pixels are
+  left out and counted. Select, thicker lines and a shape drawn from its
+  middle are not built. See
+  [increment 69](increments/0069-shapes-and-a-tool-rail.md).
 - **Agreed (2026-10-25):** art is drawn only in the built-in pixel editor.
   Nothing is imported from, or round-tripped with, other tools such as
   Aseprite. (Changed on 2026-11-01: art may be **imported one way**, such
@@ -474,6 +557,16 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   such as three grasses. Each cell picks one from its position, so the choice
   is stable and the same in the editor and the game, and a placement can pin
   one by hand.
+- **Agreed (2026-11-29):** a sprite's tiles are **one tile, a repeating
+  pattern, or one picked at random**, only one of the three at a time. Its
+  author proposed the pattern: "give it a grid and then it will
+  automatically mod % to make the pattern repeat", with random "mutually
+  exclusive" to it. A pattern is a grid up to 8 by 8, counted from the
+  zone's origin and painted as one picture. Tiles picked at random are the
+  alternatives above: each has a number, how often it is picked, and
+  Shuffle gives every map a new arrangement, which painting never does.
+  Changing between the three keeps the tiles. Pinning one cell's tile by
+  hand is not built. See [increment 70](increments/0070-a-sprites-tiles.md).
 
 ### Animation
 
@@ -1032,6 +1125,15 @@ What the engine provides to games, as far as decided:
   Ultima V Redux does; a held key steps every 10 ticks, the slide taking 8
   ([increment 14](increments/0014-launch.md)). *Open:* whether a game chooses
   these timings or the engine fixes them.
+- **Agreed (2026-11-28):** a key pressed while a step is under way cuts it
+  short and takes its own step at once, the same key or another, as Ultima V
+  Redux does, so quick taps are all taken and tapping can outrun holding. The
+  step cut short is drawn carrying on from where the player is. The key
+  pressed decides its step alone, whatever is still held; two keys held
+  still walk diagonally once it ends, and two pressed within 4 ticks still
+  make one diagonal step ([increment 67](increments/0067-quick-taps.md)).
+  (Rejected: keeping the fixed step and remembering every tap, which plays
+  them out at six a second, so the player walks on after the tapping stops.)
 - **Agreed:** uniform pixel scaling is guaranteed (no stretching), and layout
   supports several popular aspect ratios rather than one fixed layout. Text uses
   TTF fonts.

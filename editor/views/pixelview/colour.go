@@ -60,10 +60,10 @@ func (s *State) takeKept(update client.Update) {
 	}
 }
 
-// refuseNoColour refuses the Pencil and Fill while no colour is chosen. It
-// reports whether it refused.
+// refuseNoColour refuses the Pencil, Fill and the shapes while no colour is
+// chosen. It reports whether it refused.
 func (s *State) refuseNoColour(ctx *frame.Context) bool {
-	if s.chosen || (s.tool != ToolPencil && s.tool != ToolFill) {
+	if s.chosen || !paints(s.tool) {
 		return false
 	}
 	ctx.Frame.Refuse("Choose a colour to paint with")

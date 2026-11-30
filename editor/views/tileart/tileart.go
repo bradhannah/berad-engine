@@ -25,6 +25,8 @@ type Picture struct {
 	drawn   *image.NRGBA
 	image   *ebiten.Image
 	missing int
+	// blank says nothing is painted on the tile.
+	blank bool
 }
 
 // pictureKey says what a picture was drawn from: the tile and its revision,
@@ -40,7 +42,7 @@ type pictureKey struct {
 func NewPicture() *Picture {
 	return &Picture{
 		key:   pictureKey{tile: ids.ULID{}, revision: 0, palettes: 0, available: 0},
-		drawn: nil, image: nil, missing: 0,
+		drawn: nil, image: nil, missing: 0, blank: false,
 	}
 }
 
@@ -98,7 +100,7 @@ func (p *Picture) Refresh(docs frame.Docs, tileID ids.ULID) bool {
 			p.image = ebiten.NewImage(drawn.Bounds().Dx(), drawn.Bounds().Dy())
 		}
 		p.image.WritePixels(Premultiply(drawn.Pix))
-		p.key, p.drawn, p.missing = key, drawn, missing
+		p.key, p.drawn, p.missing, p.blank = key, drawn, missing, tileDoc.Tile.Empty()
 	})
 
 	return loaded && p.image != nil
@@ -116,6 +118,9 @@ func (p *Picture) Size() int {
 
 	return p.drawn.Bounds().Dx()
 }
+
+// Blank reports whether nothing is painted on the tile as last drawn.
+func (p *Picture) Blank() bool { return p.blank }
 
 // Missing returns how many of the tile's pixels name a colour that cannot be
 // found, drawn clear.

@@ -114,6 +114,11 @@ func (t *Tile) Uses(match func(ref ColorRef) bool) bool {
 	return slices.ContainsFunc(t.pixels, match)
 }
 
+// Empty reports whether nothing is drawn on the tile: every pixel is clear.
+func (t *Tile) Empty() bool {
+	return !t.Uses(func(ref ColorRef) bool { return !ref.IsClear() })
+}
+
 // Clone returns an independent copy.
 func (t *Tile) Clone() *Tile {
 	return &Tile{size: t.size, pixels: slices.Clone(t.pixels)}

@@ -285,6 +285,9 @@ type Row struct {
 	// row's label, in the label's own ink, where Icon is a document's.
 	Key   string
 	Glyph Icon
+	// Picture, when set, is drawn on a chip where its swatch would be: the
+	// art that shows the thing, in place of its flat colour.
+	Picture *ebiten.Image
 }
 
 // ink is the colour a row's label is drawn in: muted for a muted row.
@@ -301,7 +304,7 @@ func NewRow(id, label string) Row {
 	return Row{
 		ID: id, Label: label, Detail: "", Indent: 0, Swatch: nil, Heading: false, Marked: false, Icon: IconNone,
 		Strong: false, Guide: GuideNone, Toggle: DisclosureNone, Section: false, Add: false, Aside: "", Tree: false,
-		Muted: false, Ticked: false, Cells: nil, Key: "", Glyph: IconNone,
+		Muted: false, Ticked: false, Cells: nil, Key: "", Glyph: IconNone, Picture: nil,
 	}
 }
 
@@ -807,22 +810,50 @@ const (
 // Height is how tall the list's rows are together.
 func (l *List) Height() int {
 	if l.Grid > 0 {
-		lines := (len(l.Rows) + l.Grid - 1) / l.Grid
+		_, height := l.gridRects()
 
-		return max(lines*(chipHeight+chipGap)-chipGap, 0)
+		return height
 	}
 
 	return len(l.Rows) * RowHeight
 }
 
-// chipRect is where a row of a grid is: a chip in its column and line.
-func (l *List) chipRect(index int) image.Rectangle {
+// gridRects is where each row of a grid is before the list is scrolled,
+// and how tall they are together: chips in columns, line after line, and a
+// heading on a line of its own, with the chips after it starting a new
+// line.
+func (l *List) gridRects() ([]image.Rectangle, int) {
 	inner := l.Rect.Dx() - Half*Gap
 	width := (inner - (l.Grid-1)*chipGap) / l.Grid
-	left := l.Rect.Min.X + Gap + (index%l.Grid)*(width+chipGap)
-	top := l.Rect.Min.Y + (index/l.Grid)*(chipHeight+chipGap) - l.scroll
+	rects := make([]image.Rectangle, len(l.Rows))
+	top, column, height := l.Rect.Min.Y, 0, 0
+	for index, row := range l.Rows {
+		if row.Heading {
+			if column > 0 {
+				top, column = top+chipHeight+chipGap, 0
+			}
+			rects[index] = image.Rect(l.Rect.Min.X, top, l.Rect.Max.X, top+RowHeight)
+			top += RowHeight
+			height = top - l.Rect.Min.Y
 
-	return image.Rect(left, top, left+width, top+chipHeight)
+			continue
+		}
+		left := l.Rect.Min.X + Gap + column*(width+chipGap)
+		rects[index] = image.Rect(left, top, left+width, top+chipHeight)
+		height = top + chipHeight - l.Rect.Min.Y
+		if column++; column == l.Grid {
+			top, column = top+chipHeight+chipGap, 0
+		}
+	}
+
+	return rects, height
+}
+
+// chipRect is where a row of a grid is: a chip in its column and line.
+func (l *List) chipRect(index int) image.Rectangle {
+	rects, _ := l.gridRects()
+
+	return rects[index].Sub(image.Pt(0, l.scroll))
 }
 
 // FitsGrid reports whether every row's name fits on a chip when the list,
@@ -832,8 +863,11 @@ func (l *List) FitsGrid(theme *Theme, columns int) bool {
 	inner := l.Rect.Dx() - Half*Gap
 	width := (inner - (columns-1)*chipGap) / columns
 	for _, row := range l.Rows {
+		if row.Heading {
+			continue
+		}
 		room := width - Half*chipPad
-		if row.Swatch != nil {
+		if row.Swatch != nil || row.Picture != nil {
 			room -= chipSwatch + chipPad
 		}
 		if row.Key != "" {
@@ -865,11 +899,16 @@ func (l *List) drawChip(area *ebiten.Image, theme *Theme, row Row, rect image.Re
 	FillRound(area, rect, rowRadius, fill)
 	StrokeRound(area, rect, rowRadius, width, edge)
 	left := rect.Min.X + chipPad
-	if row.Swatch != nil {
+	if row.Swatch != nil || row.Picture != nil {
 		top := rect.Min.Y + (rect.Dy()-chipSwatch)/Half
 		swatch := image.Rect(left, top, left+chipSwatch, top+chipSwatch)
-		FillRound(area, swatch, swatchRadius, *row.Swatch)
-		StrokeRound(area, swatch, swatchRadius, Hairline, ColorInk())
+		if row.Picture != nil {
+			drawFitted(area, row.Picture, swatch)
+			StrokeRect(area, swatch, Hairline, ColorInk())
+		} else {
+			FillRound(area, swatch, swatchRadius, *row.Swatch)
+			StrokeRound(area, swatch, swatchRadius, Hairline, ColorInk())
+		}
 		left += chipSwatch + chipPad
 	}
 	room := rect.Max.X - chipPad - left
@@ -884,6 +923,21 @@ func (l *List) drawChip(area *ebiten.Image, theme *Theme, row Row, rect image.Re
 	} else {
 		theme.DrawText(area, theme.FitText(row.Label, room), left, labelTop, row.ink())
 	}
+}
+
+// drawFitted draws a picture to fill a box, its longer side to the box's
+// shorter, with hard pixels unless it is made smaller.
+func drawFitted(screen, picture *ebiten.Image, box image.Rectangle) {
+	box = pen.PixelRect(box)
+	side := max(picture.Bounds().Dx(), picture.Bounds().Dy(), 1)
+	scale := float64(min(box.Dx(), box.Dy())) / float64(side)
+	var place ebiten.DrawImageOptions
+	place.GeoM.Scale(scale, scale)
+	place.GeoM.Translate(float64(box.Min.X), float64(box.Min.Y))
+	if scale < 1 {
+		place.Filter = ebiten.FilterLinear
+	}
+	screen.DrawImage(picture, &place)
 }
 
 // drawTreeRow draws a tree row: its guide, triangle, icon, label and the

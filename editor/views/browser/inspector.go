@@ -16,6 +16,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 	flow "github.com/bradhannah/berad-engine/engine/workflow"
 	"github.com/bradhannah/berad-engine/engine/zone"
 )
@@ -71,9 +72,18 @@ func kindOf(format string) kind {
 		return kind{label: "Palette", noun: "palette", icon: ui.IconPalette, open: "Open in Palette Editor"}
 	case artplugin.TemplateFormatName:
 		return kind{label: "Template", noun: "template", icon: ui.IconTemplate, open: "Open in Template editor"}
+	case tiles.FormatName:
+		return kind{label: "Definition", noun: "definition", icon: ui.IconGround, open: ""}
 	}
 
 	return kind{label: "Document", noun: "document", icon: ui.IconNone, open: ""}
+}
+
+// layoutPanels places the panel of what is selected, an NPC's or a
+// definition's, from top, and returns where it ends; with neither selected
+// it clears both.
+func (s *State) layoutPanels(docs frame.Docs, left, width, top int) int {
+	return max(s.layoutNPC(docs, left, width, top), s.layoutDefinition(docs, left, width, top))
 }
 
 // layoutInspector places the inspector for what is selected: a document's
@@ -95,16 +105,17 @@ func (s *State) layoutInspector(docs frame.Docs) {
 	s.spritePalettes = nil
 	s.tagBns, s.remove.Disabled, s.audio.open.Rect = nil, false, ui.Zero()
 	s.name.Rect, s.tags.Rect, s.save.Rect, s.tileSize.Rect = ui.Zero(), ui.Zero(), ui.Zero(), ui.Zero()
-	s.screenCols.Rect, s.screenRows.Rect = ui.Zero(), ui.Zero()
+	s.screenCols.Rect, s.screenRows.Rect, s.playerChoose.Rect, s.playerOpen.Rect = ui.Zero(), ui.Zero(), ui.Zero(),
+		ui.Zero()
 	if s.layoutRow(docs, left, width) {
-		s.layoutNPC(docs, left, width, 0)
+		s.layoutPanels(docs, left, width, 0)
 
 		return
 	}
 	_, isFolder := s.selectedFolder()
 	entry, isDocument := s.selected(docs)
 	if !isFolder && !isDocument {
-		s.layoutNPC(docs, left, width, 0)
+		s.layoutPanels(docs, left, width, 0)
 
 		return
 	}
@@ -130,7 +141,7 @@ func (s *State) layoutInspector(docs frame.Docs) {
 	top = s.layoutActions(docs, entry, left, width, top)
 	top = s.layoutArt(docs, entry, left, width, top)
 	top = s.layoutZoneLoop(docs, left, width, top)
-	s.fitScroll(docs, max(top, s.layoutZoneNotes(docs, left, width, top), s.layoutNPC(docs, left, width, top)))
+	s.fitScroll(docs, max(top, s.layoutZoneNotes(docs, left, width, top), s.layoutPanels(docs, left, width, top)))
 }
 
 // layoutRow places the inspector for a row that is not a document or a
@@ -278,6 +289,9 @@ func (s *State) Unsaved(frame.Docs) int {
 	if !s.npc.npc.IsZero() {
 		count += frame.UnsavedFields(s.npc.path, s.npc.notes)
 	}
+	if !s.definition.id.IsZero() {
+		count += frame.UnsavedFields(s.definition.colour)
+	}
 	if !s.zoneNoted.IsZero() {
 		count += frame.UnsavedFields(s.zoneNotes)
 	}
@@ -306,6 +320,9 @@ func (s *State) Save(ctx *frame.Context) bool {
 	}
 	if !s.npc.npc.IsZero() && s.npc.notes.Field.Unsaved() {
 		s.commitNotes(ctx)
+	}
+	if !s.definition.id.IsZero() && s.definition.colour.Field.Unsaved() {
+		s.commitColour(ctx)
 	}
 	if !s.zoneNoted.IsZero() && s.zoneNotes.Field.Unsaved() {
 		s.commitZoneNotes(ctx)
@@ -339,6 +356,7 @@ func (s *State) discard() {
 	s.tags.Field.Revert()
 	s.npc.path.Field.Revert()
 	s.npc.notes.Field.Revert()
+	s.definition.colour.Field.Revert()
 	s.zoneNotes.Field.Revert()
 	s.tileSize.Field.Revert()
 	s.screenCols.Field.Revert()
@@ -456,6 +474,7 @@ func (s *State) drawBody(body *ebiten.Image, docs frame.Docs, entry project.Entr
 		}
 	}
 	s.drawNPC(body, docs, left)
+	s.drawDefinition(body, docs, left)
 	s.drawZoneDetails(body, docs, left)
 	s.drawArt(body, left)
 }

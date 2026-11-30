@@ -1,6 +1,7 @@
 package tiles_test
 
 import (
+	"image"
 	"testing"
 
 	"github.com/bradhannah/berad-engine/engine/tiles"
@@ -68,5 +69,33 @@ func TestMask(t *testing.T) {
 	}
 	if tiles.MaskOf(true, true, true, true) != 0b1111 {
 		t.Fatal("all four neighbours")
+	}
+}
+
+// TestStandInWall fills a core half the cell wide and an arm towards each
+// neighbour joined, and leaves the rest of the cell to the ground
+// (increment 68).
+func TestStandInWall(t *testing.T) {
+	t.Parallel()
+	cell := image.Rect(24, 48, 48, 72)
+	core := image.Rect(30, 54, 42, 66)
+	if got := tiles.StandInWall(cell, 0, 2); len(got) != 1 || got[0] != core {
+		t.Fatalf("a wall alone: %v, want only %v", got, core)
+	}
+	got := tiles.StandInWall(cell, tiles.North|tiles.East, 2)
+	want := []image.Rectangle{core, image.Rect(30, 48, 42, 54), image.Rect(42, 54, 48, 66)}
+	if len(got) != len(want) {
+		t.Fatalf("a corner: %v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("a corner: %v, want %v", got, want)
+		}
+	}
+	if all := tiles.StandInWall(cell, tiles.North|tiles.East|tiles.South|tiles.West, 2); len(all) != 5 {
+		t.Fatalf("a cross has four arms: %v", all)
+	}
+	if tiny := tiles.StandInWall(image.Rect(0, 0, 2, 2), 0, 2); tiny[0] != image.Rect(0, 0, 2, 2) {
+		t.Fatalf("a core is never thinner than asked: %v", tiny)
 	}
 }

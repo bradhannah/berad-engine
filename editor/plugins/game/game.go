@@ -10,6 +10,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/model"
 	"github.com/bradhannah/berad-engine/editor/plugin"
 	"github.com/bradhannah/berad-engine/engine/game"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // PluginName identifies the plug-in.
@@ -19,6 +20,7 @@ const PluginName = "game"
 const (
 	ScreenEdit = "game.settings.screen"
 	StartEdit  = "game.settings.start"
+	PlayerEdit = "game.settings.player"
 )
 
 // Undo-clash items.
@@ -54,17 +56,19 @@ func (d *SettingsDocument) Encode() (json.RawMessage, error) {
 func (d *SettingsDocument) Clone() model.Document { return &SettingsDocument{Settings: d.Settings} }
 
 // References lists the player start's zone and floor, so deleting either
-// shows that the start is there.
+// shows that the start is there, and the sprite that shows the player.
 func (d *SettingsDocument) References() []model.Reference {
-	start := d.Settings.Start
-	if start.IsZero() {
-		return nil
+	var references []model.Reference
+	if start := d.Settings.Start; !start.IsZero() {
+		references = append(references,
+			model.Reference{Document: start.Zone, Item: "", Label: "player start"},
+			model.Reference{Document: start.Floor, Item: "", Label: "player start"})
+	}
+	if !d.Settings.Player.IsZero() {
+		references = append(references, model.Reference{Document: d.Settings.Player, Item: "", Label: "shows the player"})
 	}
 
-	return []model.Reference{
-		{Document: start.Zone, Item: "", Label: "player start"},
-		{Document: start.Floor, Item: "", Label: "player start"},
-	}
+	return references
 }
 
 // DecodeSettings reads saved game settings.
@@ -106,6 +110,36 @@ func (SetScreen) Apply(document model.Document, args json.RawMessage) (model.App
 	return change(document, args, &set, screenItem, func(settings *game.Settings) any {
 		previous := ScreenArgs{Columns: settings.Columns, Rows: settings.Rows}
 		settings.Columns, settings.Rows = set.Columns, set.Rows
+
+		return previous
+	})
+}
+
+// PlayerArgs chooses the sprite that shows the player; a zero sprite goes
+// back to the disc.
+type PlayerArgs struct {
+	Sprite ids.ULID `json:"sprite,omitzero"`
+}
+
+// playerItem is what choosing the player's sprite touches.
+const playerItem = "player"
+
+// SetPlayer is the edit kind that chooses the sprite that shows the player.
+type SetPlayer struct{}
+
+// Name identifies the edit kind.
+func (SetPlayer) Name() string { return PlayerEdit }
+
+// Format names the document format the edit applies to.
+func (SetPlayer) Format() string { return game.SettingsFormatName }
+
+// Apply chooses the sprite; its inverse puts the previous one back.
+func (SetPlayer) Apply(document model.Document, args json.RawMessage) (model.Applied, error) {
+	var set PlayerArgs
+
+	return change(document, args, &set, playerItem, func(settings *game.Settings) any {
+		previous := PlayerArgs{Sprite: settings.Player}
+		settings.Player = set.Sprite
 
 		return previous
 	})
@@ -165,10 +199,11 @@ func Plugin() plugin.Plugin {
 		Documents: []model.DocumentType{
 			{Format: game.SettingsFormat(), Decode: DecodeSettings, Layout: nil, Prepare: nil},
 		},
-		Edits: []model.EditKind{SetScreen{}, SetStart{}},
+		Edits: []model.EditKind{SetScreen{}, SetStart{}, SetPlayer{}},
 		Required: []model.RequiredDocument{{
 			ID: game.SettingsID(), Format: game.SettingsFormatName, Name: game.SettingsName,
 			Data: game.DefaultSettings().Encode, ReadOnly: false,
 		}},
+		Starters: nil,
 	}
 }

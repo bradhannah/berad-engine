@@ -24,8 +24,7 @@ const (
 	gridAlpha   = 0x22
 	minGridSize = 12
 	minLabel    = 18
-	wallShare   = 2 // a wall's core is half a cell wide
-	minCore     = 2
+	minCore     = 2 // the least a wall's core is across, in screen pixels
 	dotSize     = 2
 	fullAlpha   = 0xff
 	hexWhite    = 0xffffff
@@ -199,27 +198,30 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 }
 
 func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	if ground != "" {
-		s.drawGround(area, rect, ground, belowAlpha)
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
+		if part.Ground != "" {
+			s.drawGround(area, part, cell, belowAlpha)
+		}
 	}
 	if top != "" {
 		s.drawTop(area, floorData, cell, rect, top, belowAlpha)
 	}
 }
 
-// drawGround draws a cell's ground: the sprite that shows it, over the
-// window's background, or its flat colour.
-func (s *State) drawGround(area *ebiten.Image, rect image.Rectangle, ground string, alpha uint8) {
-	picture, shown := s.sprites.image(ground)
+// drawGround draws a ground over part of a cell: that part of the sprite
+// that shows it, over the window's background, or its flat colour. Behind a
+// wall a cell shows the ground of the cells beside it, a quarter each, as a
+// game draws it (increment 68).
+func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
+	picture, shown := s.sprites.imageAt(part.Ground, cell)
 	if !shown {
-		ui.FillRect(area, rect, tint(ground, alpha))
+		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 
 		return
 	}
-	ui.FillRect(area, rect, ui.HexAlpha(hexWhite, alpha))
-	drawSprite(area, picture, rect, alpha)
+	ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	drawSpritePart(area, picture, part.Source, part.Rect, alpha)
 }
 
 // drawCell draws one cell of the current floor. Unassigned ground shows a dot
@@ -228,11 +230,13 @@ func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, 
 	size := rect.Dx()
 	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	switch {
-	case ground != "":
-		s.drawGround(area, rect, ground, fullAlpha)
-	case !s.below.On:
-		ui.FillRect(area, rect, ui.ColorPage())
+	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
+		switch {
+		case part.Ground != "":
+			s.drawGround(area, part, cell, fullAlpha)
+		case !s.below.On:
+			ui.FillRect(area, part.Rect, ui.ColorPage())
+		}
 	}
 	if ground == "" && size >= minGridSize {
 		center := ui.Center(rect)
@@ -265,49 +269,48 @@ func (s *State) drawOrigin(area *ebiten.Image, grid image.Rectangle) {
 	s.theme.DrawText(area, label, labelX, labelY, ui.ColorInk())
 }
 
-func tint(id string, alpha uint8) color.RGBA {
-	return ui.HexAlpha(tiles.ColorOf(id), alpha)
+func (s *State) tint(id string, alpha uint8) color.RGBA {
+	return ui.HexAlpha(s.kinds.ColorOf(id), alpha)
 }
 
 // drawTop draws what sits on a cell: the sprite that shows it, filling the
 // cell, or its stand-in. Walls are a core with an arm towards each neighbour
 // they join, the stand-in for the variant art a wall family supplies per
-// neighbour mask.
+// neighbour mask; a game draws the same shape.
 func (s *State) drawTop(
 	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, top string, alpha uint8,
 ) {
-	if picture, shown := s.sprites.image(top); shown {
+	tile := s.camera.tile
+	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile); pieced && tile > 0 {
+		// A wall drawn as pieces shows the one for what it joins here
+		// (increment 73), each part in its own place of the cell.
+		for _, part := range parts {
+			placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
+				rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
+			drawSpritePart(area, part.picture, part.rect, placed, alpha)
+		}
+
+		return
+	}
+	if picture, shown := s.sprites.imageAt(top, cell); shown {
 		drawSprite(area, picture, rect, alpha)
 
 		return
 	}
-	definition, known := tiles.Lookup(top)
-	fill := ui.HexAlpha(tiles.ColorOf(top), alpha)
+	definition, known := s.kinds.Lookup(top)
+	fill := s.tint(top, alpha)
 	size := rect.Dx()
-	core := max(size/wallShare, minCore)
-	inset := (size - core) / ui.Half
 	switch {
 	case known && definition.Joins():
-		mask := floorData.Joins(cell.X, cell.Y)
-		center := image.Rect(rect.Min.X+inset, rect.Min.Y+inset, rect.Max.X-inset, rect.Max.Y-inset)
-		ui.FillRect(area, center, fill)
-		if mask.Has(tiles.North) {
-			ui.FillRect(area, image.Rect(center.Min.X, rect.Min.Y, center.Max.X, center.Min.Y), fill)
-		}
-		if mask.Has(tiles.South) {
-			ui.FillRect(area, image.Rect(center.Min.X, center.Max.Y, center.Max.X, rect.Max.Y), fill)
-		}
-		if mask.Has(tiles.West) {
-			ui.FillRect(area, image.Rect(rect.Min.X, center.Min.Y, center.Min.X, center.Max.Y), fill)
-		}
-		if mask.Has(tiles.East) {
-			ui.FillRect(area, image.Rect(center.Max.X, center.Min.Y, rect.Max.X, center.Max.Y), fill)
+		parts := tiles.StandInWall(rect, floorData.Joins(cell.X, cell.Y), minCore)
+		for _, part := range parts {
+			ui.FillRect(area, part, fill)
 		}
 		if definition.Category == tiles.CategoryDoor && size >= minGridSize {
-			ui.StrokeRect(area, center, ui.Hairline, ui.HexAlpha(0, alpha))
+			ui.StrokeRect(area, parts[0], ui.Hairline, ui.HexAlpha(0, alpha))
 		}
-	case known && tiles.Climb(top) != 0:
-		s.drawStairs(area, rect.Inset(size*otherObject/eighths), fill, tiles.Climb(top) > 0, alpha)
+	case known && s.kinds.Climb(top) != 0:
+		s.drawStairs(area, rect.Inset(size*otherObject/eighths), fill, s.kinds.Climb(top) > 0, alpha)
 	default:
 		ui.FillRect(area, rect.Inset(size*objectInset(definition.Category)/eighths), fill)
 	}
@@ -434,14 +437,37 @@ func (s *State) npcHint() image.Rectangle {
 // floorsHeadingTop is where the heading of the floor list starts.
 func (s *State) floorsHeadingTop() int { return s.floorList.Rect.Min.Y - headingSpace + ui.Gap }
 
+// tilesHeading is the heading over the list of what the tool in hand
+// paints with, or "" for a tool that paints with nothing.
+func (s *State) tilesHeading() string {
+	switch s.tool {
+	case ToolWalls:
+		return "DRAWING WITH"
+	case ToolSelect:
+		// The wall families are offered only while walls are selected.
+		if len(s.selected) > 0 {
+			return "CHANGE SELECTED WALLS TO"
+		}
+	case ToolNPC:
+		return "NPC TO PLACE"
+	case ToolObjects:
+		return "PLACING"
+	case ToolGround:
+		return "PAINTING WITH"
+	case ToolErase, ToolAnchor, ToolResize:
+	}
+
+	return ""
+}
+
 // drawPanel draws the tools, tiles and floors on the left.
 func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
-	if s.fold.folded {
+	if s.fold.Folded {
 		s.drawRail(screen)
 
 		return
 	}
-	defer s.fold.button.Draw(screen, s.theme)
+	defer s.fold.Button.Draw(screen, s.theme)
 	height := s.size.Y - frame.StatusHeight
 	ui.FillRect(screen, image.Rect(0, 0, s.panelFull(), height), ui.ColorPage())
 	ui.Divider(screen, image.Pt(s.panelFull()-ui.Outline, 0), image.Pt(s.panelFull()-ui.Outline, height))
@@ -453,29 +479,16 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 		s.theme.Heading(screen, label, ui.Inset, list.Rect.Min.Y-headingSpace+ui.Gap)
 	}
 	s.toolList.Draw(screen, s.theme)
-	tileHeading := "PAINTING WITH"
-	switch s.tool {
-	case ToolWalls:
-		tileHeading = "DRAWING WITH"
-	case ToolSelect:
-		// The wall families are offered only while walls are selected.
-		tileHeading = ""
-		if len(s.selected) > 0 {
-			tileHeading = "CHANGE SELECTED WALLS TO"
-		}
-	case ToolNPC:
-		tileHeading = "NPC TO PLACE"
-		for index, line := range s.npcHintLines() {
-			s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
-		}
-	case ToolErase, ToolAnchor, ToolResize:
-		tileHeading = ""
-	case ToolObjects:
-		tileHeading = "PLACING"
-	case ToolGround:
+	for index, line := range s.npcHintLines() {
+		s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
 	}
-	heading(tileHeading, s.tileList)
+	tilesTop := s.tileList.Rect.Min.Y
+	if !s.defs.find.Rect.Empty() {
+		tilesTop = s.defs.find.Rect.Min.Y
+	}
+	s.theme.Heading(screen, s.tilesHeading(), ui.Inset, tilesTop-headingSpace+ui.Gap)
 	s.tileList.Draw(screen, s.theme)
+	s.drawKindParts(screen)
 	heading(floorsHeading, s.floorList)
 	s.floorList.Draw(screen, s.theme)
 	s.below.Draw(window, s.theme)
@@ -603,6 +616,7 @@ func (s *State) drawCellInspector(screen *ebiten.Image, floorData *floor.Floor, 
 			line(info.help, ui.ColorMuted())
 		}
 	}
+	s.drawHand(screen, textX, textY)
 	if floorData == nil || (!s.hovering && !s.outside) {
 		return
 	}
@@ -627,13 +641,13 @@ func (s *State) drawHover(screen *ebiten.Image, floorData *floor.Floor, textX in
 	ground, _ := floorData.Ground(s.hover.X, s.hover.Y) //nolint:errcheck // The hover cell is on the floor.
 	top, _ := floorData.Top(s.hover.X, s.hover.Y)       //nolint:errcheck // The hover cell is on the floor.
 	line(fmt.Sprintf("Cell %d, %d", s.hover.X, s.hover.Y), ui.ColorInk())
-	line("Ground: "+tileName(ground), ui.ColorInk())
-	line("On top: "+tileName(top), ui.ColorInk())
+	line("Ground: "+s.tileName(ground), ui.ColorInk())
+	line("On top: "+s.tileName(top), ui.ColorInk())
 	shown := ground
 	if top != "" {
 		shown = top
 	}
-	if definition, ok := tiles.Lookup(shown); ok {
+	if definition, ok := s.kinds.Lookup(shown); ok {
 		properties := fmt.Sprintf("passable %s, blocks sight %s", yesNo(definition.Passable), yesNo(definition.BlocksSight))
 		line(properties, ui.ColorMuted())
 		line("can be picked up "+yesNo(definition.Gettable), ui.ColorMuted())
@@ -645,11 +659,11 @@ func outsideLine(cell Cell) string {
 	return fmt.Sprintf("Cell %d, %d · outside the floor", cell.X, cell.Y)
 }
 
-func tileName(tileID string) string {
+func (s *State) tileName(tileID string) string {
 	if tileID == "" {
 		return "nothing"
 	}
-	if definition, ok := tiles.Lookup(tileID); ok {
+	if definition, ok := s.kinds.Lookup(tileID); ok {
 		return definition.Name
 	}
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/bradhannah/berad-engine/editor/model"
 	"github.com/bradhannah/berad-engine/editor/plugin"
@@ -157,10 +158,15 @@ func (d *SpriteDocument) Encode() (json.RawMessage, error) {
 // Clone returns an independent copy.
 //
 //nolint:ireturn // Documents are polymorphic; callers hold them as model.Document.
-func (d *SpriteDocument) Clone() model.Document { return &SpriteDocument{Sprite: d.Sprite} }
+func (d *SpriteDocument) Clone() model.Document {
+	sprite := d.Sprite
+	sprite.More, sprite.Weights = slices.Clone(sprite.More), slices.Clone(sprite.Weights)
 
-// Parts lists the sprite's tile.
-func (d *SpriteDocument) Parts() []ids.ULID { return []ids.ULID{d.Sprite.Tile} }
+	return &SpriteDocument{Sprite: sprite}
+}
+
+// Parts lists the sprite's tiles.
+func (d *SpriteDocument) Parts() []ids.ULID { return d.Sprite.Tiles() }
 
 // References lists the template the sprite is drawn to, so deleting the
 // template shows the sprites drawn to it.
@@ -343,7 +349,7 @@ func Plugin() plugin.Plugin {
 		},
 		Edits: []model.EditKind{
 			AddRamp{}, RemoveRamp{}, RenameRamp{}, MoveRamp{}, AddShade{}, RemoveShade{}, SetShade{},
-			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{},
+			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{},
 		},
 		Required: []model.RequiredDocument{
 			{
@@ -359,5 +365,6 @@ func Plugin() plugin.Plugin {
 				Data: art.NewStandInSprites().Encode, ReadOnly: false,
 			},
 		},
+		Starters: nil,
 	}
 }

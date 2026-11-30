@@ -13,6 +13,8 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/model"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	"github.com/bradhannah/berad-engine/editor/plugins/definition"
+	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
@@ -21,7 +23,9 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
 	"github.com/bradhannah/berad-engine/editor/views/pixelview"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 const tileSize = 8
@@ -193,6 +197,11 @@ func (f *fixture) applyAll() {
 	f.t.Helper()
 	for ; f.applied < len(f.requests.Commands); f.applied++ {
 		command := f.requests.Commands[f.applied]
+		if command.Command.Edit == project.CreateEdit || command.Command.Edit == project.DeleteEdit {
+			f.lifecycle(command)
+
+			continue
+		}
 		kind := editKind(f.t, command.Command.Edit)
 		args := command.Command.Args
 		var err error
@@ -211,6 +220,52 @@ func (f *fixture) applyAll() {
 		f.state.Changed(client.Update{Event: &protocol.Event{Document: command.Command.Document}}, f.ctx)
 		command.Succeed(ids.ULID{})
 	}
+}
+
+// lifecycle makes or deletes a tile as the orchestrator would for an edit to
+// the project index: a new tile gets an ID, is held and is listed, and its
+// ID is the answer; a deleted one is forgotten.
+func (f *fixture) lifecycle(command frametest.Command) {
+	f.t.Helper()
+	var args project.DocumentArgs
+	if err := command.Decode(&args); err != nil {
+		f.t.Fatal(err)
+	}
+	made := args.ID
+	entries := []project.Entry{}
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		for _, entry := range document.Model.(*project.Index).Entries() {
+			if entry.ID != args.ID {
+				entries = append(entries, entry)
+			}
+		}
+	})
+	if command.Command.Edit == project.CreateEdit {
+		made, _ = f.newID()
+		tile, err := art.DecodeTile(args.Data)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.docs.Put(made, args.Name, &artplugin.TileDocument{Tile: tile})
+		entries = append(entries, project.Entry{ID: made, Name: args.Name, Format: args.Format})
+	} else {
+		f.docs.Remove(made)
+		made = ids.ULID{}
+	}
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		*document.Model.(*project.Index) = *project.NewIndex(entries)
+	})
+	f.docs.Touch(project.IndexID())
+	f.state.Changed(client.Update{Event: &protocol.Event{Document: project.IndexID()}}, f.ctx)
+	command.Succeed(made)
+}
+
+// settle applies what has been sent and runs a frame, so the window is laid
+// out for the sprite as it now is.
+func (f *fixture) settle() {
+	f.t.Helper()
+	f.applyAll()
+	f.frame(ui.NewInput(image.Pt(0, 0)))
 }
 
 func (f *fixture) newID() (ids.ULID, error) {
@@ -444,59 +499,58 @@ func itoa(value int) string {
 	return string(rune('0' + value))
 }
 
-// TestShowsChoosesTheStandInItReplaces makes the sprite show the small
-// pickup, then the medium pickup, taking it over from Chest in one step that
-// also puts the small pickup back to its flat colour, then nothing. Walls
-// are offered too.
-func TestShowsChoosesTheStandInItReplaces(t *testing.T) {
+// TestUsedBySaysWhatASpriteShows lists what a sprite shows, to read and not
+// to choose (increment 71). In a project not yet given its first
+// definitions, that is what the record of stand-in sprites says. In one
+// with definitions of its own, it is the definitions that chose the sprite,
+// in their order, and the player when the game's settings did; the record
+// is no longer read.
+func TestUsedBySaysWhatASpriteShows(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	if !f.has("shows:") {
-		t.Fatal("a new sprite shows nothing")
+	if !f.has("shows:") || f.state.UsedBy(f.docs)[0] != "Nothing uses this sprite yet." {
+		t.Fatalf("a new sprite shows nothing: %v", f.state.UsedBy(f.docs))
 	}
-	f.click("ui:shows")
-	if _, offered := f.state.Locate("menu:standin:wall.a", f.docs); !offered {
-		t.Fatal("a wall family can be shown by a sprite")
+	f.docs.View(art.StandInsID(), func(document client.Document) {
+		if _, err := document.Model.(*artplugin.StandInsDocument).Sprites.Set("pickup.small", spriteID); err != nil {
+			t.Fatal(err)
+		}
+	})
+	f.docs.Touch(art.StandInsID())
+	if used := f.state.UsedBy(f.docs); !f.has("shows:pickup.small") || len(used) != 1 || used[0] != "Small pickup · a pickup" {
+		t.Fatalf("with no definitions of its own, the record says what it shows: %v", used)
 	}
-	f.click("menu:standin:pickup.small")
-	f.applyAll()
-	if !f.has("shows:pickup.small") || f.status() != "Shows Small pickup on every map" {
-		t.Fatalf("shows the small pickup: %q", f.status())
+
+	meadowID, brickID, otherID := frametest.ID(70), frametest.ID(71), frametest.ID(72)
+	meadow, brick := definition.New(tiles.KindGround, 0x88cc66), definition.New(tiles.KindWall, 0x9b5a48)
+	meadow.Definition.ID, meadow.Definition.Sprite, brick.Definition.Sprite = "grass", spriteID, spriteID
+	f.docs.Put(meadowID, "Meadow", meadow)
+	f.docs.Put(brickID, "Old brick", brick)
+	f.docs.Put(otherID, "Road", definition.New(tiles.KindGround, 0xa8aba4))
+	f.docs.Put(game.SettingsID(), game.SettingsName, &gameplugin.SettingsDocument{Settings: game.Settings{
+		Columns: game.DefaultColumns, Rows: game.DefaultRows, Player: spriteID,
+	}})
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		index := document.Model.(*project.Index)
+		*index = *project.NewIndex(append(index.Entries(),
+			project.Entry{ID: meadowID, Name: "Meadow", Format: tiles.FormatName},
+			project.Entry{ID: brickID, Name: "Old brick", Format: tiles.FormatName},
+			project.Entry{ID: otherID, Name: "Road", Format: tiles.FormatName}))
+	})
+	f.docs.Touch(project.IndexID())
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	used := f.state.UsedBy(f.docs)
+	if len(used) != 3 || used[0] != "The player" || used[1] != "Meadow · a ground" || used[2] != "Old brick · a wall" {
+		t.Fatalf("the player and the two definitions that chose it: %v", used)
 	}
-	before := len(f.requests.Commands)
-	f.click("ui:shows")
-	f.click("menu:standin:pickup.medium")
-	sent := f.requests.Commands[before:]
-	var cleared, set artplugin.StandInArgs
-	if len(sent) != 2 || sent[0].Command.Gesture != sent[1].Command.Gesture ||
-		sent[0].Decode(&cleared) != nil || sent[1].Decode(&set) != nil {
-		t.Fatalf("one step of two commands: %+v", sent)
-	}
-	if cleared.StandIn != "pickup.small" || !cleared.Sprite.IsZero() || set.StandIn != "pickup.medium" ||
-		set.Sprite != spriteID {
-		t.Fatalf("cleared %+v, set %+v", cleared, set)
-	}
-	f.applyAll()
-	if !f.has("shows:pickup.medium") || !strings.Contains(f.status(), "in place of Chest") {
-		t.Fatalf("takes over the medium pickup: %q", f.status())
-	}
-	f.click("ui:shows")
-	f.click("menu:standin:")
-	f.applyAll()
-	if !f.has("shows:") || f.status() != "Shows nothing: Medium pickup is its flat colour again" {
-		t.Fatalf("shows nothing: %q", f.status())
-	}
-	f.click("ui:shows")
-	f.click("menu:standin:player")
-	f.applyAll()
-	if !f.has("shows:player") || f.status() != "Shows the player" {
-		t.Fatalf("shows the player: %q", f.status())
+	if !f.has("shows:player") || !f.has("shows:grass") || !f.has("shows:"+brickID.String()) || f.has("shows:pickup.small") {
+		t.Fatal("it shows the player, the ground by its old name and the wall by its document, and not what the record said")
 	}
 }
 
 // TestALongPaletteScrolls gives gloomy sixteen more ramps of sixteen shades,
 // too many to fit. The swatches scroll with the wheel, between the top and
-// their last row, while Edit palette… and Shows stay below them; a swatch out
+// their last row, while Edit palette… and Template stay below them; a swatch out
 // of view is scrolled to and chosen.
 func TestALongPaletteScrolls(t *testing.T) {
 	t.Parallel()
@@ -533,7 +587,7 @@ func TestALongPaletteScrolls(t *testing.T) {
 		t.Fatal("the last swatch is chosen")
 	}
 	area = f.state.PanelArea()
-	for _, widget := range []string{"ui:edit-palette", "ui:shows"} {
+	for _, widget := range []string{"ui:edit-palette", "ui:template-choice"} {
 		if at := f.at(widget); at.Y <= area.Max.Y {
 			t.Fatalf("%s stays below the swatches: %v, area %v", widget, at, area)
 		}
@@ -560,25 +614,24 @@ func longID(number int) ids.ULID {
 	return ids.MustParse(fmt.Sprintf("01ARZ3NDEKTSV4RRFFQ69G%04d", number))
 }
 
-// TestTheToolbarWrapsInASmallWindow lays the Pixel editor out at 800 × 555
-// points, as a 1200 × 832 window is at 150%: the tools and the zoom do not
-// fit on one line, so the zoom and Grid go on a line below, and the canvas
-// starts under both, nothing drawn over anything else (increment 61).
-func TestTheToolbarWrapsInASmallWindow(t *testing.T) {
+// TestTheToolsFitASmallWindow lays the Pixel editor out at 800 × 555
+// points, as a 1200 × 832 window is at 150%, and at 1200 × 800: the tools
+// are in the left panel with Outline and Filled under them, the zoom and
+// Grid are on one line beside it, and the canvas is under those, nothing
+// drawn over anything else (increments 61 and 69).
+func TestTheToolsFitASmallWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.resize(image.Pt(800, 555))
-	parts := f.state.Toolbar()
-	if wrong := frametest.Apart(image.Rect(0, 0, 800, 555), parts...); wrong != "" {
-		t.Fatal(wrong)
-	}
-	if parts[0].Rect.Min.Y == parts[len(parts)-2].Rect.Min.Y {
-		t.Fatalf("the toolbar did not wrap: %v", parts)
-	}
-	f.resize(image.Pt(1200, 800))
-	parts = f.state.Toolbar()
-	if parts[0].Rect.Min.Y != parts[len(parts)-2].Rect.Min.Y {
-		t.Fatalf("a wide toolbar wrapped: %v", parts)
+	f.keys("R")
+	for _, size := range []image.Point{{800, 555}, {1200, 800}} {
+		f.resize(size)
+		parts := f.state.Toolbar()
+		if wrong := frametest.Apart(image.Rectangle{Min: image.Point{}, Max: size}, parts...); wrong != "" {
+			t.Fatal(wrong)
+		}
+		if parts[1].Rect.Empty() || parts[3].Rect.Min.Y != parts[6].Rect.Min.Y {
+			t.Fatalf("at %v: Outline shows, and the zoom and Grid share a line: %v", size, parts)
+		}
 	}
 }
 

@@ -18,7 +18,9 @@ import (
 const SettingsFormatName = "game-setting"
 
 // SettingsVersion is the game settings format version this package writes.
-const SettingsVersion = 1
+// Version 2 added the sprite that shows the player (increment 71), and reads
+// version 1 unchanged.
+const SettingsVersion = 2
 
 // SettingsName is the name of the game settings every project holds.
 const SettingsName = "Game settings"
@@ -69,12 +71,15 @@ type Settings struct {
 	Rows    int `json:"rows"`
 	// Start is the player start, zero until one is placed.
 	Start Start `json:"start,omitzero"`
+	// Player is the sprite that shows the player, zero until one is chosen:
+	// until then the player is drawn as a disc.
+	Player ids.ULID `json:"player,omitzero"`
 }
 
 // DefaultSettings returns a new project's game settings: a screen of 19 by
 // 11 cells, and no player start.
 func DefaultSettings() Settings {
-	return Settings{Columns: DefaultColumns, Rows: DefaultRows, Start: NoStart()}
+	return Settings{Columns: DefaultColumns, Rows: DefaultRows, Start: NoStart(), Player: ids.ULID{}}
 }
 
 // NoStart returns the start of a project with none placed.
@@ -130,5 +135,9 @@ func DecodeSettings(data json.RawMessage) (Settings, error) {
 
 // SettingsFormat returns the game settings format registration.
 func SettingsFormat() content.Format {
-	return content.Format{Name: SettingsFormatName, Current: SettingsVersion, Migrations: nil}
+	same := func(data json.RawMessage) (json.RawMessage, error) { return data, nil }
+
+	return content.Format{
+		Name: SettingsFormatName, Current: SettingsVersion, Migrations: map[int]content.Migration{1: same},
+	}
 }

@@ -5,7 +5,11 @@
 // definition editor; until then a floor stores stand-in IDs.
 package tiles
 
-import "slices"
+import (
+	"image"
+
+	"github.com/bradhannah/berad-engine/engine/ids"
+)
 
 // Layer is where a tile sits on a cell. Every cell has a ground tile and at
 // most one tile on top of it.
@@ -45,6 +49,10 @@ type Definition struct {
 	Passable    bool
 	BlocksSight bool
 	Gettable    bool
+	// Sprite is the sprite that shows the definition, once its author has
+	// chosen one; until then it is drawn in its flat colour. A built-in
+	// stand-in has none of its own.
+	Sprite ids.ULID
 }
 
 // IsWall reports whether the tile is a wall of some family.
@@ -92,7 +100,7 @@ func StandIns() []Definition {
 		wall("wall.c", "Wall family C", colorWallC),
 		{
 			ID: "door", Name: "Door", Layer: LayerTop, Category: CategoryDoor, Color: colorDoor,
-			Passable: true, BlocksSight: true, Gettable: false,
+			Passable: true, BlocksSight: true, Gettable: false, Sprite: ids.ULID{},
 		},
 		stairs("stairs.up", "Stairs up", CategoryStairsUp, colorStairsUp),
 		stairs("stairs.down", "Stairs down", CategoryStairsDown, colorStairsDn),
@@ -101,107 +109,57 @@ func StandIns() []Definition {
 	}
 }
 
+// The questions below ask the built-in stand-ins. A floor is read by its
+// own set of definitions, the project's once it has any (increment 71), so
+// what is on a floor is asked of the floor's set instead.
+
 // Lookup returns a stand-in by ID.
-func Lookup(id string) (Definition, bool) {
-	all := StandIns()
-	index := slices.IndexFunc(all, func(definition Definition) bool { return definition.ID == id })
-	if index < 0 {
-		var none Definition
-
-		return none, false
-	}
-
-	return all[index], true
-}
+func Lookup(id string) (Definition, bool) { return builtIn.Lookup(id) }
 
 // ColorOf returns the stand-in colour for an ID: white for unassigned ground,
-// a neutral grey for an ID no definition has.
-func ColorOf(id string) uint32 {
-	if id == "" {
-		return colorNoGround
-	}
-	if definition, ok := Lookup(id); ok {
-		return definition.Color
-	}
+// a neutral grey for an ID no stand-in has.
+func ColorOf(id string) uint32 { return builtIn.ColorOf(id) }
 
-	return colorUnknown
-}
+// Passable reports whether the player can stand on a stand-in.
+func Passable(id string) bool { return builtIn.Passable(id) }
 
-// Passable reports whether the player can stand on a tile. Unassigned ground
-// and IDs that no definition has never block.
-func Passable(id string) bool {
-	definition, ok := Lookup(id)
+// Climb reports where a stairs stand-in leads: 1 up, -1 down, 0 for none.
+func Climb(id string) int { return builtIn.Climb(id) }
 
-	return !ok || definition.Passable
-}
+// WallFamilies returns the wall stand-ins.
+func WallFamilies() []Definition { return builtIn.Walls() }
 
-// Climb reports where stairs on a tile lead: 1 for the floor above, -1 for
-// the floor below and 0 for a tile that is not stairs.
-func Climb(id string) int {
-	definition, _ := Lookup(id)
-	switch definition.Category {
-	case CategoryStairsUp:
-		return 1
-	case CategoryStairsDown:
-		return -1
-	case CategoryGround, CategoryWall, CategoryDoor, CategoryPickupSmall, CategoryPickupMedium:
-		return 0
-	default:
-		return 0
-	}
-}
+// IsWall reports whether an ID names a wall stand-in.
+func IsWall(id string) bool { return builtIn.IsWall(id) }
 
-// WallFamilies returns the wall definitions.
-func WallFamilies() []Definition {
-	var families []Definition
-	for _, definition := range StandIns() {
-		if definition.IsWall() {
-			families = append(families, definition)
-		}
-	}
-
-	return families
-}
-
-// IsWall reports whether an ID names a wall family.
-func IsWall(id string) bool {
-	definition, ok := Lookup(id)
-
-	return ok && definition.IsWall()
-}
-
-// Joins reports whether walls connect to the tile an ID names.
-func Joins(id string) bool {
-	definition, ok := Lookup(id)
-
-	return ok && definition.Joins()
-}
+// Joins reports whether walls connect to the stand-in an ID names.
+func Joins(id string) bool { return builtIn.Joins(id) }
 
 func ground(id, name string, color uint32, passable bool) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerGround, Category: CategoryGround, Color: color,
-		Passable: passable, BlocksSight: false, Gettable: false,
+		Passable: passable, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func wall(id, name string, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: CategoryWall, Color: color,
-		Passable: false, BlocksSight: true, Gettable: false,
+		Passable: false, BlocksSight: true, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func stairs(id, name string, category Category, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: category, Color: color,
-		Passable: true, BlocksSight: false, Gettable: false,
+		Passable: true, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
 	}
 }
 
 func pickup(id, name string, category Category, color uint32) Definition {
 	return Definition{
 		ID: id, Name: name, Layer: LayerTop, Category: category, Color: color,
-		Passable: true, BlocksSight: false, Gettable: true,
+		Passable: true, BlocksSight: false, Gettable: true, Sprite: ids.ULID{},
 	}
 }
 
@@ -232,3 +190,32 @@ func MaskOf(north, east, south, west bool) Mask {
 
 // Has reports whether the mask joins a neighbour.
 func (m Mask) Has(direction Mask) bool { return m&direction != 0 }
+
+// wallShare is how much of its cell a wall or door with no art fills
+// across: its core is half a cell wide.
+const wallShare = 2
+
+// StandInWall returns what a wall or a door with no art fills in its cell:
+// first a core in the middle, half the cell wide and at least minCore, then
+// an arm from it towards each neighbour it joins. The ground shows in the
+// rest of the cell, so the editor and a game draw it alike.
+func StandInWall(cell image.Rectangle, mask Mask, minCore int) []image.Rectangle {
+	size := cell.Dx()
+	inset := (size - max(size/wallShare, minCore)) / wallShare
+	core := image.Rect(cell.Min.X+inset, cell.Min.Y+inset, cell.Max.X-inset, cell.Max.Y-inset)
+	parts := []image.Rectangle{core}
+	if mask.Has(North) {
+		parts = append(parts, image.Rect(core.Min.X, cell.Min.Y, core.Max.X, core.Min.Y))
+	}
+	if mask.Has(South) {
+		parts = append(parts, image.Rect(core.Min.X, core.Max.Y, core.Max.X, cell.Max.Y))
+	}
+	if mask.Has(West) {
+		parts = append(parts, image.Rect(cell.Min.X, core.Min.Y, core.Min.X, core.Max.Y))
+	}
+	if mask.Has(East) {
+		parts = append(parts, image.Rect(core.Max.X, core.Min.Y, cell.Max.X, core.Max.Y))
+	}
+
+	return parts
+}
