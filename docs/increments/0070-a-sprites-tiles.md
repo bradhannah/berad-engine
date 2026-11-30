@@ -135,7 +135,17 @@ Not in a pull request yet.
 
 ## Changed after its author tried it
 
-- None yet.
+- **The Pixel editor's tab closed when a sprite stopped picking its tiles at
+  random** (2026-11-29). A frame lays the strip out and then draws it, and
+  read the sprite from the window's copy both times; an edit arriving
+  between the two left cards laid out for tiles picked at random to be
+  drawn for a sprite that no longer had their numbers. The strip is now
+  drawn, and takes input, for the sprite it was laid out for. Verified by
+  `TestTheSpriteChangesWhileItIsDrawn`, which changes the sprite after each
+  view of it in a frame and fails on the code as it was. The view tests'
+  documents never change part-way through a frame, and the real-window
+  walk of this increment arranges a pattern, not tiles picked at random,
+  so neither met it. Other views were not checked for the same fault.
 
 ## Not in this increment
 

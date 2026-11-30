@@ -86,6 +86,13 @@ type tileStrip struct {
 	pieceCards           []pieceCard
 	pieceHeadings        []stripLabel
 	drawPiece, dropPiece *ui.Button
+	// shown is the sprite the strip was last laid out for, and laid whether
+	// it was laid out at all. The strip is drawn, and takes input, for that
+	// sprite: the window's copy can change between laying it out and
+	// drawing it, when an edit arrives, and cards laid out for tiles picked
+	// at random would then be drawn for a sprite with no weights.
+	shown art.Sprite
+	laid  bool
 }
 
 func newTileStrip() tileStrip {
@@ -102,6 +109,7 @@ func newTileStrip() tileStrip {
 		cards: nil, labels: nil, heading: image.Pt(0, 0), fieldHeading: image.Pt(0, 0),
 		piece: art.PieceAlone, pieceCards: nil, pieceHeadings: nil,
 		drawPiece: ui.NewButton("piece-draw", "Draw it by hand"), dropPiece: ui.NewButton("piece-drop", "Put together again"),
+		shown: art.OneTile(ids.ULID{}, ids.ULID{}), laid: false,
 	}
 }
 
@@ -141,7 +149,7 @@ func (t *tileStrip) clear() {
 		button.Rect = ui.Zero()
 	}
 	t.height, t.area, t.field, t.cards, t.labels = 0, ui.Zero(), ui.Zero(), nil, nil
-	t.pieceCards, t.pieceHeadings = nil, nil
+	t.pieceCards, t.pieceHeadings, t.laid = nil, nil, false
 }
 
 // flow places controls side by side from the left, starting a new line
@@ -180,6 +188,7 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	if !ok {
 		return
 	}
+	strip.shown, strip.laid = sprite, true
 	lines := flow{left: s.panelWidth() + ui.Inset, right: content.Max.X - ui.Inset, x: 0, y: stripPad, tall: 0}
 	lines.x = lines.left
 	strip.heading = image.Pt(lines.left, lines.y)
@@ -314,11 +323,13 @@ func (s *State) layoutField(lines *flow, sprite art.Sprite) {
 // card pressed to take its tile in hand, and the buttons of tiles picked at
 // random.
 func (s *State) updateStrip(input *ui.Input, ctx *frame.Context) {
+	strip := &s.strip
 	sprite, ok := s.spriteNow(ctx.Docs)
-	if !ok {
+	if !ok || !strip.laid || !sprite.Equal(strip.shown) {
+		// The sprite changed since the strip was laid out: its controls
+		// are for the sprite as it was, and wait for the next frame.
 		return
 	}
-	strip := &s.strip
 	for index, button := range strip.modes {
 		if button.Update(input) {
 			s.setArrangement(ctx, sprite, arrangements()[index])
@@ -685,10 +696,12 @@ func (s *State) deleteTiles(ctx *frame.Context, tiles []ids.ULID, gesture string
 
 // drawStrip draws the strip: its heading, the three choices as one
 // control, a pattern's size or the cards of the tiles, and the field.
-func (s *State) drawStrip(screen *ebiten.Image, docs frame.Docs) {
+func (s *State) drawStrip(screen *ebiten.Image, _ frame.Docs) {
 	strip := &s.strip
-	sprite, ok := s.spriteNow(docs)
-	if strip.area.Empty() || !ok {
+	// The strip is drawn for the sprite it was laid out for, not the
+	// window's copy read again, which an edit may have changed since.
+	sprite := strip.shown
+	if strip.area.Empty() || !strip.laid {
 		return
 	}
 	ui.FillRect(screen, strip.area, ui.ColorPage())
@@ -743,7 +756,7 @@ func (s *State) drawCards(screen *ebiten.Image, sprite art.Sprite) {
 		} else {
 			ui.StrokeRect(screen, thumb, ui.Hairline, ui.ColorRule())
 		}
-		if card.less == nil {
+		if card.less == nil || index >= len(sprite.Weights) {
 			continue
 		}
 		card.less.Draw(screen, s.theme)

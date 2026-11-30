@@ -4,9 +4,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/bradhannah/berad-engine/editor/client"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	"github.com/bradhannah/berad-engine/editor/ui"
+	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // said returns what the last command of a kind said.
@@ -178,5 +184,68 @@ func TestChangingHowTilesAreArrangedKeepsThem(t *testing.T) {
 	}
 	if sprite.Arrange != art.ArrangeRandom {
 		t.Fatalf("the last arrangement sent is %q", sprite.Arrange)
+	}
+}
+
+// changing is the window's documents with its sprite changing part-way
+// through a frame, as an edit arriving does: the first views of the sprite
+// show it as it is, and every one after shows it as it will be.
+type changing struct {
+	frame.Docs
+
+	sprite ids.ULID
+	left   int
+	after  *artplugin.SpriteDocument
+}
+
+// View shows a document, the sprite as it will be once its views as it is
+// are used up.
+func (c *changing) View(document ids.ULID, show func(client.Document)) bool {
+	if document != c.sprite {
+		return c.Docs.View(document, show)
+	}
+	if c.left > 0 {
+		c.left--
+
+		return c.Docs.View(document, show)
+	}
+
+	return c.Docs.View(document, func(held client.Document) {
+		held.Model = c.after
+		show(held)
+	})
+}
+
+// TestTheSpriteChangesWhileItIsDrawn draws a sprite whose tiles are picked
+// at random while it becomes a sprite of one tile again, the change
+// arriving after each view of it in turn: the strip is drawn for the
+// sprite it was laid out for, whichever it was. Its author found the Pixel
+// editor's tab closed by this, the cards of tiles picked at random drawn
+// for a sprite that no longer had their numbers.
+func TestTheSpriteChangesWhileItIsDrawn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.click("ui:tiles-random")
+	f.settle()
+	if !f.has("arranged:random:1") {
+		t.Fatal("the sprite's tile is picked at random")
+	}
+	one := &artplugin.SpriteDocument{Sprite: art.OneTile(tileID, ids.ULID{})}
+	for views := range 40 {
+		during := &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: one}
+		f.state.Draw(ebiten.NewImage(1200, 800), during)
+	}
+	// And the other way: one tile becoming tiles picked at random.
+	random := &artplugin.SpriteDocument{Sprite: art.Sprite{Tile: tileID, Arrange: art.ArrangeRandom, Weights: []int{1}}}
+	f.click("ui:tiles-one")
+	f.settle()
+	for views := range 40 {
+		during := &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: random}
+		f.state.Draw(ebiten.NewImage(1200, 800), during)
+		input := ui.NewInput(f.at("ui:tiles-one"))
+		input.Pressed, input.Down = true, true
+		ctx := *f.ctx
+		ctx.Docs = &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: random}
+		f.state.Update(&input, &ctx)
 	}
 }
