@@ -209,6 +209,21 @@ func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
 	return a.pictures[sprite.Tile].Image(), true
 }
 
+// chip returns the art a definition's chip shows in the list a tool paints
+// with (increment 72): its sprite's first tile, or nil for its flat colour.
+func (a *spriteArt) chip(standIn string) *ebiten.Image {
+	sprite, ok := a.shown[standIn]
+	if !ok {
+		return nil
+	}
+	picture, held := a.pictures[sprite.Tile]
+	if !held {
+		return nil
+	}
+
+	return picture.Image()
+}
+
 // imageAt returns the art that shows a stand-in on a cell: the tile of its
 // sprite that cell chooses, by the sprite's pattern or at random.
 func (a *spriteArt) imageAt(standIn string, cell Cell) (*ebiten.Image, bool) {

@@ -379,6 +379,14 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	if update.Session != nil {
 		s.heardHome(update.Session)
 	}
+	if shown, err := ids.Parse(update.Item); update.Attention && err == nil {
+		// Another window asked for a thing to be shown here, as the Map's
+		// Show in Project does (increment 72).
+		s.focus.Set(nil)
+		if !s.reveal(ctx.Docs, shown) {
+			ctx.Frame.Status("What was to be shown is no longer in the project")
+		}
+	}
 	if update.Event == nil && update.Snapshot == nil {
 		return
 	}

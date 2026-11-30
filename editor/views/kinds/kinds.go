@@ -16,26 +16,42 @@ import (
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
-// Held is a definition with the document that holds it.
+// Held is a definition with the document that holds it and the folder its
+// author keeps that in, "" at the top of the definitions.
 type Held struct {
 	Document   ids.ULID
 	Definition tiles.Definition
+	Folder     string
 }
 
-// Documents lists the project's definition documents, in the order the
-// project index lists them.
-func Documents(docs frame.Docs) []ids.ULID {
-	var listed []ids.ULID
+// entries lists the project's definition documents as the project index
+// does.
+func entries(docs frame.Docs) []project.Entry {
+	var listed []project.Entry
 	docs.View(project.IndexID(), func(document client.Document) {
 		if index, ok := document.Model.(*project.Index); ok {
-			for _, entry := range index.OfFormat(tiles.FormatName) {
-				listed = append(listed, entry.ID)
-			}
+			listed = index.OfFormat(tiles.FormatName)
 		}
 	})
 
 	return listed
 }
+
+// Documents lists the project's definition documents, in the order the
+// project index lists them.
+func Documents(docs frame.Docs) []ids.ULID {
+	listed := entries(docs)
+	documents := make([]ids.ULID, 0, len(listed))
+	for _, entry := range listed {
+		documents = append(documents, entry.ID)
+	}
+
+	return documents
+}
+
+// Arrived reports whether every definition the project index lists has
+// arrived in the window, so what is missing from All is truly gone.
+func Arrived(docs frame.Docs) bool { return len(All(docs)) == len(entries(docs)) }
 
 // Watched lists the documents a view subscribes to so as to read floors by
 // the project's definitions: each definition, and the order they are
@@ -65,13 +81,13 @@ func order(docs frame.Docs) map[string]int {
 // in the order the built-in stand-ins had; one not yet given a place comes
 // after those, in the order the project index lists it.
 func All(docs frame.Docs) []Held {
-	listed := Documents(docs)
+	listed := entries(docs)
 	held := make([]Held, 0, len(listed))
-	for _, documentID := range listed {
-		docs.View(documentID, func(document client.Document) {
+	for _, entry := range listed {
+		docs.View(entry.ID, func(document client.Document) {
 			if found, ok := document.Model.(*definition.Document); ok {
 				held = append(held, Held{
-					Document: documentID, Definition: found.Definition.Held(documentID, document.Name),
+					Document: entry.ID, Definition: found.Definition.Held(entry.ID, document.Name), Folder: entry.Folder,
 				})
 			}
 		})

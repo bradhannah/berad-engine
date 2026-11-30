@@ -142,7 +142,7 @@ func (s *State) openCueMenu(cell Cell, current string, corner image.Point, withi
 	for _, cue := range cues {
 		items = append(items, menuItem(soundCueItem+cue.ID, cue.Name, cue.ID == current))
 	}
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell}
+	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
 	s.menu.OpenAt(corner, within)
 }
 

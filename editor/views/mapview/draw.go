@@ -425,6 +425,29 @@ func (s *State) npcHint() image.Rectangle {
 // floorsHeadingTop is where the heading of the floor list starts.
 func (s *State) floorsHeadingTop() int { return s.floorList.Rect.Min.Y - headingSpace + ui.Gap }
 
+// tilesHeading is the heading over the list of what the tool in hand
+// paints with, or "" for a tool that paints with nothing.
+func (s *State) tilesHeading() string {
+	switch s.tool {
+	case ToolWalls:
+		return "DRAWING WITH"
+	case ToolSelect:
+		// The wall families are offered only while walls are selected.
+		if len(s.selected) > 0 {
+			return "CHANGE SELECTED WALLS TO"
+		}
+	case ToolNPC:
+		return "NPC TO PLACE"
+	case ToolObjects:
+		return "PLACING"
+	case ToolGround:
+		return "PAINTING WITH"
+	case ToolErase, ToolAnchor, ToolResize:
+	}
+
+	return ""
+}
+
 // drawPanel draws the tools, tiles and floors on the left.
 func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 	if s.fold.Folded {
@@ -444,29 +467,16 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 		s.theme.Heading(screen, label, ui.Inset, list.Rect.Min.Y-headingSpace+ui.Gap)
 	}
 	s.toolList.Draw(screen, s.theme)
-	tileHeading := "PAINTING WITH"
-	switch s.tool {
-	case ToolWalls:
-		tileHeading = "DRAWING WITH"
-	case ToolSelect:
-		// The wall families are offered only while walls are selected.
-		tileHeading = ""
-		if len(s.selected) > 0 {
-			tileHeading = "CHANGE SELECTED WALLS TO"
-		}
-	case ToolNPC:
-		tileHeading = "NPC TO PLACE"
-		for index, line := range s.npcHintLines() {
-			s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
-		}
-	case ToolErase, ToolAnchor, ToolResize:
-		tileHeading = ""
-	case ToolObjects:
-		tileHeading = "PLACING"
-	case ToolGround:
+	for index, line := range s.npcHintLines() {
+		s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
 	}
-	heading(tileHeading, s.tileList)
+	tilesTop := s.tileList.Rect.Min.Y
+	if !s.defs.find.Rect.Empty() {
+		tilesTop = s.defs.find.Rect.Min.Y
+	}
+	s.theme.Heading(screen, s.tilesHeading(), ui.Inset, tilesTop-headingSpace+ui.Gap)
 	s.tileList.Draw(screen, s.theme)
+	s.drawKindParts(screen)
 	heading(floorsHeading, s.floorList)
 	s.floorList.Draw(screen, s.theme)
 	s.below.Draw(window, s.theme)
@@ -594,6 +604,7 @@ func (s *State) drawCellInspector(screen *ebiten.Image, floorData *floor.Floor, 
 			line(info.help, ui.ColorMuted())
 		}
 	}
+	s.drawHand(screen, textX, textY)
 	if floorData == nil || (!s.hovering && !s.outside) {
 		return
 	}

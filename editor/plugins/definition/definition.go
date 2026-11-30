@@ -176,7 +176,7 @@ func Plugin() plugin.Plugin {
 			{Format: tiles.Format(), Decode: Decode, Layout: nil, Prepare: nil},
 			{Format: orderFormat(), Decode: DecodeOrder, Layout: nil, Prepare: nil},
 		},
-		Edits: []model.EditKind{Set{}},
+		Edits: []model.EditKind{Set{}, SetOrder{}},
 		Required: []model.RequiredDocument{
 			{ID: OrderID(), Format: OrderFormatName, Name: OrderName, Data: newOrder, ReadOnly: false},
 		},

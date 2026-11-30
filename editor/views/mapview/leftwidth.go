@@ -53,5 +53,6 @@ func (s *State) fitLists() {
 		for _, list := range []*ui.List{s.toolList, s.tileList, s.floorList} {
 			list.Rect = list.Rect.Add(image.Pt(0, before-s.lists.Offset))
 		}
+		s.shiftKindParts(image.Pt(0, before-s.lists.Offset))
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
@@ -291,5 +292,21 @@ func TestThePlayersSprite(t *testing.T) {
 	sent[0].Succeed(ids.ULID{})
 	if got := f.status(); got != "The player is shown by Lantern" {
 		t.Fatalf("status %q", got)
+	}
+}
+
+// TestTheProjectWindowShowsWhatItIsAsked shows a definition when another
+// window asks for it, as the Map's Show in Project does (increment 72): its
+// place is shown and it is selected.
+func TestTheProjectWindowShowsWhatItIsAsked(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	made := withDefinitions(f)
+	f.click("place:Zones", false)
+	f.state.Changed(client.Update{Attention: true, Item: made["Hedge"].String()}, f.ctx)
+	f.press("Shift")
+	if row, selected := f.state.SelectedRow(f.ctx.Docs); !f.has("place=Definitions") || !selected ||
+		row.Label != "Hedge" || !f.has("definition-kind=Wall") {
+		t.Fatalf("the Project window shows the definition asked for: %+v", row)
 	}
 }

@@ -3,6 +3,7 @@ package definition_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/bradhannah/berad-engine/editor/model"
@@ -81,5 +82,48 @@ func TestADefinitionKeepsItsKind(t *testing.T) {
 	read, err := definition.Decode(data)
 	if again, ok := read.(*definition.Document); err != nil || !ok || again.Definition != wall.Definition {
 		t.Fatalf("a definition saved and read: %+v %v", read, err)
+	}
+}
+
+// TestSettingTheOrderMeetsTheUndoContract sets the order definitions are
+// listed in and undoes it (increment 72), refuses an order that names one
+// twice, and moves one definition to the place of another.
+func TestSettingTheOrderMeetsTheUndoContract(t *testing.T) {
+	t.Parallel()
+	registry, err := plugin.NewRegistry(definition.Plugin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := &definition.OrderDocument{Made: true, Listed: []string{"grass", "floor", "road"}}
+	args, err := json.Marshal(definition.OrderArgs{Listed: []string{"road", "grass", "floor", "water"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.VerifyUndo(order, definition.SetOrder{}, args, registry.Edit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (definition.SetOrder{}).Apply(order, args); err != nil || !order.Made ||
+		!slices.Equal(order.Listed, []string{"road", "grass", "floor", "water"}) {
+		t.Fatalf("the order is set, and the record still says the first were made: %+v %v", order, err)
+	}
+	twice, err := json.Marshal(definition.OrderArgs{Listed: []string{"road", "road"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (definition.SetOrder{}).Apply(order, twice); !errors.Is(err, definition.ErrOrder) {
+		t.Fatalf("an order names each definition once: %v", err)
+	}
+	all := []string{"grass", "floor", "road", "water"}
+	for _, each := range []struct {
+		name, onto string
+		want       []string
+	}{
+		{"road", "floor", []string{"grass", "road", "floor", "water"}},
+		{"grass", "road", []string{"floor", "road", "grass", "water"}},
+		{"water", "water", all}, {"moss", "grass", all},
+	} {
+		if got := definition.Moved(all, each.name, each.onto); !slices.Equal(got, each.want) {
+			t.Errorf("%s moved to where %s was: %v, want %v", each.name, each.onto, got, each.want)
+		}
 	}
 }

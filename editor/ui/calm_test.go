@@ -138,3 +138,47 @@ func TestARowWithNoIDIsNotUnderThePointerByDefault(t *testing.T) {
 		t.Fatal("with the pointer over the row with no ID, that row is under it")
 	}
 }
+
+// TestAGridTakesHeadings lays a grid of chips out with headings among them:
+// a heading has a line of its own and the chips after it start a new line.
+// A grid with no headings is laid out as it always was, and a heading's
+// name never costs the grid its second column.
+func TestAGridTakesHeadings(t *testing.T) {
+	t.Parallel()
+	list := ui.NewList("tiles", "")
+	list.Rect, list.Grid = image.Rect(0, 0, 240, 400), 2
+	for _, name := range []string{"Grass", "Floor", "Road"} {
+		list.Rows = append(list.Rows, ui.NewRow(name, name))
+	}
+	const chip, gap = 30, 6
+	first, second, third := list.RowRect(0), list.RowRect(1), list.RowRect(2)
+	if first.Min.Y != 0 || second.Min.Y != 0 || second.Min.X <= first.Max.X || third.Min.Y != chip+gap ||
+		third.Min.X != first.Min.X || list.Height() != 2*chip+gap {
+		t.Fatalf("three chips fall two to a line: %v %v %v, %d tall", first, second, third, list.Height())
+	}
+	list.Rows = append(list.Rows, ui.NewHeading("folder:Outdoors", "A folder with a long name of its own"),
+		ui.NewRow("Moss", "Moss"), ui.NewRow("Sand", "Sand"), ui.NewRow("Mud", "Mud"))
+	heading, moss, sand, mud := list.RowRect(3), list.RowRect(4), list.RowRect(5), list.RowRect(6)
+	if heading.Min.Y != 2*(chip+gap) || heading.Dx() != 240 || heading.Dy() != ui.RowHeight {
+		t.Fatalf("a heading has a line of its own, the list's width: %v", heading)
+	}
+	if moss.Min.Y != heading.Max.Y || moss.Min.X != first.Min.X || sand.Min.Y != moss.Min.Y || mud.Min.Y != moss.Max.Y+gap {
+		t.Fatalf("the chips after a heading start a new line: %v %v %v", moss, sand, mud)
+	}
+	if want := mud.Max.Y; list.Height() != want {
+		t.Fatalf("the list is %d tall, want %d", list.Height(), want)
+	}
+	if !list.FitsGrid(theme(t), 2) {
+		t.Fatal("a heading's long name does not cost the grid its second column")
+	}
+	at, found := list.Locate("Mud")
+	if !found || !at.In(mud) {
+		t.Fatalf("a chip after a heading is found where it is drawn: %v", at)
+	}
+	if result := list.Update(clickAt(at)); !result.Changed || list.Selected != "Mud" {
+		t.Fatalf("a press on a chip after a heading chooses it: %+v %q", result, list.Selected)
+	}
+	if result := list.Update(clickAt(ui.Center(heading))); result.Changed || list.Selected != "Mud" {
+		t.Fatal("a heading is not chosen")
+	}
+}

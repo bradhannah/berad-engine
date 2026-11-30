@@ -143,27 +143,7 @@ func (s *State) useKinds(docs frame.Docs) {
 			}
 		})
 	}
-}
-
-// tilesFor returns the definitions a tool paints with.
-func (s *State) tilesFor(tool Tool) []tiles.Definition {
-	var offered []tiles.Definition
-	for _, definition := range s.kinds.All() {
-		switch {
-		case tool == ToolGround && definition.Layer == tiles.LayerGround,
-			(tool == ToolWalls || tool == ToolSelect) && definition.IsWall(),
-			tool == ToolObjects && definition.Layer == tiles.LayerTop && !definition.IsWall():
-			offered = append(offered, definition)
-		}
-	}
-	if tool == ToolGround {
-		offered = append(offered, tiles.Definition{
-			ID: "", Name: "Unassigned", Layer: tiles.LayerGround, Category: tiles.CategoryGround,
-			Color: s.kinds.ColorOf(""), Passable: true, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
-		})
-	}
-
-	return offered
+	s.takeDefinitions(docs)
 }
 
 type stroke struct {
@@ -297,7 +277,10 @@ type State struct {
 	kinds *tiles.Set
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
-	left      int
+	left int
+	// defs is the list's own parts for the definitions a tool paints with
+	// (increment 72).
+	defs      *kindList
 	tileList  *ui.List
 	floorList *ui.List
 	below     *ui.Toggle
@@ -351,6 +334,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
 		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
 		below:     &ui.Toggle{ID: "below", Label: "Show floor below", Rect: ui.Zero(), On: true},
@@ -376,7 +360,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 	for _, quiet := range []*ui.Button{view.deleteBtn, view.removeBn, view.clockBn, view.watchBn, view.keysBn} {
 		quiet.Quiet = true
 	}
-	view.focus.Register(view.nameField)
+	view.focus.Register(view.nameField, view.defs.find, view.defs.form.name, view.defs.form.colour)
 	view.toolList.Rows, view.toolList.InHand = toolListRows(), true
 	view.previewBn.Key = "P"
 
@@ -641,17 +625,20 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
 	s.toolList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+toolRows*ui.RowHeight)
-	rowY = s.toolList.Rect.Max.Y + panelGap + headingSpace
+	rowY = s.layoutFind(s.toolList.Rect.Max.Y + panelGap + headingSpace)
 	s.tileList.Rows = s.tileRows()
-	if s.tool == ToolSelect {
+	switch {
+	case s.tool == ToolSelect:
 		s.tileList.Selected = ""
+	case paints(s.tool):
+		s.tileList.Selected = s.tile[s.tool]
 	}
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY)
 	tilesHeight := s.layoutTiles()
 	// With no NPCs to list, the list's place holds the hint's lines.
 	tilesHeight = max(tilesHeight, ui.Gap+len(s.npcHintLines())*ui.LineHeight)
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+tilesHeight)
-	rowY = s.tileList.Rect.Max.Y + panelGap + headingSpace
+	rowY = s.layoutNew(s.tileList.Rect.Max.Y) + panelGap + headingSpace
 	s.floorList.Rows = s.floorRows(docs)
 	s.floorList.Selected = s.floor.String()
 	s.floorList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+floorRows*ui.RowHeight)
@@ -676,6 +663,8 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 		max(bodyTop(inspector), footTop(inspector)-ui.ButtonH-ui.Inset-s.previewHeight(docs)-ui.Gap))
 	s.layoutInspector()
 	s.layoutZonePalettes(docs)
+	inspector = frame.Inspector(s.size)
+	s.layoutHand(inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset)
 }
 
 // layoutTiles chooses how the list of what the tool paints with is laid
@@ -766,19 +755,8 @@ func (s *State) tileRows() []ui.Row {
 		// Select offers the wall families only for walls it has selected.
 		return nil
 	}
-	offered := s.tilesFor(s.tool)
-	rows := make([]ui.Row, 0, len(offered))
-	for index, definition := range offered {
-		swatch := ui.Hex(definition.Color)
-		row := ui.NewRow(definition.ID, chipName(definition))
-		if index < numberedTiles {
-			row.Key = strconv.Itoa(index + 1)
-		}
-		row.Swatch = &swatch
-		rows = append(rows, row)
-	}
 
-	return rows
+	return s.kindRows()
 }
 
 func (s *State) floorRows(docs frame.Docs) []ui.Row {
@@ -904,10 +882,11 @@ func (s *State) updateOver(input *ui.Input, ctx *frame.Context) bool {
 // updateFields handles the anchor's name field and save bar: Enter saves
 // the name.
 func (s *State) updateFields(input *ui.Input, ctx *frame.Context) {
-	if field, outcome := s.focus.Update(input, ctx.Clipboard); field == s.nameField &&
-		outcome == textedit.OutcomeCommit {
+	field, outcome := s.focus.Update(input, ctx.Clipboard)
+	if field == s.nameField && outcome == textedit.OutcomeCommit {
 		s.saveName(ctx)
 	}
+	s.fieldOutcome(field, outcome, ctx)
 	s.save.Unsaved = s.Unsaved(ctx.Docs)
 	switch s.save.Update(input) {
 	case ui.SaveID:
@@ -991,9 +970,8 @@ func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	}
 	for number := 1; number <= numberedTiles; number++ {
 		if input.Consume(ui.Key(strconv.Itoa(number)), ui.Plain()) {
-			offered := slices.DeleteFunc(s.tileRows(), func(row ui.Row) bool { return row.Heading })
-			if number <= len(offered) {
-				s.chooseTile(offered[number-1].ID, ctx)
+			if offered := s.numbered(); number <= len(offered) {
+				s.chooseTile(offered[number-1], ctx)
 			}
 		}
 	}
@@ -1004,6 +982,8 @@ func (s *State) setTool(tool Tool) {
 	s.toolList.Selected = string(tool)
 	s.tileList.Selected = s.tile[tool]
 	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+	s.defs.find.Field.Revert()
+	s.closeForm()
 }
 
 func (s *State) stepFloor(delta int, ctx *frame.Context) {
@@ -1033,6 +1013,7 @@ func (s *State) updatePanels(input *ui.Input, ctx *frame.Context) {
 		s.layoutWidgets(ctx.Docs)
 	}
 	s.updateLists(s.listsInput(input), ctx)
+	s.updateKindParts(s.listsInput(input), ctx)
 	s.below.Update(input)
 	if s.previewBn.Update(input) {
 		s.togglePreview(ctx)
@@ -1058,11 +1039,15 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	if s.toolList.Update(input).Changed {
 		s.setTool(Tool(s.toolList.Selected))
 	}
-	if result := s.tileList.Update(input); result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
+	result := s.tileList.Update(input)
+	if result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
 		s.chooseTile(s.tileList.Selected, ctx)
 		if s.tool == ToolSelect {
 			s.tileList.Selected = ""
 		}
+	}
+	if result.Context && result.ContextRow != "" {
+		s.openChipMenu(result.ContextRow, input.Cursor)
 	}
 	if s.floorList.Update(input).Changed {
 		if id, err := ids.Parse(s.floorList.Selected); err == nil {
@@ -1106,6 +1091,9 @@ func (s *State) updateInspectorButtons(input *ui.Input, ctx *frame.Context) {
 	if s.removeBn.Update(input) && !s.placement.IsZero() {
 		s.removePlacement(ctx)
 	}
+	if held, inHand := s.inHand(); s.defs.show.Update(input) && inHand {
+		s.showInProject(ctx, held)
+	}
 	s.updateInspect(input, ctx)
 }
 
@@ -1120,7 +1108,9 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	}
 	switch s.tool {
 	case ToolGround, ToolWalls, ToolObjects, ToolErase:
-		s.updatePaint(input, ctx, floorData, cell, onFloor)
+		if !s.takes(input, ctx, floorData, cell, onFloor) {
+			s.updatePaint(input, ctx, floorData, cell, onFloor)
+		}
 	case ToolAnchor:
 		s.updateAnchor(input, ctx, floorData, cell, onFloor)
 	case ToolNPC:
@@ -1766,6 +1756,10 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	case "tool", "tile", "npc", "floor":
 		return s.locateInLists(kind, value, docs)
 	case "ui":
+		if s.inLeftPanel(value) {
+			return s.locateInLists(kind, value, docs)
+		}
+
 		return s.locateInspector(name, value, docs)
 	case "live-npc":
 		return s.locateLiveNPC(value)
@@ -1788,6 +1782,8 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 			return s.locateTile(value)
 		case "npc":
 			return s.locateNPC(value)
+		case "ui":
+			return s.locateKindPart(value)
 		}
 
 		return s.locateFloor(value)
@@ -1894,8 +1890,10 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "floor:"):
 		return s.showsFloor(strings.TrimPrefix(state, "floor:"))
 	}
+	// What is left is a state of the list a tool paints with, or none.
+	found, _ := s.kindState(state)
 
-	return false
+	return found
 }
 
 // hasPlayerState answers "player:C,R", "remote-player:C,R" and
@@ -1980,6 +1978,9 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		return center(s.keysBn.Rect), true
 	}
 	if at, found := s.locatePreviewWidget(widget); found {
+		return at, true
+	}
+	if at, found := s.locateKindPart(widget); found {
 		return at, true
 	}
 	s.zoom.layout(s.Grid(), s.camera)

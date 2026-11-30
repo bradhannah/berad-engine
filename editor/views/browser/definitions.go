@@ -77,22 +77,7 @@ func newDefinitionPanel(theme *ui.Theme) *definitionPanel {
 }
 
 // kindName names a kind of definition.
-func kindName(kind tiles.Kind) string {
-	switch kind {
-	case tiles.KindGround:
-		return "Ground"
-	case tiles.KindWall:
-		return "Wall"
-	case tiles.KindDoor:
-		return "Door"
-	case tiles.KindStairs:
-		return "Stairs"
-	case tiles.KindPickup:
-		return "Pickup"
-	}
-
-	return "Definition"
-}
+func kindName(kind tiles.Kind) string { return definition.KindName(kind) }
 
 // definitionItems lists New ▾'s items that make a definition, one for each
 // kind, with a rule above the first.
@@ -111,15 +96,6 @@ func definitionItems() []ui.MenuItem {
 	}
 
 	return items
-}
-
-// firstColours are the flat colours a new definition is given, the first
-// that no definition has yet.
-func firstColours() []uint32 {
-	return []uint32{
-		0x8fc06a, 0xc9bd6e, 0xa8aba4, 0x5c8cc8, 0x9c4a3c, 0x6f7f96, 0x8a6a45, 0xc58f3d, 0x8e6cc9, 0x3f8f8a, 0xd9a400,
-		0xb86f8f,
-	}
 }
 
 // definitionOf reads a definition from the window's copy, known by the name
@@ -154,15 +130,7 @@ func (s *State) createDefinition(ctx *frame.Context, kind tiles.Kind) {
 			taken[held.Color] = true
 		}
 	}
-	colour := firstColours()[0]
-	for _, offered := range firstColours() {
-		if !taken[offered] {
-			colour = offered
-
-			break
-		}
-	}
-	data, err := definition.New(kind, colour).Encode()
+	data, err := definition.New(kind, definition.FreeColour(taken)).Encode()
 	if err != nil {
 		ctx.Frame.Status(err.Error())
 
