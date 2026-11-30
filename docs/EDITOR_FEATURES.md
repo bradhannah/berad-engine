@@ -382,6 +382,21 @@ under consideration), **open** (undecided).
   what it does and its sprite. Walls, and doors, stairs and pickups, have
   the same list under their own tools. See
   [increment 72](increments/0072-definitions-in-the-map.md).
+- **Agreed (2026-11-29):** **a wall is drawn as four pieces.** Of five
+  ideas drawn for walls its author chose "2 and 4 yes": the ground behind a
+  wall, and this. The four are Alone, Straight across, Straight down and
+  Cross. A cell of a wall that joins its neighbours any other way shows a
+  piece put together from their quarters: each quarter comes from the one
+  of the four that joins as that quarter does on its two sides, the same
+  corner of it. A straight or the cross not yet drawn takes its quarters
+  from Alone, so a wall with one tile looks as it always did. Any of the
+  other twelve can be drawn by hand, starting from how it was put together,
+  and is then used as drawn; Put together again drops the drawing. The
+  pieces are the tiles of a sprite of the wall's own, arranged as Wall
+  pieces in the Pixel editor, which lists all sixteen as they will look. A
+  wall's inspector counts the pieces drawn, with Open its pieces. Mirrored
+  pieces, walls set to one side of their cell and a check of the cuts are
+  left out. See [increment 73](increments/0073-a-walls-four-pieces.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

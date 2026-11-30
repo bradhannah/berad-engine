@@ -1,6 +1,6 @@
 # Increment 73: A wall's four pieces
 
-**Status:** Planned
+**Status:** Built
 
 A wall is drawn as four pieces, and the editor puts the other twelve
 together from their quarters, so a room's corners, ends and tees look right
@@ -72,21 +72,87 @@ Chosen while planning, for its author to check:
   from sixteen pictures kept for each wall, so a piece painted shows at
   once everywhere.
 
+Chosen while building, for its author to check:
+
+- **Wall pieces is a fourth choice in the Pixel editor's strip,** beside
+  One tile, A pattern and At random. A sprite of one tile becomes pieces
+  with that tile as Alone; one of several tiles is refused until the
+  others are taken away. Going back to one tile keeps the tiles.
+- **Open its pieces, on a wall shown by a sprite of one tile, makes that
+  sprite pieces** as it opens it, which undo takes back. On a wall with no
+  sprite it makes one named as the wall, of one clear tile.
+- **Drawing one of the four starts it as Alone looks,** and drawing one of
+  the twelve by hand starts it as it was put together, so no map changes
+  until the new piece is painted on. The button reads Draw it for the four
+  and Draw it by hand for the twelve.
+- **Taking one of the four away is offered too,** as Take it away: its
+  quarters come from Alone again. Alone cannot be taken away.
+- **A piece only put together cannot be painted on,** and says so. It is
+  shown fainter on the canvas.
+- **The strip names the piece in hand,** as "Corner, joins east and south
+  · put together from the four". One of the four not yet drawn is fainter
+  in the strip, and a piece drawn by hand has a dot.
+- **The pieces are listed ends, corners, then tees.**
+- **In the Map, Open its pieces is beside Show in Project** for a wall
+  that has a sprite; one with none is given its pieces from the Project
+  window.
+- **A character shown by a sprite of pieces shows Alone.**
+
+Not built, though planned:
+
+- **The ground behind a piece in the Pixel editor,** with the two grounds
+  chosen. The canvas shows the piece over its checkerboard.
+- **Copy from… and Clear this piece,** which the wireframe drew beside the
+  piece.
+
 ## Steps
 
 | Step | Builds | Done when | Status |
 | --- | --- | --- | --- |
-| 1. The rule | In the engine's `art`: a sprite arranged as pieces, which tile and which part of it each quarter of a cell shows, and a tile put together from the quarters of others | Tests of every one of the sixteen, of the fallbacks, and of a piece drawn by hand | Planned |
-| 2. Both painters | A game and the Map draw a wall's cell from its pieces by what it joins | The loading and drawing tests pass; a real-window walk reads the pieces on the Map and in a launched game | Planned |
-| 3. The edit | The edit that sets a sprite's tiles carries what each piece joins | The shared test that applying and undoing restores the same data | Planned |
-| 4. The Pixel editor | The four and the twelve in a strip, a piece drawn with its cuts and itself beside it, Draw it by hand and Put together again | View tests of each | Planned |
-| 5. The wall | The wall's inspector and the Map's say how many pieces are drawn, and Open its pieces makes or opens them | View tests | Planned |
-| 6. The words | The features entries and the vocabulary | Read against the code | Planned |
-| 7. Checks | `make check`, and the real-window suite | All pass | Planned |
+| 1. The rule | In the engine's `art`: a sprite arranged as pieces, which tile and which part of it each quarter of a cell shows, and a tile put together from the quarters of others | Tests of every one of the sixteen, of the fallbacks, and of a piece drawn by hand | Built |
+| 2. Both painters | A game and the Map draw a wall's cell from its pieces by what it joins | The loading and drawing tests pass; a real-window walk reads the pieces on the Map and in a launched game | Built |
+| 3. The edit | The edit that sets a sprite's tiles carries what each piece joins | The shared test that applying and undoing restores the same data | Built |
+| 4. The Pixel editor | The four and the twelve in a strip, a piece drawn with its cuts and itself beside it, Draw it by hand and Put together again | View tests of each | Built, without the ground behind |
+| 5. The wall | The wall's inspector and the Map's say how many pieces are drawn, and Open its pieces makes or opens them | View tests | Built |
+| 6. The words | The features entries and the vocabulary | Read against the code | Built |
+| 7. Checks | `make check`, and the real-window suite | All pass | Built, the suite not yet run |
 
 ## Step results
 
-Nothing is built yet.
+Not in a pull request yet.
+
+- **The rule:** `engine/art/pieces.go`: `ArrangePieces`, `Sprite.Pieces`,
+  `PieceTile`, `QuarterSource`, `PieceParts` and `PutTogether`. Verified by
+  `TestEveryPieceComesFromTheFour`, which names all sixteen,
+  `TestPiecesNotYetDrawnComeFromAlone`,
+  `TestAPieceIsPutTogetherPixelForPixel` and
+  `TestPiecesMustFitTheSpritesTiles`.
+- **Both painters:** `Art.Pieces` in `engine/player/art.go` with `drawTop`
+  in `engine/player/screen.go`, and `spriteArt.pieces` in
+  `editor/views/mapview/sprites.go` with `drawTop` in its `draw.go`.
+  Verified in the Map by `TestAWallShowsThePieceForWhatItJoins`. No
+  headless test reads the game's picture back; the real-window walk does,
+  in a screenshot.
+- **The edit:** `ArrangeArgs.Pieces` in `editor/plugins/art/edits.go`.
+  Verified by `TestOtherEditsMeetUndoContract`, which gives a sprite its
+  pieces, changes them and takes them away.
+- **The Pixel editor:** `editor/views/pixelview/pieces.go`. Verified by
+  `TestAWallsPiecesAreDrawnOneAtATime` and `TestPiecesStartFromOneTile`.
+- **The wall:** `editor/views/browser/pieces.go`, and the part for what is
+  in hand in `editor/views/mapview/kindlist.go`. Verified in the Project
+  window by `TestAWallsPieces`. The Map's Open its pieces has no test.
+- **The words:** the entry under Maps in
+  [the editor features](../EDITOR_FEATURES.md), and Piece in
+  [the vocabulary](../VOCABULARY.md).
+- **Checks:** `make check` passes. In a real window, `TestAWallsFourPieces`
+  opens the pieces of the sample's wall from its inspector, draws Straight
+  across red, Straight down green and Cross white, and finds on the Map a
+  run across showing Straight across, a run down showing Straight down and
+  the building's corner put together from all four; a launched game shows
+  the red and the green too, and the saved sprite holds the four. The
+  whole real-window suite has not been run on this branch yet. A piece
+  drawn by hand, and Put together again, were not walked in a real window,
+  only in the view's own tests.
 
 ## Changed after its author tried it
 

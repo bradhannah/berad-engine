@@ -135,6 +135,17 @@ func TestOtherEditsMeetUndoContract(t *testing.T) {
 			Tiles: []ids.ULID{id(1), id(2), id(3)}, Arrange: art.ArrangeRandom, Weights: []int{3, 2, 1}, Shuffle: 4,
 		})},
 		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{Tiles: []ids.ULID{id(2)}})},
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2), id(3)}, Arrange: art.ArrangePieces, Pieces: []int{10, 6},
+		})},
+	})
+	pieces := art.OneTile(id(1), id(8))
+	pieces.Arrange, pieces.More, pieces.Pieces = art.ArrangePieces, []ids.ULID{id(2)}, []int{5}
+	verify(t, &artplugin.SpriteDocument{Sprite: pieces}, []check{
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{Tiles: []ids.ULID{id(1)}})},
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2), id(4)}, Arrange: art.ArrangePieces, Pieces: []int{5, 15},
+		})},
 	})
 	verify(t, &artplugin.StandInsDocument{Sprites: art.NewStandInSprites()}, []check{
 		{artplugin.SetStandIn{}, encode(t, artplugin.StandInArgs{StandIn: "pickup.small", Sprite: id(9)})},

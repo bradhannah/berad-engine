@@ -138,6 +138,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **In hand** | What the next click will use: the tool, and for a tool that paints, the definition it paints with. The status bar and the Map's inspector say it |
 | **Kind** (of definition) | Which of the five a definition is: ground, wall, door, stairs or pickup. It is fixed when the definition is made and decides which settings it has |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
+| **Piece** (of a wall) | What a wall's cell shows for one way of joining its four neighbours; there are sixteen. Its author draws four (Alone, Straight across, Straight down, Cross) and the rest are put together from their quarters, unless drawn by hand |
 | **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
 | **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
 | **Arrangement** | How a cell chooses among a sprite's tiles (one, a pattern, at random); also the number that fixes every random pick, which Shuffle changes |
