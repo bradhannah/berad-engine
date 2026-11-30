@@ -121,3 +121,17 @@ func (s *State) ViewsJoined() (int, bool) {
 
 	return len(shown), joined
 }
+
+// ContextItems lists the open right-click menu's lines by ID, a line with a
+// rule above it marked "|".
+func (s *State) ContextItems() []string {
+	items := make([]string, 0, len(s.contextMenu.Items))
+	for _, item := range s.contextMenu.Items {
+		if item.Rule {
+			items = append(items, "|")
+		}
+		items = append(items, item.ID)
+	}
+
+	return items
+}

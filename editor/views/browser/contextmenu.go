@@ -120,20 +120,13 @@ func (s *State) openContextMenu(docs frame.Docs) {
 // heading it makes a document or a folder of that type; on a folder it makes
 // a document or a folder inside it, and renames, moves or deletes it; on a
 // document it opens it, makes another beside it, and renames, moves or
-// deletes it. Below the rows it offers everything New ▾ makes.
+// deletes it. Below the rows it offers what the place in hand holds.
 func (s *State) contextItems(docs frame.Docs, row string) []ui.MenuItem {
 	if audioItem(row) {
 		return s.audioContextItems()
 	}
 	if row == "" {
-		var items []ui.MenuItem
-		for _, item := range s.newItems(docs) {
-			if item.ID != newFloor {
-				items = append(items, item)
-			}
-		}
-
-		return items
+		return s.belowItems(docs)
 	}
 	if format := sectionFormat(row); strings.HasPrefix(row, sectionPrefix) {
 		if format == "" {
@@ -162,6 +155,50 @@ func (s *State) contextItems(docs frame.Docs, row string) []ui.MenuItem {
 	}
 
 	return s.documentItems(docs, entry)
+}
+
+// itemSection returns the section that lists what a New ▾ item makes, or
+// "" for a floor, which belongs to a zone.
+func itemSection(item string) string {
+	if format, isFolder := strings.CutPrefix(item, newFolderPrefix); isFolder {
+		return formatSection(format)
+	}
+	if _, drawn := drawnItem(item); drawn {
+		return sectionSprites
+	}
+	switch {
+	case strings.HasPrefix(item, newDefinitionPrefix):
+		return sectionDefinitions
+	case item == newZoneLoop:
+		return sectionWorkflows
+	}
+
+	return newSection(item)
+}
+
+// belowItems lists what a right-click below the rows offers (increment
+// 74): what the place in hand holds, a thing of its kind and a folder for
+// it, each made in the folder in hand. Home and a search's matches, which
+// list everything, offer everything New ▾ makes; World state and Settings,
+// where nothing is made this way, offer nothing. A floor is never offered:
+// it is added to a zone.
+func (s *State) belowItems(docs frame.Docs) []ui.MenuItem {
+	everything := s.place == placeHome || s.place == placeMatches
+	kind := kindOfPlace(s.place)
+	var items []ui.MenuItem
+	for _, item := range s.newItems(docs) {
+		if item.ID == newFloor || (!everything && (kind == "" || itemSection(item.ID) != kind)) {
+			continue
+		}
+		if !everything {
+			// One kind's lines stand together, with a rule above its
+			// folder alone.
+			item.Rule = len(items) > 0 && strings.HasPrefix(item.ID, newFolderPrefix)
+		}
+		items = append(items, item)
+	}
+
+	return items
 }
 
 func dangerous(item ui.MenuItem) ui.MenuItem {

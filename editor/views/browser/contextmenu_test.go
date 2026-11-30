@@ -2,6 +2,8 @@ package browser_test
 
 import (
 	"image"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -185,5 +187,53 @@ func TestRightClickWaitsForUnsavedChanges(t *testing.T) {
 	}
 	if row, ok := f.state.SelectedRow(f.ctx.Docs); !ok || row.Label != "Ada Clerk" {
 		t.Fatalf("Ada Clerk stays selected while the guard asks: %+v", row)
+	}
+}
+
+// TestRightClickBelowOffersWhatThePlaceHolds right-clicks the empty list in
+// each place (increment 74): a place offers its own kind of thing and its
+// folder, a folder the same, made inside it, Home everything New ▾ makes,
+// and World state and Settings nothing.
+func TestRightClickBelowOffersWhatThePlaceHolds(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withDefinitions(f)
+	for place, want := range map[string]string{
+		"Zones":     "new-zone | new-folder-zone",
+		"Workflows": "new-workflow new-zone-loop | new-folder-workflow",
+		"NPCs":      "new-npc | new-folder-npc",
+		"Sprites":   "new-sprite | new-folder-sprite",
+		"Palettes":  "new-palette | new-folder-palette",
+		"Templates": "new-template | new-folder-template",
+		"Definitions": "new-definition:ground new-definition:wall new-definition:door new-definition:stairs " +
+			"new-definition:pickup | new-folder-definition",
+		"Lights": "new-sprite | new-folder-sprite",
+	} {
+		f.click("place:"+place, false)
+		f.rightClickBelow()
+		if got := strings.Join(f.state.ContextItems(), " "); got != want {
+			t.Errorf("%s offers %q, want %q", place, got, want)
+		}
+		f.keys("Escape")
+	}
+	f.click("place:Lights", false)
+	f.rightClickBelow()
+	f.click("menu:new-sprite", false)
+	if made := f.requests.Of(project.CreateEdit); len(made) != 1 {
+		t.Fatalf("a sprite is made from a folder's menu: %+v", made)
+	}
+	f.keys("Escape")
+	f.click("place:Home", false)
+	f.rightClickBelow()
+	if got := f.state.ContextItems(); len(got) < 20 || slices.Contains(got, "new-floor") {
+		t.Fatalf("Home offers everything New makes but a floor: %v", got)
+	}
+	f.keys("Escape")
+	for _, place := range []string{"World state", "Settings"} {
+		f.click("place:"+place, false)
+		f.rightClickBelow()
+		if _, open := f.state.Locate("menu:new-zone", f.ctx.Docs); open {
+			t.Fatalf("%s offers nothing to make", place)
+		}
 	}
 }

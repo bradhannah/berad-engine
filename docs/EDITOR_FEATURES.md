@@ -279,6 +279,13 @@ under consideration), **open** (undecided).
 - **Agreed:** right-clicking in the project browser makes documents and
   folders where the click landed: a section heading makes them at the top
   of its section, a folder inside it, and a document beside it.
+- **Agreed (2026-11-29):** a right-click in the **empty part of the list
+  offers what the place in hand holds,** not everything. Its author said:
+  "I would prefer it is context sensitive to our project resource
+  selection." A place that lists one kind offers that kind and its folder,
+  made in the folder in hand; Home and a search's matches offer everything
+  New ▾ makes; World state and Settings offer nothing. New ▾ is unchanged.
+  See [increment 74](increments/0074-a-right-click-for-the-place.md).
 
 ## Maps and tiles
 
