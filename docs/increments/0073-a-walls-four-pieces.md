@@ -196,6 +196,12 @@ confirmed by him. Where these differ from what is chosen above, these hold.
   straight away. `make check` passes. The whole real-window suite passed
   on the code before these changes and has not been run since, at its
   author's word: he tries it first.
+- **A wall's pieces made before that day are given what they lack.** Its
+  author asked of one, "Why doesn't 'Straight Across' not let me edit it?"
+  Its sprite held only Alone and Cross, and the editor still waited for a
+  button, Start it, before it could be painted. Taking one of the four in
+  hand now gives it its tile, empty, in one step, and there is no button.
+  Verified by `TestAWallMadeBeforeIsGivenTheFour`.
 - **Not built:** the wireframe's small plan of where the piece in hand
   goes, and a switch for the guide.
 

@@ -8,6 +8,8 @@ import (
 
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // TestTheFourPiecesAreYoursToDraw makes a sprite a wall's pieces
@@ -112,5 +114,36 @@ func TestPiecesStartFromOneTile(t *testing.T) {
 	if got := f.status(); len(f.requests.Commands) != before ||
 		got != "Refused: A wall's pieces start from one tile, the piece that joins nothing: take the others away first" {
 		t.Fatalf("a sprite of several tiles cannot become a wall's pieces: %q", got)
+	}
+}
+
+// TestAWallMadeBeforeIsGivenTheFour opens a wall's pieces made before each
+// of the four had a tile from the start, holding only Alone: taking
+// Straight across in hand gives it its tile, empty, in one step, and it is
+// painted straight away. Its author found one he could not paint on.
+func TestAWallMadeBeforeIsGivenTheFour(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	before := art.OneTile(tileID, ids.ULID{})
+	before.Arrange = art.ArrangePieces
+	f.docs.Put(spriteID, "Lantern", &artplugin.SpriteDocument{Sprite: before})
+	f.settle()
+	if !f.has("arranged:pieces:1") {
+		t.Fatal("the sprite holds only Alone")
+	}
+	sent := len(f.requests.Commands)
+	f.click("piece:10")
+	f.settle()
+	made := f.requests.Commands[sent:]
+	if _, button := f.state.Locate("ui:piece-draw", f.ctx.Docs); button || len(made) != 2 ||
+		made[0].Command.Edit != project.CreateEdit || made[1].Command.Edit != artplugin.ArrangeEdit ||
+		made[1].Command.Says != "Started Straight across of Lantern, empty" || !f.has("piece:10=empty") {
+		t.Fatalf("taking Straight across in hand gives it an empty tile, with no button: %+v", made)
+	}
+	f.click("swatch:gloomy / grey 5")
+	f.drag("pixel:5,1")
+	f.settle()
+	if !f.has("pixel:5,1:gloomy / grey 5") || !f.has("piece:10=drawn") {
+		t.Fatal("it is painted straight away")
 	}
 }

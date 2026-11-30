@@ -212,15 +212,14 @@ func (s *State) layoutPieces(lines *flow, sprite art.Sprite) {
 		strip.pieceCards = append(strip.pieceCards, pieceCard{joins: joins, rect: lines.next(cardWidth, cardThumb), name: ""})
 	}
 	lines.newline()
-	four := art.IsOfTheFour(strip.piece)
+	// The buttons are for the twelve alone: one of the four is always its
+	// author's to paint, with nothing to press first.
 	switch state := s.stateOf(sprite, strip.piece); {
-	case state == stateTogether && four:
-		strip.drawPiece.Label = "Start it"
-		strip.drawPiece.Rect = lines.next(pieceButtonW, ui.ButtonH)
+	case art.IsOfTheFour(strip.piece):
 	case state == stateTogether:
 		strip.drawPiece.Label = "Draw it by hand"
 		strip.drawPiece.Rect = lines.next(pieceButtonW, ui.ButtonH)
-	case !four:
+	default:
 		strip.dropPiece.Label = "Put together again"
 		strip.dropPiece.Rect = lines.next(pieceButtonW, ui.ButtonH)
 	}
@@ -258,9 +257,16 @@ func (s *State) updatePieces(input *ui.Input, ctx *frame.Context, sprite art.Spr
 		return
 	}
 	for _, card := range strip.pieceCards {
-		if input.Pressed && input.Cursor.In(card.rect) {
-			strip.piece = card.joins
-			s.syncPiece(sprite)
+		if !input.Pressed || !input.Cursor.In(card.rect) {
+			continue
+		}
+		strip.piece = card.joins
+		s.syncPiece(sprite)
+		if _, held := sprite.PieceTile(card.joins); !held && art.IsOfTheFour(card.joins) {
+			// A sprite made before each of the four had a tile from the
+			// start is given the one it lacks, empty, as it is taken in
+			// hand: one of the four is never waited for.
+			s.drawByHand(ctx, sprite)
 		}
 	}
 }
