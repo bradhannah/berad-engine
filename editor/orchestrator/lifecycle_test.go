@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -356,6 +357,9 @@ func TestDuplicateFilesResolveToTheNewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	documents, err := orch.Documents()
+	documents = slices.DeleteFunc(documents, func(each orchestrator.DocumentInfo) bool {
+		return each.Format != floor.FormatName
+	})
 	if err != nil || len(documents) != 1 || documents[0].Name != "Renamed" || documents[0].Revision != 7 {
 		t.Fatalf("documents %+v %v", documents, err)
 	}

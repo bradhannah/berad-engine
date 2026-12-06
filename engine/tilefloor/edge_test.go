@@ -85,7 +85,7 @@ func TestWhichNeighboursAreMoreOfAGround(t *testing.T) {
 			[...]tiles.Mask{allNorthWest, allNorthEast, allSouthWest, tiles.South | tiles.East}},
 		{"a cell off the floor", -1, 0, [tilefloor.Quarters]tiles.Mask{}},
 	} {
-		if got := floor.GroundJoins(check.col, check.row); got != check.want {
+		if got := floor.GroundJoins(tilefloor.LayerGround, check.col, check.row); got != check.want {
 			t.Errorf("%s: joins %08b, want %08b", check.name, got, check.want)
 		}
 	}
@@ -101,64 +101,84 @@ func TestWhichNeighboursAreMoreOfAGround(t *testing.T) {
 func TestAGroundRunsUpToAWallThatShowsIt(t *testing.T) {
 	t.Parallel()
 	floor := walled(t)
-	const grass, water = "grass", "water"
 	all := [tilefloor.Quarters]tiles.Mask{allNorthWest, allNorthEast, allSouthWest, allSouthEast}
 	for _, check := range []struct {
 		name     string
 		col, row int
 		want     [tilefloor.Quarters]tiles.Mask
-		under    [tilefloor.Quarters]string
 	}{
-		{"the pond beside the middle of the run", 3, 2, all, [...]string{water, water, water, water}},
-		{"the grass on the run's other side", 5, 2, all, [...]string{grass, grass, grass, grass}},
-		{"the pond's corner by the run's end", 3, 1,
-			[...]tiles.Mask{tiles.West, 0, allSouthWest, allSouthEast}, [...]string{grass, grass, water, water}},
+		{"the pond beside the middle of the run", 3, 2, all},
+		{"the grass on the run's other side", 5, 2, all},
+		{"the pond's corner by the run's end", 3, 1, [...]tiles.Mask{tiles.West, 0, allSouthWest, allSouthEast}},
 	} {
-		if got := floor.GroundJoins(check.col, check.row); got != check.want {
+		if got := floor.GroundJoins(tilefloor.LayerGround, check.col, check.row); got != check.want {
 			t.Errorf("%s: joins %08b, want %08b", check.name, got, check.want)
-		}
-		if got := floor.GroundUnder(check.col, check.row); got != check.under {
-			t.Errorf("%s: under %q, want %q", check.name, got, check.under)
 		}
 	}
 }
 
-// TestTheGroundUnderAnEdge: under each quarter of a cell, where its
-// ground's piece is clear, the nearest ground that is not its own shows:
-// above or below, then beside, then at the corner; its own where all three
-// are more of it; and nothing beside unassigned ground.
-func TestTheGroundUnderAnEdge(t *testing.T) {
-	t.Parallel()
-	floor := pond(t)
-	const grass, water = "grass", "water"
-	for _, check := range []struct {
-		name     string
-		col, row int
-		want     [tilefloor.Quarters]string
-	}{
-		{"the pond's middle shows only itself", 2, 2, [...]string{water, water, water, water}},
-		{"its top-left corner", 1, 1, [...]string{grass, grass, grass, water}},
-		{"its top bank", 2, 1, [...]string{grass, grass, water, water}},
-		{"its bottom bank, unassigned below it", 2, 3, [...]string{water, water, "", ""}},
-		{"its bottom-left corner", 1, 3, [...]string{grass, water, grass, grass}},
-		{"its right bank, by the wall, has the grass behind the wall under it", 3, 2,
-			[...]string{water, grass, water, grass}},
-		{"grass beside the pond has water under its edge", 0, 2, [...]string{grass, water, grass, water}},
-	} {
-		if got := floor.GroundUnder(check.col, check.row); got != check.want {
-			t.Errorf("%s: under %q, want %q", check.name, got, check.want)
+// over returns a floor of grass, six cells by five, with the pond's water
+// on the second ground layer and the grass left under it, and a wall
+// standing on the grass at 4,2: the pond as increment 78 has it painted.
+func over(t *testing.T) *tilefloor.Floor {
+	t.Helper()
+	floor, err := tilefloor.New(6, 5, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for row := 1; row <= 3; row++ {
+		for col := 1; col <= 3; col++ {
+			if _, err := floor.SetGroundOn(tilefloor.SecondGround, col, row, "water"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	whole := floor.UnderParts(2, 2, image.Rect(0, 0, 48, 48), 24)
-	if len(whole) != 1 || whole[0].Ground != water || whole[0].Rect != image.Rect(0, 0, 48, 48) {
-		t.Errorf("the middle's under is %v, want one part of water", whole)
+	setTop(t, floor, 4, 2, "wall")
+
+	return floor
+}
+
+// TestAGroundHasItsEdgeOnItsOwnLayer holds the floor's half of increment
+// 78: more of a ground is more of it on the same layer. Water painted over
+// grass has its bank where the water stops, and the grass under it, more
+// grass all round, has no edge at all, so it shows through the bank. A
+// layer the floor holds nothing on joins nothing.
+func TestAGroundHasItsEdgeOnItsOwnLayer(t *testing.T) {
+	t.Parallel()
+	floor := over(t)
+	all := [tilefloor.Quarters]tiles.Mask{allNorthWest, allNorthEast, allSouthWest, allSouthEast}
+	for _, check := range []struct {
+		name     string
+		layer    string
+		col, row int
+		want     [tilefloor.Quarters]tiles.Mask
+	}{
+		{"the pond's middle", tilefloor.SecondGround, 2, 2, all},
+		{"its top-left corner", tilefloor.SecondGround, 1, 1, [...]tiles.Mask{0, tiles.East, tiles.South, allSouthEast}},
+		{"the grass under that corner", tilefloor.LayerGround, 1, 1, all},
+		{"its right bank, beside a wall with no water behind it", tilefloor.SecondGround, 3, 2,
+			[...]tiles.Mask{allNorthWest, tiles.North, allSouthWest, tiles.South}},
+		{"a layer the floor holds nothing on", "ground-9", 2, 2, [tilefloor.Quarters]tiles.Mask{}},
+	} {
+		if got := floor.GroundJoins(check.layer, check.col, check.row); got != check.want {
+			t.Errorf("%s: joins %08b, want %08b", check.name, got, check.want)
+		}
 	}
-	quartered := floor.UnderParts(1, 1, image.Rect(0, 0, 48, 48), 24)
-	if len(quartered) != tilefloor.Quarters {
-		t.Fatalf("%d parts under a corner", len(quartered))
+	setTop(t, floor, 4, 1, "wall")
+	setTop(t, floor, 4, 3, "wall")
+	if got := floor.GroundJoins(tilefloor.SecondGround, 3, 2); got != all {
+		t.Errorf("beside the middle of a run of wall the water has no edge: %08b", got)
 	}
-	last := quartered[tilefloor.SouthEast]
-	if last.Ground != water || last.Rect != image.Rect(24, 24, 48, 48) || last.Source != image.Rect(12, 12, 24, 24) {
-		t.Errorf("the corner's inner quarter is %v", last)
+	const grass, water = "grass", "water"
+	if got := floor.GroundBehind(tilefloor.SecondGround, 4, 2); got != [...]string{water, "", water, ""} {
+		t.Errorf("behind the run the second layer shows water on the pond's side only: %q", got)
+	}
+	if got := floor.GroundBehind(tilefloor.LayerGround, 4, 2); got != [...]string{grass, grass, grass, grass} {
+		t.Errorf("behind the run the first layer shows the grass either side: %q", got)
+	}
+	parts := floor.GroundParts(tilefloor.SecondGround, 4, 2, image.Rect(0, 0, 48, 48), 24)
+	if len(parts) != tilefloor.Quarters || parts[tilefloor.SouthWest].Ground != water ||
+		parts[tilefloor.SouthWest].Rect != image.Rect(0, 24, 24, 48) || parts[tilefloor.SouthEast].Ground != "" {
+		t.Errorf("the wall's cell is drawn by quarter on the second layer: %v", parts)
 	}
 }

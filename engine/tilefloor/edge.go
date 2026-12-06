@@ -7,11 +7,13 @@ import (
 )
 
 // A ground's edge (increment 77). A ground drawn as pieces, such as water,
-// shows an edge where it meets another ground. The floor says, for each
-// quarter of a cell, which of the three neighbours it looks at are more of
-// its ground, and which ground shows under it where its piece is clear.
-// Which piece a quarter shows is the art's to say: see
-// art.GroundQuarterParts.
+// shows an edge where it meets anything but more of itself on its own
+// layer. The floor says, for each quarter of a cell, which of the three
+// neighbours it looks at are more of its ground. Which piece a quarter
+// shows is the art's to say: see art.GroundQuarterParts. What shows under
+// an edge is not worked out (increment 78): a floor's ground layers are
+// drawn lowest first, so where a piece is clear the layers below show, and
+// where they hold nothing, nothing does.
 
 // neighbour is a cell beside a quarter of another: the quarter of it that
 // touches that quarter, and the side of the other cell it is on.
@@ -61,42 +63,44 @@ func (q Quarter) neighbours(col, row int) [3]neighbour {
 	}
 }
 
-// shown returns the ground a cell shows in one of its quarters, and
-// whether the cell is on the floor: its own, or behind a wall the ground of
-// a cell beside it (see Behind).
-func (f *Floor) shown(beside neighbour) (string, bool) {
+// shown returns the ground of one ground layer a cell shows in one of its
+// quarters, and whether the cell is on the floor: its own, or behind a wall
+// the ground of a cell beside it (see Behind).
+func (f *Floor) shown(layer string, beside neighbour) (string, bool) {
 	if !f.In(beside.cell.X, beside.cell.Y) {
 		return "", false
 	}
 
-	return f.GroundBehind(beside.cell.X, beside.cell.Y)[beside.quarter], true
+	return f.GroundBehind(layer, beside.cell.X, beside.cell.Y)[beside.quarter], true
 }
 
 // moreOfGround reports whether a neighbour counts as more of a ground,
-// where it touches the quarter that asks: it shows the same ground there.
+// where it touches the quarter that asks: it shows the same ground there,
+// on the same layer.
 // A cell with a wall on it shows the ground behind the wall, which may be
 // this ground on one side of it and another on the other, so a ground runs
 // up to a wall only where it shows behind it. A cell off the floor counts
 // too, so a ground runs off a map's edge.
-func (f *Floor) moreOfGround(ground string, beside neighbour) bool {
-	shown, onFloor := f.shown(beside)
+func (f *Floor) moreOfGround(layer, ground string, beside neighbour) bool {
+	shown, onFloor := f.shown(layer, beside)
 
 	return !onFloor || shown == ground
 }
 
 // GroundJoins returns, for each quarter of a cell, which of the three
-// neighbours it looks at count as more of the cell's ground: the side above
-// or below, the side beside and the corner between them. A cell off the
-// floor joins nothing.
-func (f *Floor) GroundJoins(col, row int) [Quarters]tiles.Mask {
+// neighbours it looks at count as more of the ground the cell holds on one
+// ground layer: the side above or below, the side beside and the corner
+// between them. A cell off the floor joins nothing.
+func (f *Floor) GroundJoins(layer string, col, row int) [Quarters]tiles.Mask {
 	var joins [Quarters]tiles.Mask
-	if !f.In(col, row) {
+	cells := f.cells(layer)
+	if !f.In(col, row) || cells == nil {
 		return joins
 	}
-	ground := f.ground[f.offset(col, row)]
+	ground := cells[f.offset(col, row)]
 	for quarter := range Quarter(Quarters) {
 		for _, beside := range quarter.neighbours(col, row) {
-			if f.moreOfGround(ground, beside) {
+			if f.moreOfGround(layer, ground, beside) {
 				joins[quarter] |= beside.side
 			}
 		}
@@ -105,41 +109,6 @@ func (f *Floor) GroundJoins(col, row int) [Quarters]tiles.Mask {
 	return joins
 }
 
-// GroundUnder returns the ground that shows under each quarter of a cell
-// where the piece of its own ground is clear: what the nearest neighbour
-// that is not more of its own shows where it touches the quarter, the one
-// above or below it, failing that the one beside it, failing that the one
-// at its corner. A quarter with more of its own ground at all three shows
-// its own. Unassigned ground is a ground like any other, so a quarter
-// beside it shows nothing under its edge.
-func (f *Floor) GroundUnder(col, row int) [Quarters]string {
-	var grounds [Quarters]string
-	if !f.In(col, row) {
-		return grounds
-	}
-	own := f.ground[f.offset(col, row)]
-	for quarter := range Quarter(Quarters) {
-		grounds[quarter] = own
-		for _, beside := range quarter.neighbours(col, row) {
-			if shown, onFloor := f.shown(beside); onFloor && shown != own {
-				grounds[quarter] = shown
-
-				break
-			}
-		}
-	}
-
-	return grounds
-}
-
-// UnderParts returns the ground that shows under a cell's own where its
-// piece is clear, for a cell drawn over rect whose art is tile pixels
-// across: one ground under all of it, or a quarter each. See GroundUnder.
-// The editor's Map and a game both draw from it, so they show the same.
-func (f *Floor) UnderParts(col, row int, rect image.Rectangle, tile int) []GroundPart {
-	return groundParts(f.GroundUnder(col, row), rect, tile)
-}
-
-// Open reports whether a cell is on the floor with no wall on it: a cell
-// that shows its own ground, edge and all.
+// Open reports whether a cell is on the floor with neither a wall nor a
+// door on it: a cell that shows its own grounds, edges and all.
 func (f *Floor) Open(col, row int) bool { return f.open(image.Pt(col, row)) }

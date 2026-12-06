@@ -1,6 +1,6 @@
 // Package tilefloor is the editor half of the tile floor feature: its document
-// type, painting either layer, resizing, and adding, changing and removing
-// anchors.
+// type, painting any layer of its cells, resizing, and adding, changing and
+// removing anchors; and the list of layers every project holds.
 package tilefloor
 
 import (
@@ -31,10 +31,13 @@ const (
 	UpdateAnchorEdit = "tilefloor.anchor.update"
 )
 
-// Layer names used in paint arguments.
+// Layer names used in paint arguments: the first ground layer, the layer of
+// walls, doors and stairs, and the layer of pickups. Any other name is
+// another ground layer's ID (increment 78).
 const (
-	LayerGround = "ground"
-	LayerTop    = "top"
+	LayerGround = floor.LayerGround
+	LayerTop    = floor.LayerTop
+	LayerThings = floor.LayerThings
 )
 
 // MaxCells bounds the cells one paint command may change.
@@ -179,19 +182,15 @@ func (Paint) Apply(document model.Document, args json.RawMessage) (model.Applied
 		if !floorDoc.Floor.In(cell.Col, cell.Row) {
 			return model.Applied{}, fmt.Errorf("%w: (%d, %d) is outside the floor", model.ErrArgs, cell.Col, cell.Row)
 		}
-		if cell.Layer != LayerGround && cell.Layer != LayerTop {
-			return model.Applied{}, fmt.Errorf("%w: layer %q", model.ErrArgs, cell.Layer)
-		}
+	}
+	if err := checkLayers(floorDoc.Floor, paint.Cells); err != nil {
+		return model.Applied{}, err
 	}
 
 	inverse := make([]Cell, 0, len(paint.Cells))
 	touched := make([]string, 0, len(paint.Cells))
 	for _, cell := range paint.Cells {
-		set := floorDoc.Floor.SetGround
-		if cell.Layer == LayerTop {
-			set = floorDoc.Floor.SetTop
-		}
-		previous, err := set(cell.Col, cell.Row, cell.Tile)
+		previous, err := floorDoc.Floor.SetOn(cell.Layer, cell.Col, cell.Row, cell.Tile)
 		if err != nil {
 			return model.Applied{}, fmt.Errorf("paint after validation: %w", err)
 		}
@@ -205,6 +204,30 @@ func (Paint) Apply(document model.Document, args json.RawMessage) (model.Applied
 	}
 
 	return model.Applied{Inverse: inverseArgs, InverseEdit: "", Touched: touched, Covers: nil}, nil
+}
+
+// checkLayers reports cells a floor cannot take: one on a layer whose ID no
+// layer can have, or grounds on more ground layers than a project may have.
+// It is asked before any cell is changed, so a paint changes every cell or
+// none.
+func checkLayers(target *floor.Floor, cells []Cell) error {
+	rows := target.Rows()
+	const fixed = 2
+	grounds := len(rows) - fixed
+	for _, cell := range cells {
+		if err := floor.CheckLayer(cell.Layer); err != nil {
+			return fmt.Errorf("%w: layer %q", model.ErrArgs, cell.Layer)
+		}
+		if cell.Tile == "" || !floor.IsGroundLayer(cell.Layer) || slices.Contains(rows, cell.Layer) {
+			continue
+		}
+		rows = append(rows, cell.Layer)
+		if grounds++; grounds > floor.MaxGroundLayers {
+			return fmt.Errorf("%w: a floor holds at most %d ground layers", model.ErrArgs, floor.MaxGroundLayers)
+		}
+	}
+
+	return nil
 }
 
 // Bounds is a floor's extent: its top-left cell and its size.
@@ -226,7 +249,8 @@ func BoundsOf(rect image.Rectangle) Bounds {
 }
 
 // ResizeArgs changes a floor's bounds, adding or removing rows and columns on
-// any side. Added cells get Ground and nothing on top; then Cells, Anchors,
+// any side. Added cells get Ground on the first ground layer and nothing
+// else; then Cells, which may be on any layer, Anchors,
 // Placements, Sounds and Portals, which must lie in added cells, are put
 // back. Undo uses them to restore what a resize removed.
 type ResizeArgs struct {
@@ -268,12 +292,11 @@ func (Resize) Apply(document model.Document, args json.RawMessage) (model.Applie
 	if _, err := working.Resize(next, resize.Ground); err != nil {
 		return model.Applied{}, fmt.Errorf("%w: %w", model.ErrArgs, err)
 	}
+	if err := checkLayers(working, resize.Cells); err != nil {
+		return model.Applied{}, err
+	}
 	for _, cell := range resize.Cells {
-		set := working.SetGround
-		if cell.Layer == LayerTop {
-			set = working.SetTop
-		}
-		if _, err := set(cell.Col, cell.Row, cell.Tile); err != nil {
+		if _, err := working.SetOn(cell.Layer, cell.Col, cell.Row, cell.Tile); err != nil {
 			return model.Applied{}, fmt.Errorf("restore after validation: %w", err)
 		}
 	}
@@ -287,7 +310,8 @@ func (Resize) Apply(document model.Document, args json.RawMessage) (model.Applie
 	floorDoc.Floor = working
 
 	return model.Applied{
-		Inverse: inverseArgs, InverseEdit: "", Touched: resizeTouched(old, next, inverse, resize), Covers: nil,
+		Inverse: inverseArgs, InverseEdit: "", Touched: resizeTouched(old, next, working.Rows(), inverse, resize),
+		Covers: nil,
 	}, nil
 }
 
@@ -336,11 +360,11 @@ func checkResize(old, next image.Rectangle, resize ResizeArgs) error {
 
 		return cell.In(next) && !cell.In(old)
 	}
-	if len(resize.Cells) > 2*MaxResizeCells {
+	if len(resize.Cells) > floor.MaxLayers*MaxResizeCells {
 		return fmt.Errorf("%w: %d restored cells", model.ErrArgs, len(resize.Cells))
 	}
 	for _, cell := range resize.Cells {
-		if !added(cell.Col, cell.Row) || (cell.Layer != LayerGround && cell.Layer != LayerTop) {
+		if !added(cell.Col, cell.Row) {
 			return fmt.Errorf("%w: restored cell %+v is not a new cell", model.ErrArgs, cell)
 		}
 	}
@@ -392,30 +416,20 @@ func cellsOutside(from, other image.Rectangle) []image.Point {
 }
 
 // resizeInverse returns the resize that undoes resizing current to next: back
-// to the current bounds, with the most common removed ground as the fill and
-// every other removed tile, anchor and placement restored.
+// to the current bounds, with the most common removed ground of the first
+// ground layer as the fill and every other removed tile, on every layer,
+// and every removed anchor and placement restored.
 func resizeInverse(current *floor.Floor, next image.Rectangle) ResizeArgs {
 	removed := cellsOutside(current.Bounds(), next)
-	counts := map[string]int{}
-	for _, cell := range removed {
-		ground, _ := current.Ground(cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
-		counts[ground]++
-	}
-	fill, best := "", 0
-	for ground, count := range counts {
-		if count > best || (count == best && cmp.Less(ground, fill)) {
-			fill, best = ground, count
-		}
-	}
+	fill := commonGround(current, removed)
 	var cells []Cell
+	rows := current.Rows()
 	for _, cell := range removed {
-		ground, _ := current.Ground(cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
-		top, _ := current.Top(cell.X, cell.Y)       //nolint:errcheck // The cell is on the floor.
-		if ground != fill {
-			cells = append(cells, Cell{Col: cell.X, Row: cell.Y, Layer: LayerGround, Tile: ground})
-		}
-		if top != "" {
-			cells = append(cells, Cell{Col: cell.X, Row: cell.Y, Layer: LayerTop, Tile: top})
+		for _, layer := range rows {
+			tile, _ := current.On(layer, cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
+			if layer == LayerGround && tile != fill || layer != LayerGround && tile != "" {
+				cells = append(cells, Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+			}
 		}
 	}
 	inverse := ResizeArgs{
@@ -437,6 +451,24 @@ func resizeInverse(current *floor.Floor, next image.Rectangle) ResizeArgs {
 	return inverse
 }
 
+// commonGround returns the ground most of the cells hold on the first
+// ground layer, the first by name among equals.
+func commonGround(current *floor.Floor, cells []image.Point) string {
+	counts := map[string]int{}
+	for _, cell := range cells {
+		ground, _ := current.GroundOn(LayerGround, cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
+		counts[ground]++
+	}
+	fill, best := "", 0
+	for ground, count := range counts {
+		if count > best || (count == best && cmp.Less(ground, fill)) {
+			fill, best = ground, count
+		}
+	}
+
+	return fill
+}
+
 // removedMarks lists the sounds and portals a resize to next takes off a
 // floor, each with its place in its stored order, for putting them back.
 func removedMarks(current *floor.Floor, next image.Rectangle) ([]AddSoundArgs, []AddPortalArgs) {
@@ -456,13 +488,16 @@ func removedMarks(current *floor.Floor, next image.Rectangle) ([]AddSoundArgs, [
 	return sounds, portals
 }
 
-// resizeTouched lists what a resize changes: the bounds, both layers of every
-// cell added or removed, and every anchor and placement removed or restored.
-func resizeTouched(old, next image.Rectangle, inverse, resize ResizeArgs) []string {
+// resizeTouched lists what a resize changes: the bounds, every layer the
+// floor holds cells for of every cell added or removed, and every anchor
+// and placement removed or restored.
+func resizeTouched(old, next image.Rectangle, rows []string, inverse, resize ResizeArgs) []string {
 	touched := []string{BoundsKey}
 	for _, cells := range [][]image.Point{cellsOutside(old, next), cellsOutside(next, old)} {
 		for _, cell := range cells {
-			touched = append(touched, CellKey(LayerGround, cell.X, cell.Y), CellKey(LayerTop, cell.X, cell.Y))
+			for _, layer := range rows {
+				touched = append(touched, CellKey(layer, cell.X, cell.Y))
+			}
 		}
 	}
 	for _, anchors := range [][]AddAnchorArgs{inverse.Anchors, resize.Anchors} {
@@ -654,14 +689,20 @@ func (UpdateAnchor) Apply(document model.Document, args json.RawMessage) (model.
 // Plugin returns the tile floor plug-in.
 func Plugin() plugin.Plugin {
 	return plugin.Plugin{
-		Name:      PluginName,
-		Documents: []model.DocumentType{{Format: floor.Format(), Decode: Decode, Layout: nil, Prepare: nil}},
+		Name: PluginName,
+		Documents: []model.DocumentType{
+			{Format: floor.Format(), Decode: Decode, Layout: nil, Prepare: nil},
+			{Format: floor.LayersFormat(), Decode: DecodeLayers, Layout: nil, Prepare: nil},
+		},
 		Edits: []model.EditKind{
 			Paint{}, Resize{}, AddAnchor{}, RemoveAnchor{}, UpdateAnchor{},
 			AddPlacement{}, RemovePlacement{}, UpdatePlacement{}, AddSound{}, RemoveSound{}, UpdateSound{},
 			AddPortal{}, RemovePortal{}, UpdatePortal{},
 		},
-		Required: nil,
+		Required: []model.RequiredDocument{{
+			ID: floor.LayersID(), Format: floor.LayersFormatName, Name: floor.LayersName,
+			Data: floor.StartingLayers().Encode, ReadOnly: false,
+		}},
 		Starters: nil,
 	}
 }

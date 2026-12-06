@@ -86,16 +86,5 @@ func floorShows(docs frame.Docs, floorID ids.ULID, standIn string) bool {
 }
 
 func holds(grid *floor.Floor, standIn string) bool {
-	bounds := grid.Bounds()
-	for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
-		for col := bounds.Min.X; col < bounds.Max.X; col++ {
-			ground, groundErr := grid.Ground(col, row)
-			top, topErr := grid.Top(col, row)
-			if (groundErr == nil && ground == standIn) || (topErr == nil && top == standIn) {
-				return true
-			}
-		}
-	}
-
-	return false
+	return standIn != "" && grid.Counts()[standIn] > 0
 }

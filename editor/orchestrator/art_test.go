@@ -126,8 +126,8 @@ func TestOlderProjectGetsItsArtDocuments(t *testing.T) {
 				t.Fatalf("%s: found %q among %+v", name, found[fixed], documents)
 			}
 		}
-		if len(documents) != 4 {
-			t.Fatalf("the floor and three art documents, each once: %+v", documents)
+		if len(documents) != 5 {
+			t.Fatalf("the floor, the layers and three art documents, each once: %+v", documents)
 		}
 		if err := orch.Close(); err != nil {
 			t.Fatal(err)

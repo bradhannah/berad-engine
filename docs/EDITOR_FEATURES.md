@@ -324,7 +324,9 @@ under consideration), **open** (undecided).
   outside's ground on their outer half and the room's floor on their inner
   half, and a wall with clear pixels never puts grass indoors. Its author
   raised it: "you could have grass indoors", and asked for "a quadrant
-  notion". A door keeps its own ground. The Map and a game draw it from one
+  notion". A door keeps its own ground. (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): a door is
+  drawn by quarter as a wall is.) The Map and a game draw it from one
   plan. (Rejected: walls that must fill their cell, which any wall can
   still do by having no clear pixels; and a wall told which side of its
   cell it favours.) See
@@ -440,7 +442,31 @@ under consideration), **open** (undecided).
   editor as in the Project window. What counts as more of the same, what
   shows under, the shadows and the changes between a wall's pieces and a
   ground's were chosen while building, for its author to check. See
-  [increment 77](increments/0077-a-grounds-edge.md).
+  [increment 77](increments/0077-a-grounds-edge.md). (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): nothing is
+  worked out under an edge; what shows there is what is painted on the
+  layer below.)
+- **Agreed (2026-12-06):** **a floor's cells are in layers, and a project
+  has one list of them.** Its author's pond showed the road under its bank:
+  "I want grass underneath - BUT if I put grass down then it gets rid of
+  the water", and his room's floor showed outside its door: "the floor tile
+  is bleeding into the outside - this is incorrect too". He asked to "stop
+  inferring when possible and give control - except where we have inside
+  and outside like on walls". A cell holds a ground on each ground layer,
+  what stands on it, and a pickup, each apart. A project starts with
+  Things, Walls and doors, Ground 2 and Ground 1, top first, the same on
+  every floor: "I would think universal right". Grounds are drawn lowest
+  first, so water on Ground 2 lies over grass on Ground 1, and under an
+  edge with nothing painted below it nothing shows: he chose "Nothing" over
+  working it out. Walking goes by the highest ground a cell holds. A pickup
+  is on the layer of things, so it can lie in a doorway. Behind a wall the
+  ground is still worked out, and a door now follows the same rule, so a
+  room's floor stops at its door. The Map, a Preview and a game draw it
+  alike. A floor saved before is read as it was and its pickups are moved
+  when the project opens. The starting four, the IDs, the saved format, the
+  limits and what the Map's tools do until the layers replace them were
+  chosen while building, for its author to check. See
+  [increment 78](increments/0078-a-floors-cells-in-layers.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

@@ -73,11 +73,7 @@ func readFloor(t *testing.T, project, name string) (*floor.Floor, content.Envelo
 
 func cellOf(t *testing.T, fl *floor.Floor, layer string, col, row int) string {
 	t.Helper()
-	read := fl.Ground
-	if layer == tilefloor.LayerTop {
-		read = fl.Top
-	}
-	tile, err := read(col, row)
+	tile, err := fl.On(layer, col, row)
 	if err != nil {
 		t.Fatal(err)
 	}

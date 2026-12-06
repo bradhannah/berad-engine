@@ -1,7 +1,8 @@
-// Package tilefloor is a tile floor: a rectangular grid with a ground tile and
-// at most one tile on top in each cell, plus the anchors that mark named points
-// on it, the placements that put NPCs on it and the ambient sounds placed on
-// its cells.
+// Package tilefloor is a tile floor: a rectangular grid whose cells each hold
+// a ground on each ground layer, at most one tile on top and at most one
+// pickup, plus the anchors that mark named points on it, the placements that
+// put NPCs on it and the ambient sounds placed on its cells. The layers
+// themselves, their names and their order, are a project's: see Layers.
 //
 // A floor is one level of a zone. Every floor of a zone is positioned from the
 // same zone origin, cell 0,0: columns count to the right and rows downwards,
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maps"
 	"slices"
 	"strings"
 
@@ -31,8 +33,26 @@ const FormatName = "tilefloor"
 // Version 2 split cells into ground and top layers and added anchors; version
 // 3 placed the floor relative to the zone origin; version 4 added NPC
 // placements; version 5 added ambient sounds, and reads version 4 unchanged; version 6
-// added portals, and reads version 5 unchanged.
-const FormatVersion = 6
+// added portals, and reads version 5 unchanged; version 7 added the ground
+// layers above the first and a row for pickups (increment 78), and reads
+// version 6 unchanged, its ground being the first layer's.
+const FormatVersion = 7
+
+// The layers of a floor's cells (increment 78). A cell holds a ground on
+// each ground layer, what stands on it (a wall, a door or stairs) and a
+// pickup. Which ground layers there are, and in what order, is the
+// project's to say: see Layers. The first ground layer and the layer of
+// walls keep the names floors have always saved them under, and any other
+// name is a ground layer.
+const (
+	// LayerGround is the ground layer every floor holds a row for.
+	LayerGround = "ground"
+	// LayerTop is the layer of walls, doors and stairs.
+	LayerTop = "top"
+	// LayerThings is the layer of pickups, with the things beside the cells:
+	// NPCs and anchors.
+	LayerThings = "things"
+)
 
 // MaxSide bounds a floor's width and height.
 const MaxSide = 1024
@@ -43,6 +63,9 @@ const MaxReach = 1 << 20
 // MaxNameLength bounds an anchor name, in bytes.
 const MaxNameLength = 200
 
+// MaxLayerID bounds a layer's ID, in bytes.
+const MaxLayerID = 64
+
 // ErrSize reports invalid floor dimensions.
 var ErrSize = errors.New("invalid floor size")
 
@@ -51,6 +74,9 @@ var ErrBounds = errors.New("position outside floor")
 
 // ErrData reports saved floor data that does not match its dimensions.
 var ErrData = errors.New("invalid floor data")
+
+// ErrLayer reports a layer a cell cannot be read or changed on.
+var ErrLayer = errors.New("no such layer")
 
 // ErrAnchor reports an invalid anchor change.
 var ErrAnchor = errors.New("invalid anchor")
@@ -75,12 +101,17 @@ type AnchorRef struct {
 // IsZero reports whether the reference points at nothing.
 func (r AnchorRef) IsZero() bool { return r.Floor.IsZero() && r.Anchor.IsZero() }
 
-// Floor is a grid of tile IDs in row-major order, one ground layer and one top
+// Floor is a grid of tile IDs in row-major order, a row of cells for each
 // layer, covering its bounds. The empty ID is no tile.
 type Floor struct {
-	bounds     image.Rectangle
-	ground     []string
+	bounds image.Rectangle
+	ground []string
+	// over holds the cells of the ground layers other than LayerGround, by
+	// layer, each as long as ground. A layer nothing was ever put on has
+	// none.
+	over       map[string][]string
 	top        []string
+	pickups    []string
 	anchors    []Anchor
 	placements []Placement
 	sounds     []Sound
@@ -90,6 +121,17 @@ type Floor struct {
 	// floor gives it the project's with Use; until then it is read by the
 	// built-in stand-ins (increment 71).
 	kinds *tiles.Set
+	// order is the project's ground layers, lowest first, given with
+	// UseLayers and never saved. ranked is every ground layer the floor is
+	// read by, lowest first, worked out from it whenever either changes.
+	order  []string
+	ranked []string
+}
+
+// wireOver is the saved cells of one ground layer above the first.
+type wireOver struct {
+	Layer string   `json:"layer"`
+	Cells []string `json:"cells"`
 }
 
 // wireFloor is the saved form. MinCol and MinRow are the floor's top-left
@@ -100,7 +142,9 @@ type wireFloor struct {
 	Width      int         `json:"width"`
 	Height     int         `json:"height"`
 	Ground     []string    `json:"ground"`
+	Over       []wireOver  `json:"over,omitempty"`
 	Top        []string    `json:"top"`
+	Pickups    []string    `json:"pickups,omitempty"`
 	Anchors    []Anchor    `json:"anchors"`
 	Placements []Placement `json:"placements"`
 	Sounds     []Sound     `json:"sounds,omitempty"`
@@ -125,8 +169,9 @@ func NewAt(bounds image.Rectangle, ground string) (*Floor, error) {
 	}
 
 	return &Floor{
-		bounds: bounds, ground: cells, top: make([]string, len(cells)), anchors: []Anchor{}, placements: []Placement{},
-		sounds: []Sound{}, portals: []Portal{}, kinds: nil,
+		bounds: bounds, ground: cells, over: map[string][]string{}, top: make([]string, len(cells)),
+		pickups: make([]string, len(cells)), anchors: []Anchor{}, placements: []Placement{},
+		sounds: []Sound{}, portals: []Portal{}, kinds: nil, order: nil, ranked: []string{LayerGround},
 	}, nil
 }
 
@@ -167,9 +212,85 @@ func (f *Floor) In(col, row int) bool {
 	return image.Pt(col, row).In(f.bounds)
 }
 
-// Ground returns the ground tile at a position.
+// Ground returns the ground that counts at a position: the one on the
+// highest ground layer that holds one there, or none. It is the ground that
+// is walked on, so water over grass is water and a bridge over water is a
+// bridge.
 func (f *Floor) Ground(col, row int) (string, error) {
-	return f.at(f.ground, col, row)
+	index, err := f.index(col, row)
+	if err != nil {
+		return "", err
+	}
+	if len(f.over) == 0 {
+		return f.ground[index], nil
+	}
+	if layer := f.counted(index); layer != "" {
+		return f.cells(layer)[index], nil
+	}
+
+	return "", nil
+}
+
+// Shown returns what a cell shows where there is room for one thing, as on
+// a map drawn a pixel a cell: its pickup, else what stands on it, else the
+// ground that counts. It is empty for a cell with none, and off the floor.
+func (f *Floor) Shown(col, row int) string {
+	index, err := f.index(col, row)
+	if err != nil {
+		return ""
+	}
+	if f.pickups[index] != "" {
+		return f.pickups[index]
+	}
+	if f.top[index] != "" {
+		return f.top[index]
+	}
+	if layer := f.counted(index); layer != "" {
+		return f.cells(layer)[index]
+	}
+
+	return ""
+}
+
+// GroundLayerOf returns the ground layer whose ground counts at a position:
+// the highest that holds one there. It is empty where no layer holds one,
+// and off the floor.
+func (f *Floor) GroundLayerOf(col, row int) string {
+	index, err := f.index(col, row)
+	if err != nil {
+		return ""
+	}
+
+	return f.counted(index)
+}
+
+// counted returns the highest ground layer that holds a ground in a cell,
+// or none.
+func (f *Floor) counted(index int) string {
+	for place := len(f.ranked) - 1; place >= 0; place-- {
+		if cells := f.cells(f.ranked[place]); cells != nil && cells[index] != "" {
+			return f.ranked[place]
+		}
+	}
+
+	return ""
+}
+
+// GroundOn returns the ground at a position on one ground layer; empty
+// means none.
+func (f *Floor) GroundOn(layer string, col, row int) (string, error) {
+	index, err := f.index(col, row)
+	if err != nil {
+		return "", err
+	}
+	if !IsGroundLayer(layer) {
+		return "", fmt.Errorf("%w: %q holds no ground", ErrLayer, layer)
+	}
+	if cells := f.cells(layer); cells != nil {
+		return cells[index], nil
+	}
+
+	return "", nil
 }
 
 // Top returns the tile on top at a position; empty means nothing.
@@ -177,14 +298,186 @@ func (f *Floor) Top(col, row int) (string, error) {
 	return f.at(f.top, col, row)
 }
 
-// SetGround changes the ground tile at a position and returns the previous one.
+// Pickup returns the pickup at a position; empty means none.
+func (f *Floor) Pickup(col, row int) (string, error) {
+	return f.at(f.pickups, col, row)
+}
+
+// On returns what a cell holds on a layer: LayerTop is what stands on it,
+// LayerThings its pickup and any other name a ground layer.
+func (f *Floor) On(layer string, col, row int) (string, error) {
+	switch layer {
+	case LayerTop:
+		return f.Top(col, row)
+	case LayerThings:
+		return f.Pickup(col, row)
+	}
+
+	return f.GroundOn(layer, col, row)
+}
+
+// SetGround changes the ground at a position on the first ground layer and
+// returns the previous one.
 func (f *Floor) SetGround(col, row int, tile string) (string, error) {
 	return f.set(f.ground, col, row, tile)
+}
+
+// SetGroundOn changes the ground at a position on one ground layer and
+// returns the previous one. A layer gets its cells when the first ground is
+// put on it, and a floor holds cells for no more ground layers than a
+// project may have.
+func (f *Floor) SetGroundOn(layer string, col, row int, tile string) (string, error) {
+	index, err := f.index(col, row)
+	if err != nil {
+		return "", err
+	}
+	if !IsGroundLayer(layer) {
+		return "", fmt.Errorf("%w: %q holds no ground", ErrLayer, layer)
+	}
+	cells := f.cells(layer)
+	if cells == nil {
+		if tile == "" {
+			return "", nil
+		}
+		if err := f.CanHold(layer); err != nil {
+			return "", err
+		}
+		cells = make([]string, len(f.ground))
+		f.over[layer] = cells
+		f.rerank()
+	}
+	previous := cells[index]
+	cells[index] = tile
+
+	return previous, nil
 }
 
 // SetTop changes the tile on top at a position and returns the previous one.
 func (f *Floor) SetTop(col, row int, tile string) (string, error) {
 	return f.set(f.top, col, row, tile)
+}
+
+// SetPickup changes the pickup at a position and returns the previous one.
+func (f *Floor) SetPickup(col, row int, tile string) (string, error) {
+	return f.set(f.pickups, col, row, tile)
+}
+
+// SetOn changes what a cell holds on a layer and returns what it held: see
+// On.
+func (f *Floor) SetOn(layer string, col, row int, tile string) (string, error) {
+	switch layer {
+	case LayerTop:
+		return f.SetTop(col, row, tile)
+	case LayerThings:
+		return f.SetPickup(col, row, tile)
+	}
+
+	return f.SetGroundOn(layer, col, row, tile)
+}
+
+// IsGroundLayer reports whether a layer's name is a ground layer's: any name
+// but the layer of walls' and the layer of things'.
+func IsGroundLayer(layer string) bool {
+	return layer != "" && layer != LayerTop && layer != LayerThings
+}
+
+// CheckLayer reports an ID no layer can have: an empty one, one with space
+// at either end, or one longer than MaxLayerID.
+func CheckLayer(layer string) error {
+	if layer == "" || strings.TrimSpace(layer) != layer || len(layer) > MaxLayerID {
+		return fmt.Errorf("%w: %q", ErrLayer, layer)
+	}
+
+	return nil
+}
+
+// CanHold reports why the floor cannot hold cells on a layer: an ID no
+// layer can have, or one ground layer more than a project may have. A layer
+// the floor already holds cells for can always be held.
+func (f *Floor) CanHold(layer string) error {
+	if err := CheckLayer(layer); err != nil {
+		return err
+	}
+	if !IsGroundLayer(layer) || f.cells(layer) != nil || len(f.over)+1 < MaxGroundLayers {
+		return nil
+	}
+
+	return fmt.Errorf("%w: a floor holds at most %d ground layers", ErrLayer, MaxGroundLayers)
+}
+
+// UseLayers gives the floor the project's ground layers, lowest first: the
+// order its grounds are drawn in, and the one Ground reads them by.
+func (f *Floor) UseLayers(grounds []string) {
+	if !slices.Equal(f.order, grounds) {
+		f.order = slices.Clone(grounds)
+		f.rerank()
+	}
+}
+
+// GroundLayers returns the ground layers the floor is read by, lowest
+// first: the project's, once given with UseLayers, then any other the floor
+// holds cells for, by name. Until then it is LayerGround and those.
+func (f *Floor) GroundLayers() []string { return slices.Clone(f.ranked) }
+
+// Rows returns every layer the floor holds cells for: its ground layers,
+// lowest first, then LayerTop and LayerThings.
+func (f *Floor) Rows() []string {
+	rows := make([]string, 0, len(f.over)+3) //nolint:mnd // The first ground layer, walls and things.
+	for _, layer := range f.ranked {
+		if f.cells(layer) != nil {
+			rows = append(rows, layer)
+		}
+	}
+
+	return append(rows, LayerTop, LayerThings)
+}
+
+// rerank works out the ground layers the floor is read by, lowest first:
+// the project's, with the first ground layer below them if the project does
+// not name it, then any other the floor holds cells for, by name.
+func (f *Floor) rerank() {
+	ranked := slices.Clone(f.order)
+	if !slices.Contains(ranked, LayerGround) {
+		ranked = slices.Insert(ranked, 0, LayerGround)
+	}
+	others := make([]string, 0, len(f.over))
+	for layer := range f.over {
+		if !slices.Contains(ranked, layer) {
+			others = append(others, layer)
+		}
+	}
+	slices.Sort(others)
+	f.ranked = slices.Concat(ranked, others)
+}
+
+// cells returns the cells of a ground layer, or nil for one the floor
+// holds none for.
+func (f *Floor) cells(layer string) []string {
+	if layer == LayerGround {
+		return f.ground
+	}
+
+	return f.over[layer]
+}
+
+// SettlePickups moves each pickup that stands where walls do to the layer
+// of things, where pickups have been kept since increment 78, and returns
+// how many it moved. It knows a pickup by the definitions given, or with
+// none by the floor's own. A cell that already holds a pickup keeps both.
+func (f *Floor) SettlePickups(kinds *tiles.Set) int {
+	if kinds == nil {
+		kinds = f.Kinds()
+	}
+	moved := 0
+	for index, tile := range f.top {
+		if tile == "" || f.pickups[index] != "" || !kinds.IsPickup(tile) {
+			continue
+		}
+		f.pickups[index], f.top[index] = tile, ""
+		moved++
+	}
+
+	return moved
 }
 
 // Joins returns which neighbours of a cell hold a tile walls join to. Art for
@@ -307,7 +600,8 @@ type Removed struct {
 }
 
 // Resize changes the floor's bounds. Cells inside both the old and the new
-// bounds keep their tiles; new cells get the ground tile and nothing on top.
+// bounds keep their tiles; new cells get the ground tile on the first ground
+// layer and nothing else.
 // Anchors, placements, sounds and portals outside the new bounds are removed
 // and returned.
 func (f *Floor) Resize(bounds image.Rectangle, ground string) (Removed, error) {
@@ -316,13 +610,21 @@ func (f *Floor) Resize(bounds image.Rectangle, ground string) (Removed, error) {
 	if err != nil {
 		return removed, err
 	}
+	resized.kinds, resized.order = f.kinds, f.order
+	for layer := range f.over {
+		resized.over[layer] = make([]string, len(resized.ground))
+	}
 	kept := f.bounds.Intersect(bounds)
 	for row := kept.Min.Y; row < kept.Max.Y; row++ {
 		for col := kept.Min.X; col < kept.Max.X; col++ {
 			from, to := f.offset(col, row), resized.offset(col, row)
-			resized.ground[to], resized.top[to] = f.ground[from], f.top[from]
+			resized.ground[to], resized.top[to], resized.pickups[to] = f.ground[from], f.top[from], f.pickups[from]
+			for layer, cells := range f.over {
+				resized.over[layer][to] = cells[from]
+			}
 		}
 	}
+	resized.rerank()
 	for _, anchor := range f.anchors {
 		if resized.In(anchor.Col, anchor.Row) {
 			resized.anchors = append(resized.anchors, anchor)
@@ -358,27 +660,60 @@ func (f *Floor) Resize(bounds image.Rectangle, ground string) (Removed, error) {
 
 // Clone returns an independent copy.
 func (f *Floor) Clone() *Floor {
+	over := make(map[string][]string, len(f.over))
+	for layer, cells := range f.over {
+		over[layer] = slices.Clone(cells)
+	}
+
 	return &Floor{
-		bounds: f.bounds, ground: slices.Clone(f.ground), top: slices.Clone(f.top), anchors: slices.Clone(f.anchors),
+		bounds: f.bounds, ground: slices.Clone(f.ground), over: over, top: slices.Clone(f.top),
+		pickups: slices.Clone(f.pickups), anchors: slices.Clone(f.anchors),
 		placements: slices.Clone(f.placements), sounds: slices.Clone(f.sounds), portals: slices.Clone(f.portals),
-		kinds: f.kinds,
+		kinds: f.kinds, order: f.order, ranked: slices.Clone(f.ranked),
 	}
 }
 
-// Counts returns how many of the floor's cells name each definition, as
-// their ground or as what stands on them. Cells with nothing are not
-// counted.
+// Counts returns how many of the floor's cells name each definition, as a
+// ground on any layer, as what stands on them or as their pickup. Cells
+// with nothing are not counted.
 func (f *Floor) Counts() map[string]int {
 	counts := map[string]int{}
-	for _, layer := range [][]string{f.ground, f.top} {
-		for _, tile := range layer {
+	count := func(cells []string) {
+		for _, tile := range cells {
 			if tile != "" {
 				counts[tile]++
 			}
 		}
 	}
+	count(f.ground)
+	count(f.top)
+	count(f.pickups)
+	for _, cells := range f.over {
+		count(cells)
+	}
 
 	return counts
+}
+
+// CellsOn returns how many of the floor's cells hold something on each
+// layer. A layer nothing is on is not counted.
+func (f *Floor) CellsOn() map[string]int {
+	held := map[string]int{}
+	count := func(layer string, cells []string) {
+		for _, tile := range cells {
+			if tile != "" {
+				held[layer]++
+			}
+		}
+	}
+	count(LayerGround, f.ground)
+	count(LayerTop, f.top)
+	count(LayerThings, f.pickups)
+	for layer, cells := range f.over {
+		count(layer, cells)
+	}
+
+	return held
 }
 
 // Use gives the floor the definitions its cells are read by. A nil set is
@@ -400,16 +735,51 @@ func (f *Floor) Kinds() *tiles.Set {
 func (f *Floor) Equal(other *Floor) bool {
 	return f.bounds == other.bounds &&
 		slices.Equal(f.ground, other.ground) && slices.Equal(f.top, other.top) &&
+		slices.Equal(f.pickups, other.pickups) && sameOver(f.over, other.over) &&
 		slices.Equal(f.anchors, other.anchors) && slices.Equal(f.placements, other.placements) &&
 		slices.Equal(f.sounds, other.sounds) && slices.Equal(f.portals, other.portals)
 }
 
-// Encode returns the floor's saved data.
+// sameOver reports whether two floors hold the same grounds above the first
+// layer. A layer with nothing on it is the same as one never used.
+func sameOver(one, other map[string][]string) bool {
+	for layer, cells := range one {
+		theirs, held := other[layer]
+		if held && !slices.Equal(cells, theirs) || !held && !bare(cells) {
+			return false
+		}
+	}
+	for layer, cells := range other {
+		if _, held := one[layer]; !held && !bare(cells) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// bare reports whether a layer's cells hold nothing.
+func bare(cells []string) bool {
+	return !slices.ContainsFunc(cells, func(tile string) bool { return tile != "" })
+}
+
+// Encode returns the floor's saved data. A ground layer with nothing on it
+// and a floor with no pickups save nothing for them.
 func (f *Floor) Encode() (json.RawMessage, error) {
+	var over []wireOver
+	for _, layer := range slices.Sorted(maps.Keys(f.over)) {
+		if !bare(f.over[layer]) {
+			over = append(over, wireOver{Layer: layer, Cells: f.over[layer]})
+		}
+	}
+	pickups := f.pickups
+	if bare(pickups) {
+		pickups = nil
+	}
 	data, err := json.Marshal(wireFloor{
 		MinCol: f.bounds.Min.X, MinRow: f.bounds.Min.Y, Width: f.Width(), Height: f.Height(),
-		Ground: f.ground, Top: f.top, Anchors: f.anchors, Placements: f.placements, Sounds: f.sounds,
-		Portals: f.portals,
+		Ground: f.ground, Over: over, Top: f.top, Pickups: pickups, Anchors: f.anchors, Placements: f.placements,
+		Sounds: f.sounds, Portals: f.portals,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encode floor: %w", err)
@@ -435,6 +805,9 @@ func Decode(data json.RawMessage) (*Floor, error) {
 	}
 	copy(floor.ground, wire.Ground)
 	copy(floor.top, wire.Top)
+	if err := floor.readLayers(wire, cells); err != nil {
+		return nil, err
+	}
 	for _, anchor := range wire.Anchors {
 		if err := floor.InsertAnchor(len(floor.anchors), anchor); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrData, err)
@@ -459,6 +832,26 @@ func Decode(data json.RawMessage) (*Floor, error) {
 	return floor, nil
 }
 
+// readLayers reads a saved floor's ground layers above the first and its
+// pickups, each of which must cover the floor.
+func (f *Floor) readLayers(wire wireFloor, cells int) error {
+	if len(wire.Pickups) != 0 && len(wire.Pickups) != cells {
+		return fmt.Errorf("%w: %d pickup cells for %dx%d", ErrData, len(wire.Pickups), wire.Width, wire.Height)
+	}
+	copy(f.pickups, wire.Pickups)
+	for _, saved := range wire.Over {
+		_, twice := f.over[saved.Layer]
+		if twice || saved.Layer == LayerGround || !IsGroundLayer(saved.Layer) || len(saved.Cells) != cells {
+			return fmt.Errorf("%w: %d cells of ground layer %q for %dx%d",
+				ErrData, len(saved.Cells), saved.Layer, wire.Width, wire.Height)
+		}
+		f.over[saved.Layer] = slices.Clone(saved.Cells)
+	}
+	f.rerank()
+
+	return nil
+}
+
 // Format returns the tile floor format registration.
 func Format() content.Format {
 	return content.Format{
@@ -466,7 +859,7 @@ func Format() content.Format {
 		Current: FormatVersion,
 		Migrations: map[int]content.Migration{
 			1: upgradeFrom1, 2: upgradeFrom2, 3: upgradeFrom3,
-			4: unchanged, 5: unchanged,
+			4: unchanged, 5: unchanged, 6: unchanged,
 		},
 	}
 }
@@ -551,8 +944,8 @@ func upgradeFrom3(data json.RawMessage) (json.RawMessage, error) {
 	}
 	encoded, err := json.Marshal(wireFloor{
 		MinCol: old.MinCol, MinRow: old.MinRow, Width: old.Width, Height: old.Height,
-		Ground: old.Ground, Top: old.Top, Anchors: old.Anchors, Placements: []Placement{}, Sounds: nil,
-		Portals: nil,
+		Ground: old.Ground, Over: nil, Top: old.Top, Pickups: nil, Anchors: old.Anchors, Placements: []Placement{},
+		Sounds: nil, Portals: nil,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("upgrade floor: %w", err)

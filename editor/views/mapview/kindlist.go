@@ -622,6 +622,9 @@ func (s *State) takeFrom(ctx *frame.Context, floorData *floor.Floor, cell Cell) 
 		taken, found = top, s.kinds.IsWall(top)
 	case ToolObjects:
 		taken, found = top, top != "" && !s.kinds.IsWall(top)
+		if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // On the floor.
+			taken, found = pickup, true
+		}
 	case ToolGround, ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
 	}
 	offered := slices.ContainsFunc(s.offered(s.tool), func(each kinds.Held) bool { return each.Definition.ID == taken })

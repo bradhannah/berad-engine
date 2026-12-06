@@ -352,6 +352,7 @@ func (s *State) Start(ctx *frame.Context) {
 	s.subscribe(game.SettingsID(), ctx)
 	s.subscribe(worldstate.ID(), ctx)
 	s.subscribe(viewsplugin.ID(), ctx)
+	s.subscribe(floor.LayersID(), ctx)
 	s.askAudio(ctx)
 }
 

@@ -65,13 +65,7 @@ func (s *State) pointerOver(docs frame.Docs) string {
 		if !ok {
 			return
 		}
-		ground, _ := floorDoc.Floor.Ground(s.hover.X, s.hover.Y) //nolint:errcheck // The hover cell is on the floor.
-		top, _ := floorDoc.Floor.Top(s.hover.X, s.hover.Y)       //nolint:errcheck // The hover cell is on the floor.
-		shown := ground
-		if top != "" {
-			shown = top
-		}
-		over += ": " + s.tileName(shown)
+		over += ": " + s.tileName(floorDoc.Floor.Shown(s.hover.X, s.hover.Y))
 	})
 
 	return over

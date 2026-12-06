@@ -180,6 +180,6 @@ func Plugin() plugin.Plugin {
 		Required: []model.RequiredDocument{
 			{ID: OrderID(), Format: OrderFormatName, Name: OrderName, Data: newOrder, ReadOnly: false},
 		},
-		Starters: []model.Starter{{Name: "definitions", Run: first}},
+		Starters: []model.Starter{{Name: "definitions", Run: first}, {Name: "pickups", Run: settlePickups}},
 	}
 }

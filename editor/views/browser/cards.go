@@ -57,13 +57,14 @@ type minimap struct {
 
 // floorMap returns a floor drawn a pixel a cell, from its tiles' colours.
 func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
-	defined := kinds.Of(docs)
+	defined, grounds := kinds.Of(docs), kinds.Layers(docs).Grounds()
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloorplugin.Document)
 		if cached := s.maps[floorID]; !ok || cached != nil && cached.revision == document.Revision {
 			return
 		}
 		bounds := floorDoc.Floor.Bounds()
+		floorDoc.Floor.UseLayers(grounds)
 		drawn := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 		for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 			for col := bounds.Min.X; col < bounds.Max.X; col++ {
@@ -85,18 +86,9 @@ func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool
 	return cached.image, true
 }
 
-// cellTile returns the tile a floor's map shows at a cell: its top, or its
-// ground where it has none.
-func cellTile(level *floor.Floor, col, row int) string {
-	if top, err := level.Top(col, row); err == nil && top != "" {
-		return top
-	}
-	if ground, err := level.Ground(col, row); err == nil {
-		return ground
-	}
-
-	return ""
-}
+// cellTile returns the tile a floor's map shows at a cell: its pickup, else
+// what stands on it, else its ground.
+func cellTile(level *floor.Floor, col, row int) string { return level.Shown(col, row) }
 
 // syncCards asks for the floors the cards draw: each zone's ground floor,
 // and each floor shown.

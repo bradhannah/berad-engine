@@ -141,7 +141,9 @@ func TestFolderHoldsWhatEveryProjectHolds(t *testing.T) {
 			Mode: 0o600, ModTime: time.Time{}, Sys: nil,
 		},
 	})
-	for _, documentID := range []ids.ULID{game.SettingsID(), art.SettingsID(), art.StandInsID(), worldstate.ID()} {
+	for _, documentID := range []ids.ULID{
+		game.SettingsID(), art.SettingsID(), art.StandInsID(), worldstate.ID(), tilefloor.LayersID(),
+	} {
 		if folder.View(documentID, func(gameload.Document) {}) != gameload.Held {
 			t.Fatalf("every project holds %s", documentID)
 		}

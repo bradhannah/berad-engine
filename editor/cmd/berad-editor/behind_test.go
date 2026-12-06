@@ -10,7 +10,8 @@ import (
 
 // TestTheGroundBehindAWall opens the sample zone in a real Map (increment
 // 68). The building's walls show grass in the quarters that face outside
-// and floor in those that face in, and its door keeps its own ground. A
+// and floor in those that face in, and so does its door, which stands in
+// the wall, so the floor of the room stops at it (increment 78). A
 // stroke of road painted straight across a wall is said with the cell that
 // went under the wall, the wall then shows road on both sides, from the
 // cells beside it, and the road under it is in the saved file. A wall with
@@ -26,7 +27,7 @@ func TestTheGroundBehindAWall(t *testing.T) {
 		must("state:behind:-6,-4=grass,grass,grass,floor", 120),
 		must("state:behind:0,-4=grass,grass,floor,floor", 120),
 		must("state:behind:-6,0=grass,floor,grass,floor", 120),
-		must("state:behind:0,4=floor,floor,floor,floor", 120),
+		must("state:behind:0,4=floor,floor,grass,grass", 120),
 		keys("3"), drag("cell:-12,0", "cell:-4,0"), wait(10),
 		must("state:said:Painted 9 cells of Road on Ground floor · 1 hidden under a wall", 120),
 		must("state:behind:-6,0=road,road,road,road", 120),

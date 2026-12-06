@@ -2,11 +2,15 @@ package main_test
 
 import (
 	"image/color"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/content"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // boxed is the Pixel editor painting a filled box on the piece in hand, in
@@ -23,8 +27,15 @@ func boxed(from, to string) []step {
 // the building: on the Map its middle shows Middle, its top bank a straight
 // above and the middle below, its corner four of the five, and the side
 // against the building's wall, which shows the water behind it on that
-// side, runs up to it with no edge; grass shows under the bank. A launched
-// game shows the pond too, and the saved sprite holds the five pieces.
+// side, runs up to it with no edge. A launched game shows the pond too, and
+// the saved sprite holds the five pieces.
+//
+// The pond is painted in place of the grass, so nothing lies under its
+// bank and nothing is worked out to show there (increment 78). Its water
+// is then moved, in the saved floor, to the second ground layer with grass
+// put back under it, and the project is opened again: the Map and a
+// launched game show the same pond with the grass under its bank, which is
+// more green in each picture than before.
 func TestAGroundsEdgeInAWindow(t *testing.T) {
 	requireGUI(t)
 	binary := buildEditor(t)
@@ -62,8 +73,8 @@ func TestAGroundsEdgeInAWindow(t *testing.T) {
 		mustInFront("state:ground-piece:8,0=middle", 3600),
 		mustInFront("state:ground-piece:8,-1=across,across,middle,middle", 600),
 		mustInFront("state:ground-piece:9,-1=across,alone,middle,down", 600),
-		mustInFront("state:ground-piece:7,0=middle", 600), must("state:under:8,-1=grass,grass,water,water", 120),
-		wait(30), shoot(mapShot),
+		mustInFront("state:ground-piece:7,0=middle", 600), must("state:on:ground@8,-1=water", 120),
+		must("state:on:ground-2@8,-1=", 60), wait(30), shoot(mapShot),
 		keys("Cmd+R"), must("state:launched", 1800), wait(600), quit(),
 	)
 	playScript := script(
@@ -86,4 +97,64 @@ func TestAGroundsEdgeInAWindow(t *testing.T) {
 		}
 	}
 	t.Logf("screenshots: %s %s %s %s", piecesShot, mapShot, playShot, groundShot)
+
+	overGrass(t, project)
+	overMap, overPlay := shotPath(t, "edge-map-over-grass.png"), shotPath(t, "edge-play-over-grass.png")
+	runEditor(t, binary, project, scripts{
+		"browser": {browseZone()},
+		"map": {script(
+			expect("state:loaded", 600), wait(5), must("state:on:ground-2@8,-1=water", 600),
+			must("state:on:ground@8,-1=grass", 60), mustInFront("state:ground-piece:8,0=middle", 3600),
+			mustInFront("state:ground-piece:8,-1=across,across,middle,middle", 600),
+			mustInFront("state:ground-piece:7,0=middle", 600), wait(30), shoot(overMap),
+			keys("Cmd+R"), must("state:launched", 1800), wait(600), quit(),
+		)},
+		"play": {script(
+			must("state:playing", 1800), mustInFront("state:sprite:water", 300), wait(30), shoot(overPlay), quit(),
+		)},
+	})
+	noCrashes(t, project)
+	green := tiles.BuiltIn().ColorOf("grass")
+	grass := color.RGBA{R: uint8(green >> 16), G: uint8(green >> 8), B: uint8(green), A: 0xff} //nolint:gosec // A colour's channels.
+	for name, shots := range map[string][2]string{"the Map": {mapShot, overMap}, "the game": {playShot, overPlay}} {
+		if blues := countColor(t, shots[1], blue, 2); blues < 2000 {
+			t.Fatalf("%s shows the pond over grass: %d blue pixels", name, blues)
+		}
+		before, after := countColor(t, shots[0], grass, 2), countColor(t, shots[1], grass, 2)
+		if after < before+600 {
+			t.Fatalf("%s shows the grass under the pond's bank: %d green pixels, %d with nothing under it", name, after, before)
+		}
+	}
+	t.Logf("screenshots: %s %s", overMap, overPlay)
+}
+
+// overGrass moves the pond of TestAGroundsEdgeInAWindow, in the saved
+// ground floor, to the second ground layer and puts grass back under it.
+func overGrass(t *testing.T, project string) {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(project, "tilefloors", "ground-floor--*.json"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("the ground floor's file: %v %v", matches, err)
+	}
+	ground, envelope := readFloor(t, project, "ground-floor")
+	for col := 7; col <= 9; col++ {
+		for row := -1; row <= 1; row++ {
+			if was, err := ground.SetGround(col, row, "grass"); err != nil || was != "water" {
+				t.Fatalf("the pond's cell %d, %d held %q: %v", col, row, was, err)
+			}
+			if _, err := ground.SetGroundOn(floor.SecondGround, col, row, "water"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if envelope.Data, err = ground.Encode(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := content.Encode(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(matches[0], raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

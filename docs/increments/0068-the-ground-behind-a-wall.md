@@ -63,7 +63,10 @@ answered:
   filled the whole cell before, which left no room for the ground behind it
   to show.
 - **A door keeps its own ground,** since it is walked on, and lends it to
-  the walls beside it.
+  the walls beside it. (Changed in
+  [increment 78](0078-a-floors-cells-in-layers.md): its author found the
+  room's floor showing outside his door, and a door is drawn by quarter as
+  a wall is.)
 - **Ground left unassigned counts as a ground:** a quarter beside it shows
   nothing, as that cell does.
 - **A tile with an odd number of pixels is cut at half, rounded down.**

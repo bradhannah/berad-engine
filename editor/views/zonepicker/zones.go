@@ -62,6 +62,7 @@ func Gather(docs frame.Docs, subscribe func(ids.ULID)) []Zone {
 		}
 	})
 	living := livingIn(docs, index, subscribe)
+	subscribe(floor.LayersID())
 	entries := index.OfFormat(zone.FormatName)
 	slices.SortStableFunc(entries, func(a, b project.Entry) int { return cmp.Compare(a.Name, b.Name) })
 	zones := make([]Zone, 0, len(entries))
@@ -92,7 +93,7 @@ func Gather(docs frame.Docs, subscribe func(ids.ULID)) []Zone {
 // gatherFloor adds a floor's size and places to its zone, and draws the
 // ground floor.
 func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone) {
-	defined := kinds.Of(docs)
+	defined, grounds := kinds.Of(docs), kinds.Layers(docs).Grounds()
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloor.Document)
 		if !ok {
@@ -105,6 +106,7 @@ func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone)
 		}
 		if ground {
 			floorDoc.Floor.Use(defined)
+			floorDoc.Floor.UseLayers(grounds)
 			gathered.Ground, gathered.Drawn = floorDoc.Floor, document.Revision
 		}
 	})

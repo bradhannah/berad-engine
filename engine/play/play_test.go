@@ -7,6 +7,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/play"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 func floorID(seed byte) ids.ULID {
@@ -146,6 +147,45 @@ func TestWallsAndWaterBlock(t *testing.T) {
 	}
 	if run.Player().Facing != image.Pt(0, 1) {
 		t.Fatalf("a blocked step still turns the player: %v", run.Player().Facing)
+	}
+}
+
+// TestTheGroundOnTopIsTheOneWalkedOn stacks grounds (increment 78): water
+// painted over grass blocks as water does, and a road painted over water
+// can be walked on, as a bridge. A pickup that blocks does so from the
+// layer of things.
+func TestTheGroundOnTopIsTheOneWalkedOn(t *testing.T) {
+	t.Parallel()
+	floor := newFloor(t, nil)
+	if _, err := floor.SetGroundOn(tilefloor.SecondGround, 1, 0, "water"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := floor.SetGround(0, 1, "water"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := floor.SetGroundOn(tilefloor.SecondGround, 0, 1, "road"); err != nil {
+		t.Fatal(err)
+	}
+	if play.Standable(floor, image.Pt(1, 0)) || !play.Standable(floor, image.Pt(0, 1)) {
+		t.Fatal("water over grass blocks, and a road over water is walked on")
+	}
+	levels := oneLevel(floor)
+	run := play.Start(floorID(1), image.Pt(0, 0))
+	tap(run, levels, play.East)
+	steps(run, levels, held(0), play.StepTicks)
+	standsAt(t, run, image.Pt(0, 0))
+	tap(run, levels, play.South)
+	steps(run, levels, held(0), play.StepTicks)
+	standsAt(t, run, image.Pt(0, 1))
+	crate := tiles.NewSet(append(tiles.StandIns(), tiles.Definition{
+		ID: "crate", Name: "Crate", Layer: tiles.LayerTop, Category: tiles.CategoryPickupMedium, Passable: false,
+	}))
+	floor.Use(crate)
+	if _, err := floor.SetPickup(1, 1, "crate"); err != nil {
+		t.Fatal(err)
+	}
+	if play.Standable(floor, image.Pt(1, 1)) {
+		t.Fatal("a pickup that blocks does so on the layer of things")
 	}
 }
 

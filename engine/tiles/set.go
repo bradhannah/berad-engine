@@ -105,6 +105,13 @@ func (s *Set) IsWall(id string) bool {
 	return ok && definition.IsWall()
 }
 
+// IsPickup reports whether an ID names a pickup.
+func (s *Set) IsPickup(id string) bool {
+	definition, ok := s.Lookup(id)
+
+	return ok && definition.IsPickup()
+}
+
 // Joins reports whether walls connect to the tile an ID names.
 func (s *Set) Joins(id string) bool {
 	definition, ok := s.Lookup(id)

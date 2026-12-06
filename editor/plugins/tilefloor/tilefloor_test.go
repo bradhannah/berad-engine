@@ -6,6 +6,7 @@ import (
 	"image"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -47,8 +48,9 @@ func anchorID(seed byte) ids.ULID {
 }
 
 // TestPaintMeetsUndoContract is the shared edit contract: apply then undo
-// restores exactly the same data, including overlapping cells and both layers
-// in one edit.
+// restores exactly the same data, including overlapping cells and every
+// layer in one edit: two ground layers above the first, the layer of walls
+// and the layer of things (increment 78).
 func TestPaintMeetsUndoContract(t *testing.T) {
 	t.Parallel()
 	lookup := registry(t).Edit
@@ -58,13 +60,15 @@ func TestPaintMeetsUndoContract(t *testing.T) {
 	}
 	random := rand.New(rand.NewPCG(1, 2))
 	tiles := []string{"wall", "floor", "", "road", "door"}
-	layers := []string{tilefloor.LayerGround, tilefloor.LayerTop}
+	layers := []string{
+		tilefloor.LayerGround, tilefloor.LayerTop, tilefloor.LayerThings, floor.SecondGround, "ground-3",
+	}
 	for range 500 {
 		cells := make([]tilefloor.Cell, 1+random.IntN(20))
 		for index := range cells {
 			cells[index] = tilefloor.Cell{
 				Col: random.IntN(16), Row: random.IntN(16),
-				Layer: layers[random.IntN(2)], Tile: tiles[random.IntN(len(tiles))],
+				Layer: layers[random.IntN(len(layers))], Tile: tiles[random.IntN(len(tiles))],
 			}
 		}
 		args := paintArgs(t, cells...)
@@ -96,6 +100,11 @@ func TestResizeMeetsUndoContract(t *testing.T) {
 		}
 		if _, err := document.Floor.SetGround(col, row, "road"); err != nil {
 			t.Fatal(err)
+		}
+		for layer, tile := range map[string]string{floor.SecondGround: "water", tilefloor.LayerThings: "pickup.small"} {
+			if _, err := document.Floor.SetOn(layer, bounds.Min.X+random.IntN(bounds.Dx()), row, tile); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if _, taken := document.Floor.AnchorAt(col, row); !taken {
 			spot := floor.Anchor{ID: anchorID(seed + 1), Name: "Spot " + string(rune('A'+seed)), Col: col, Row: row}
@@ -137,8 +146,9 @@ func TestResizeMeetsUndoContract(t *testing.T) {
 	}
 }
 
-// TestResizeRestoresWhatItRemoved shrinks a floor past a wall and an anchor,
-// then applies the inverse: both come back in the same place.
+// TestResizeRestoresWhatItRemoved shrinks a floor past a wall, an anchor,
+// water on the second ground layer and a pickup, then applies the inverse:
+// each comes back in the same place.
 func TestResizeRestoresWhatItRemoved(t *testing.T) {
 	t.Parallel()
 	document, err := tilefloor.NewDocument(4, 3, "grass")
@@ -147,6 +157,11 @@ func TestResizeRestoresWhatItRemoved(t *testing.T) {
 	}
 	if _, err := document.Floor.SetTop(3, 1, "wall.b"); err != nil {
 		t.Fatal(err)
+	}
+	for layer, tile := range map[string]string{floor.SecondGround: "water", tilefloor.LayerThings: "pickup.small"} {
+		if _, err := document.Floor.SetOn(layer, 3, 2, tile); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := document.Floor.InsertAnchor(0, floor.Anchor{ID: anchorID(1), Name: "Edge", Col: 3, Row: 2}); err != nil {
 		t.Fatal(err)
@@ -167,6 +182,8 @@ func TestResizeRestoresWhatItRemoved(t *testing.T) {
 	}
 	if !slices.Contains(applied.Touched, tilefloor.BoundsKey) ||
 		!slices.Contains(applied.Touched, tilefloor.CellKey(tilefloor.LayerTop, 3, 1)) ||
+		!slices.Contains(applied.Touched, tilefloor.CellKey(floor.SecondGround, 3, 2)) ||
+		!slices.Contains(applied.Touched, tilefloor.CellKey(tilefloor.LayerThings, -1, 0)) ||
 		!slices.Contains(applied.Touched, tilefloor.AnchorKey(anchorID(1))) {
 		t.Fatalf("touched %v", applied.Touched)
 	}
@@ -175,6 +192,12 @@ func TestResizeRestoresWhatItRemoved(t *testing.T) {
 	}
 	if top, _ := document.Floor.Top(3, 1); top != "wall.b" { //nolint:errcheck // On the floor.
 		t.Fatalf("restored wall %q", top)
+	}
+	water, _ := document.Floor.GroundOn(floor.SecondGround, 3, 2) //nolint:errcheck // On the floor.
+	under, _ := document.Floor.GroundOn(floor.LayerGround, 3, 2)  //nolint:errcheck // On the floor.
+	pickup, _ := document.Floor.Pickup(3, 2)                      //nolint:errcheck // On the floor.
+	if water != "water" || under != "grass" || pickup != "pickup.small" {
+		t.Fatalf("restored water %q over %q, with pickup %q", water, under, pickup)
 	}
 	if _, found := document.Floor.AnchorAt(3, 2); !found || document.Floor.In(-1, 0) {
 		t.Fatal("undo should restore the anchor and remove the added column")
@@ -200,6 +223,9 @@ func TestResizeRejectsBadArguments(t *testing.T) {
 			{Anchor: floor.Anchor{ID: anchorID(2), Name: "Inside", Col: 0, Row: 0}, Index: 0},
 		}},
 		{Bounds: tilefloor.Bounds{Col: -300, Row: 0, Width: 304, Height: 300}},
+		{Bounds: tilefloor.Bounds{Col: 0, Row: 0, Width: 5, Height: 4}, Cells: []tilefloor.Cell{
+			{Col: 4, Row: 1, Layer: "", Tile: "wall"},
+		}},
 	} {
 		if _, err := (tilefloor.Resize{}).Apply(document, encode(t, bad)); !errors.Is(err, model.ErrArgs) {
 			t.Fatalf("%+v: %v", bad, err)
@@ -226,7 +252,11 @@ func TestPaintIsAllOrNothing(t *testing.T) {
 			tilefloor.Cell{Col: 9, Row: 0, Layer: tilefloor.LayerTop, Tile: "wall"}),
 		paintArgs(t,
 			tilefloor.Cell{Col: 0, Row: 0, Layer: tilefloor.LayerTop, Tile: "wall"},
-			tilefloor.Cell{Col: 1, Row: 0, Layer: "sky", Tile: "cloud"}),
+			tilefloor.Cell{Col: 1, Row: 0, Layer: " sky", Tile: "cloud"}),
+		paintArgs(t,
+			tilefloor.Cell{Col: 0, Row: 0, Layer: tilefloor.LayerTop, Tile: "wall"},
+			tilefloor.Cell{Col: 1, Row: 0, Layer: "", Tile: "cloud"}),
+		paintArgs(t, tooManyLayers()...),
 	} {
 		if _, err := (tilefloor.Paint{}).Apply(document, args); !errors.Is(err, model.ErrArgs) {
 			t.Fatalf("err = %v", err)
@@ -538,12 +568,37 @@ func TestAFloorRefersToTheDefinitionsItsCellsName(t *testing.T) {
 	if _, err := document.Floor.SetGround(0, 0, "no-such-thing"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := document.Floor.SetGroundOn(floor.SecondGround, 2, 1, "grass"); err != nil {
+		t.Fatal(err)
+	}
 	grass, _ := tiles.BuiltInID("grass")
-	found := map[ids.ULID]string{}
+	found, layers := map[ids.ULID]string{}, map[string]string{}
 	for _, reference := range document.References() {
+		if reference.Document == floor.LayersID() {
+			layers[reference.Item] = reference.Label
+
+			continue
+		}
 		found[reference.Document] = reference.Label
 	}
-	if len(found) != 2 || found[grass] != tilefloor.CellsLabel+"5" || found[own] != tilefloor.CellsLabel+"1" {
-		t.Fatalf("the floor names grass on 5 cells and its author's own thing on 1: %v", found)
+	if len(found) != 2 || found[grass] != tilefloor.CellsLabel+"6" || found[own] != tilefloor.CellsLabel+"1" {
+		t.Fatalf("the floor names grass on 6 cells and its author's own thing on 1: %v", found)
 	}
+	// Each layer its cells are on is named too, with how many (increment
+	// 78), so a layer's place in the Project window can say where it is used.
+	if len(layers) != 3 || layers[floor.LayerGround] != tilefloor.CellsLabel+"6" ||
+		layers[floor.SecondGround] != tilefloor.CellsLabel+"1" || layers[floor.LayerTop] != tilefloor.CellsLabel+"1" {
+		t.Fatalf("the floor names the layers its cells are on: %v", layers)
+	}
+}
+
+// tooManyLayers paints a ground on one ground layer more than a floor may
+// hold cells for.
+func tooManyLayers() []tilefloor.Cell {
+	cells := make([]tilefloor.Cell, 0, floor.MaxGroundLayers)
+	for number := range floor.MaxGroundLayers {
+		cells = append(cells, tilefloor.Cell{Col: 0, Row: 0, Layer: "extra-" + strconv.Itoa(number), Tile: "grass"})
+	}
+
+	return cells
 }

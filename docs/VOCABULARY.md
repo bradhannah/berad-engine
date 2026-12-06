@@ -114,7 +114,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Ambient sound** | An ambient cue placed on a cell of a floor, heard within its distance |
 | **Zone sounds** | The cues a zone plays the whole time the player is in it, such as music or a bed |
 | **Soundscape** | Up to four cues Audio plays together, two ambient, one music and one SFX, to hear how they sit together; never saved |
-| **Layer** | One cue of the soundscape, with its own gain, mute and solo |
+| **Layer** (of the soundscape) | One cue of the soundscape, with its own gain, mute and solo. Not a layer of a floor |
 | **Monitor level** | How loud Audio plays a category while its author listens, standing in for a player's volume settings; never saved |
 
 ## Editor terms
@@ -141,12 +141,16 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Piece** (of a wall) | What a wall's cell shows for one way of joining its four neighbours; there are sixteen. Its author draws four (Alone, Straight across, Straight down, Cross) and the rest are put together from their quarters, unless drawn by hand |
 | **Shadow** (of a piece) | The pale shape the Pixel editor shows behind a piece, about where its wall or its ground goes: a middle half the tile across with an arm to each side the piece joins, and for a ground's Middle the whole tile. A pixel painted outside it is past the shadow, and is marked, not refused. It is a guide and never part of the art; not a shadow record, which is a palette's |
 | **Piece** (of a ground) | One of the five drawings a ground with an edge is shown by: Alone, Straight across, Straight down and Cross, named by which of its sides have more of the same ground, and Middle, with more of it all round. A cell shows each of its quarters from one of the five; none is put together for its author or drawn by hand. Middle not yet drawn shows the middle of Cross |
-| **Edge** (of a ground) | Where a ground drawn as pieces meets another ground: the clear part of its pieces, under which the ground of the cell beside shows. The floor's edge counts as more of the same ground, so there is no edge against it. Beside a wall there is an edge where another ground shows behind the wall, and none where the same ground does |
-| **More of the same** (ground) | What a neighbour is to a quarter of a cell of a ground drawn as pieces when it shows the same ground where it touches that quarter, or is off the floor: the quarter joins it, at a side or a corner. A neighbour with a wall on it shows the ground behind the wall, which may differ from one of its quarters to the next |
-| **Ground** / **on top** | The two layers of a cell: its ground, and at most one thing standing on it |
+| **Edge** (of a ground) | Where a ground drawn as pieces ends on its layer: the clear part of its pieces, through which whatever is painted on the layers below shows, and nothing where nothing is. Nothing is worked out under it. The floor's edge counts as more of the same ground, so there is no edge against it. Beside a wall there is an edge where another ground shows behind the wall, and none where the same ground does |
+| **More of the same** (ground) | What a neighbour is to a quarter of a cell of a ground drawn as pieces when it shows the same ground on the same layer where it touches that quarter, or is off the floor: the quarter joins it, at a side or a corner. A neighbour with a wall on it shows the ground behind the wall, which may differ from one of its quarters to the next |
+| **Layer** (of a floor) | One of the levels every floor of a project has, listed top first: Things, Walls and doors, and the ground layers. A cell holds one thing on each, or nothing. A project has one list of them, a record called Layers, and a floor keeps its cells by a layer's permanent ID, so a layer can be renamed or moved without touching a floor. Not a layer of the soundscape, nor a drawing layer of a tile |
+| **Ground layer** | A layer that holds grounds. A project starts with two, Ground 1 and above it Ground 2, and a cell's grounds are drawn lowest first, so water on Ground 2 lies over grass on Ground 1 |
+| **The ground that counts** | The highest ground a cell holds: the one walked on, or not, and the one a workflow's wait for a ground and the small pictures of a floor go by |
+| **Things** (the layer) | The top layer: a cell's pickup, and the NPCs and anchors placed on a floor |
+| **Walls and doors** (the layer) | The layer of what stands on a cell: a wall, a door or stairs, at most one |
 | **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
 | **Arrangement** | How a cell chooses among a sprite's tiles (one, a pattern, at random); also the number that fixes every random pick, which Shuffle changes |
-| **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall each shows the ground of a cell beside it |
+| **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall or a door each shows the ground of a cell beside it |
 | **Draft** | A text field's unsaved text; Save, Cmd+S, or Enter in a one-line field saves it as an ordinary edit |
 | **Save bar** | The strip at the foot of an inspector, or of Text, that says how many changes are unsaved and holds Revert and Save |
 | **Section** | A group of one document type in the project browser, such as Zones or NPCs, with a count and a [+] |

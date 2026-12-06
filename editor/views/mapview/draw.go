@@ -181,14 +181,15 @@ func (s *State) drawOutside(area *ebiten.Image, bounds, grid image.Rectangle) {
 // nothing for unassigned ground, so the floor above can be traced over it.
 func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image.Rectangle, faint bool) {
 	shown := s.camera.visible(floorData.Bounds(), grid)
+	layers := floorData.GroundLayers()
 	for row := shown.Min.Y; row < shown.Max.Y; row++ {
 		for col := shown.Min.X; col < shown.Max.X; col++ {
 			cell := Cell{X: col, Y: row}
 			rect := s.camera.cellRect(cell, grid)
 			if faint {
-				s.drawFaintCell(area, floorData, cell, rect)
+				s.drawFaintCell(area, floorData, layers, cell, rect)
 			} else {
-				s.drawCell(area, floorData, cell, rect)
+				s.drawCell(area, floorData, layers, cell, rect)
 			}
 		}
 	}
@@ -197,47 +198,80 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 	}
 }
 
-func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
-	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	if !s.drawEdged(area, floorData, cell, rect, belowAlpha) {
-		for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-			if part.Ground != "" {
-				s.drawGround(area, part, cell, belowAlpha)
-			}
+func (s *State) drawFaintCell(
+	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle,
+) {
+	s.drawGrounds(area, floorData, layers, cell, rect, belowAlpha)
+	s.drawStanding(area, floorData, cell, rect, belowAlpha)
+}
+
+// drawGrounds draws a cell's ground on each ground layer, the lowest first
+// (increment 78), so where a higher layer's drawing is clear, as at a
+// ground's edge, the layers below show, and where they hold nothing,
+// nothing does. A sprite's white backing is laid once, under the lowest
+// ground the cell holds.
+func (s *State) drawGrounds(
+	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle, alpha uint8,
+) {
+	backed := false
+	for _, layer := range layers {
+		if s.drawGroundOn(area, floorData, layer, cell, rect, alpha, !backed) {
+			backed = true
 		}
-	}
-	if top != "" {
-		s.drawTop(area, floorData, cell, rect, top, belowAlpha)
 	}
 }
 
-// drawEdged draws the ground of a cell whose ground is drawn as pieces, and
-// reports whether it is (increment 77): first what shows under its edge,
-// the grounds of the cells beside it, a quarter each, and its own flat
-// colour where it has none beside it; then the piece each quarter shows,
-// as a game draws it. Unassigned ground beside it shows under its edge as
-// an unassigned cell does. A cell with a wall on it shows no edge.
+// drawGroundOn draws what a cell shows of one ground layer, and reports
+// whether that is anything: its own ground, or behind a wall or a door the
+// ground of the cells beside it, a quarter each, as a game draws it
+// (increment 68).
+func (s *State) drawGroundOn(
+	area *ebiten.Image, floorData *floor.Floor, layer string, cell Cell, rect image.Rectangle, alpha uint8, backing bool,
+) bool {
+	if s.drawEdged(area, floorData, layer, cell, rect, alpha) {
+		return true
+	}
+	drew := false
+	for _, part := range floorData.GroundParts(layer, cell.X, cell.Y, rect, s.camera.tile) {
+		if part.Ground != "" {
+			s.drawGround(area, part, cell, alpha, backing)
+			drew = true
+		}
+	}
+
+	return drew
+}
+
+// drawStanding draws what stands on a cell, then its pickup, which lies on
+// the layer of things and so over a door or stairs.
+func (s *State) drawStanding(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, alpha uint8) {
+	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // Inside the floor.
+		s.drawTop(area, floorData, cell, rect, top, alpha)
+	}
+	if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // Inside the floor.
+		s.drawTop(area, floorData, cell, rect, pickup, alpha)
+	}
+}
+
+// drawEdged draws a cell's ground on one ground layer where that ground is
+// drawn as pieces, and reports whether it is (increment 77): the piece each
+// quarter shows, as a game draws it. Nothing is drawn under it (increment
+// 78): where a piece is clear, the layers below show. A cell with a wall or
+// a door on it shows no edge.
 func (s *State) drawEdged(
-	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, alpha uint8,
+	area *ebiten.Image, floorData *floor.Floor, layer string, cell Cell, rect image.Rectangle, alpha uint8,
 ) bool {
 	tile := s.camera.tile
 	if tile <= 0 || !floorData.Open(cell.X, cell.Y) {
 		return false
 	}
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(cell.X, cell.Y), tile)
-	if !pieced {
+	ground, _ := floorData.GroundOn(layer, cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if ground == "" {
 		return false
 	}
-	for _, under := range floorData.UnderParts(cell.X, cell.Y, rect, tile) {
-		switch {
-		case under.Ground == ground:
-			ui.FillRect(area, under.Rect, s.tint(ground, alpha))
-		case under.Ground != "":
-			s.drawGround(area, under, cell, alpha)
-		case alpha == fullAlpha && !s.below.On:
-			ui.FillRect(area, under.Rect, ui.ColorPage())
-		}
+	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(layer, cell.X, cell.Y), tile)
+	if !pieced {
+		return false
 	}
 	s.drawParts(area, parts, rect, alpha)
 
@@ -268,14 +302,14 @@ func drawPartsOver(area *ebiten.Image, parts []piecePart, within, onto image.Rec
 }
 
 // drawGround draws a ground over part of a cell: that part of the sprite
-// that shows it, over the window's background, or its flat colour. Behind a
-// wall a cell shows the ground of the cells beside it, a quarter each, as a
-// game draws it (increment 68).
-func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
+// that shows it, or its flat colour. Under the lowest ground a cell holds,
+// a sprite is drawn over white, so its clear pixels are white and not the
+// floor below; a ground on a layer above has no backing, so the layers
+// below show through it (increment 78). A ground drawn as pieces shows here
+// what it does with more of the same all round (increment 77), with nothing
+// under it.
+func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8, backing bool) {
 	if parts, pieced := s.sprites.groundPlain(part.Ground, part.Source, s.camera.tile); pieced {
-		// A ground drawn as pieces shows here what it does with more of
-		// the same all round, over its flat colour (increment 77).
-		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 		drawPartsOver(area, parts, part.Source, part.Rect, alpha)
 
 		return
@@ -286,33 +320,23 @@ func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell,
 
 		return
 	}
-	ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	if backing {
+		ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	}
 	drawSpritePart(area, picture, part.Source, part.Rect, alpha)
 }
 
-// drawCell draws one cell of the current floor. Unassigned ground shows a dot
-// and lets the floor below show through.
-func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
+// drawCell draws one cell of the current floor: its grounds, what stands on
+// it and its pickup. A cell with no ground on any layer shows a dot and
+// lets the floor below show through.
+func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle) {
 	size := rect.Dx()
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	if !s.drawEdged(area, floorData, cell, rect, fullAlpha) {
-		for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-			switch {
-			case part.Ground != "":
-				s.drawGround(area, part, cell, fullAlpha)
-			case !s.below.On:
-				ui.FillRect(area, part.Rect, ui.ColorPage())
-			}
-		}
-	}
-	if ground == "" && size >= minGridSize {
+	s.drawGrounds(area, floorData, layers, cell, rect, fullAlpha)
+	if floorData.GroundLayerOf(cell.X, cell.Y) == "" && size >= minGridSize {
 		center := ui.Center(rect)
 		ui.FillRect(area, image.Rect(center.X, center.Y, center.X+dotSize, center.Y+dotSize), ui.ColorSubdued())
 	}
-	if top != "" {
-		s.drawTop(area, floorData, cell, rect, top, fullAlpha)
-	}
+	s.drawStanding(area, floorData, cell, rect, fullAlpha)
 	if size >= minGridSize {
 		ui.StrokeRect(area, rect, ui.Hairline, ui.HexAlpha(0, gridAlpha))
 	}
@@ -707,11 +731,10 @@ func (s *State) drawHover(screen *ebiten.Image, floorData *floor.Floor, textX in
 	line(fmt.Sprintf("Cell %d, %d", s.hover.X, s.hover.Y), ui.ColorInk())
 	line("Ground: "+s.tileName(ground), ui.ColorInk())
 	line("On top: "+s.tileName(top), ui.ColorInk())
-	shown := ground
-	if top != "" {
-		shown = top
+	if pickup, _ := floorData.Pickup(s.hover.X, s.hover.Y); pickup != "" { //nolint:errcheck // On the floor.
+		line("Pickup: "+s.tileName(pickup), ui.ColorInk())
 	}
-	if definition, ok := s.kinds.Lookup(shown); ok {
+	if definition, ok := s.kinds.Lookup(floorData.Shown(s.hover.X, s.hover.Y)); ok {
 		properties := fmt.Sprintf("passable %s, blocks sight %s", yesNo(definition.Passable), yesNo(definition.BlocksSight))
 		line(properties, ui.ColorMuted())
 		line("can be picked up "+yesNo(definition.Gettable), ui.ColorMuted())

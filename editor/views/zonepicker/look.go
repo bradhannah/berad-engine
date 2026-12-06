@@ -76,14 +76,10 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 	return drawn
 }
 
-// cellColour is a cell's colour: its top tile's, else its ground's.
+// cellColour is a cell's colour: its pickup's, else that of what stands on
+// it, else its ground's.
 func cellColour(ground *floor.Floor, col, row int) uint32 {
-	if top, err := ground.Top(col, row); err == nil && top != "" {
-		return ground.Kinds().ColorOf(top)
-	}
-	groundTile, _ := ground.Ground(col, row) //nolint:errcheck // Inside the floor's bounds.
-
-	return ground.Kinds().ColorOf(groundTile)
+	return ground.Kinds().ColorOf(ground.Shown(col, row))
 }
 
 // looked is the zone the look shows: the one under the cursor, else the

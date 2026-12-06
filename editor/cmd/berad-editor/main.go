@@ -435,13 +435,14 @@ func sampleBuilding(floorData *floor.Floor, family string, groundFloor bool) err
 	return nil
 }
 
-// sampleFurnishing adds two pickups and an anchor at the desk.
+// sampleFurnishing adds two pickups, on the layer of things, and an anchor
+// at the desk.
 func sampleFurnishing(floorData *floor.Floor, desk ids.ULID) error {
 	for _, item := range []struct {
 		col, row int
 		tile     string
 	}{{deskCol + 1, deskRow, "pickup.small"}, {deskCol + mediumOffset, deskRow + 2, "pickup.medium"}} {
-		if _, err := floorData.SetTop(item.col, item.row, item.tile); err != nil {
+		if _, err := floorData.SetPickup(item.col, item.row, item.tile); err != nil {
 			return fmt.Errorf("sample floor: %w", err)
 		}
 	}

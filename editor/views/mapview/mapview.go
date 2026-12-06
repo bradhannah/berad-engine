@@ -131,15 +131,18 @@ func toolListRows() []ui.Row {
 	return rows
 }
 
-// useKinds takes the project's definitions from the window's documents and
-// gives them to the zone's floors, which are then read by them: what is a
-// wall, what walls join, where stairs lead.
+// useKinds takes the project's definitions and its layers from the window's
+// documents and gives them to the zone's floors, which are then read by
+// them: what is a wall, what walls join, where stairs lead, and which
+// ground lies over which.
 func (s *State) useKinds(docs frame.Docs) {
-	s.kinds = kinds.Of(docs)
+	s.kinds, s.layers = kinds.Of(docs), kinds.Layers(docs)
+	grounds := s.layers.Grounds()
 	for _, floorID := range s.floors {
 		docs.View(floorID, func(document client.Document) {
 			if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
 				floorDoc.Floor.Use(s.kinds)
+				floorDoc.Floor.UseLayers(grounds)
 			}
 		})
 	}
@@ -275,6 +278,9 @@ type State struct {
 	// by: its own, or the built-in stand-ins while it has none (increment
 	// 71). It is taken from the window's documents each frame.
 	kinds *tiles.Set
+	// layers is the project's layers, top first, which the zone's floors
+	// are drawn by (increment 78).
+	layers floor.Layers
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
 	left int
@@ -334,6 +340,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
 		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		layers:    floor.StartingLayers(),
 		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
@@ -1173,7 +1180,9 @@ func (s *State) panAndZoom(input *ui.Input, grid image.Rectangle) {
 	s.lastPan = cursor
 }
 
-// paintValue returns the layer and tile the current tool paints.
+// paintValue returns the layer and tile the current tool paints. A pickup
+// goes on the layer of things, where it can lie in a doorway or on stairs
+// (increment 78); a door or stairs stands where walls do.
 func (s *State) paintValue() (string, string) {
 	switch s.tool {
 	case ToolGround:
@@ -1181,6 +1190,10 @@ func (s *State) paintValue() (string, string) {
 	case ToolWalls:
 		return tilefloor.LayerTop, s.tile[ToolWalls]
 	case ToolObjects:
+		if s.kinds.IsPickup(s.tile[ToolObjects]) {
+			return tilefloor.LayerThings, s.tile[ToolObjects]
+		}
+
 		return tilefloor.LayerTop, s.tile[ToolObjects]
 	case ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
 		return tilefloor.LayerTop, ""
@@ -1217,15 +1230,23 @@ func (s *State) updatePaint(input *ui.Input, ctx *frame.Context, floorData *floo
 func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) {
 	layer, tile := s.paintValue()
 	changed := make([]tilefloor.Cell, 0, len(cells))
+	painted := 0
 	for _, cell := range cells {
-		current, err := floorData.Ground(cell.X, cell.Y)
-		if layer == tilefloor.LayerTop {
-			current, err = floorData.Top(cell.X, cell.Y)
+		layers := []string{layer}
+		if s.tool == ToolErase {
+			// Erase clears what stands on a cell and its pickup.
+			layers = []string{tilefloor.LayerTop, tilefloor.LayerThings}
 		}
-		if err != nil || current == tile {
+		before := len(changed)
+		for _, each := range layers {
+			if current, err := floorData.On(each, cell.X, cell.Y); err == nil && current != tile {
+				changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: each, Tile: tile})
+			}
+		}
+		if len(changed) == before {
 			continue
 		}
-		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
+		painted++
 		if layer == tilefloor.LayerGround && !floorData.ShowsOwnGround(cell.X, cell.Y) {
 			s.stroke.under++
 		}
@@ -1233,7 +1254,7 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	if len(changed) == 0 {
 		return
 	}
-	s.stroke.cells += len(changed)
+	s.stroke.cells += painted
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
 	says := s.paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
 		underWall(s.stroke.cells, s.stroke.under)
@@ -1871,7 +1892,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return s.hasBounds(strings.TrimPrefix(state, "bounds:"), docs)
 	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
 		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"),
-		strings.HasPrefix(state, groundPieceState+":"), strings.HasPrefix(state, underState+":"):
+		strings.HasPrefix(state, groundPieceState+":"), strings.HasPrefix(state, onState+":"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)

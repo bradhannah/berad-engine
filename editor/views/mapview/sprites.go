@@ -529,15 +529,31 @@ func (s *State) showsPiece(value string, docs frame.Docs) bool {
 	return shows
 }
 
-// showsEdge answers, for input scripts, of the ground of a cell drawn as
-// pieces: "ground-piece:<col>,<row>=<names>", whether it shows the piece
-// named, as "middle", or the four named for its quarters, as
-// "alone,across,down,middle"; and "under:<col>,<row>=<four grounds>",
-// whether those grounds show under its edge, with commas between them.
-func (s *State) showsEdge(kind, value string, docs frame.Docs) bool {
-	where, want, _ := strings.Cut(value, "=")
+// cellOf reads where an input script asks about: "<col>,<row>", or
+// "<layer>@<col>,<row>" for one layer by its ID.
+func cellOf(where string) (string, int, int, bool) {
+	layer, cell, named := strings.Cut(where, "@")
+	if !named {
+		layer, cell = "", where
+	}
 	var col, row int
-	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+	if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil {
+		return "", 0, 0, false
+	}
+
+	return layer, col, row, true
+}
+
+// showsEdge answers "ground-piece:<col>,<row>=<names>" for input scripts,
+// of a ground drawn as pieces: whether the cell shows the piece named, as
+// "middle", or the four named for its quarters, as
+// "alone,across,down,middle". It is asked of the ground that counts, on the
+// highest layer that holds one, or with "<layer>@" before the cell, of that
+// layer's.
+func (s *State) showsEdge(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	layer, col, row, ok := cellOf(where)
+	if !ok {
 		return false
 	}
 	shows := false
@@ -546,38 +562,65 @@ func (s *State) showsEdge(kind, value string, docs frame.Docs) bool {
 		if !ok || !floorDoc.Floor.Open(col, row) {
 			return
 		}
-		if kind == underState {
-			grounds := floorDoc.Floor.GroundUnder(col, row)
-			shows = strings.Join(grounds[:], ",") == want
-
+		if layer == "" {
+			layer = floorDoc.Floor.GroundLayerOf(col, row)
+		}
+		ground, err := floorDoc.Floor.GroundOn(layer, col, row)
+		if err != nil {
 			return
 		}
-		ground, _ := floorDoc.Floor.Ground(col, row) //nolint:errcheck // The cell is on the floor.
-		shows = s.sprites.groundPieceNames(ground, floorDoc.Floor.GroundJoins(col, row), s.camera.tile) == want
+		shows = s.sprites.groundPieceNames(ground, floorDoc.Floor.GroundJoins(layer, col, row), s.camera.tile) == want
 	})
 
 	return shows
 }
 
-// The kinds of state input scripts ask of a ground drawn as pieces.
+// The states input scripts ask of a cell's layers: the piece a ground drawn
+// as pieces shows, and what a layer holds.
 const (
 	groundPieceState = "ground-piece"
-	underState       = "under"
+	onState          = "on"
 )
 
-// showsBehind answers "behind:<col>,<row>=<four grounds>" for input
-// scripts: whether the cell shows those grounds in its quarters, top-left,
-// top-right, bottom-left then bottom-right, with commas between them.
-func (s *State) showsBehind(value string, docs frame.Docs) bool {
+// showsOn answers "on:<layer>@<col>,<row>=<what>" for input scripts:
+// whether the cell holds that on the layer with that ID (increment 78), a
+// ground on a ground layer, what stands on it on "top", or its pickup on
+// "things". Nothing after the "=" asks that the layer holds nothing there.
+func (s *State) showsOn(value string, docs frame.Docs) bool {
 	where, want, _ := strings.Cut(value, "=")
-	var col, row int
-	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+	layer, col, row, ok := cellOf(where)
+	if !ok || layer == "" {
 		return false
 	}
 	shows := false
 	docs.View(s.floor, func(document client.Document) {
+		if floorDoc, isFloor := document.Model.(*tilefloor.Document); isFloor {
+			held, err := floorDoc.Floor.On(layer, col, row)
+			shows = err == nil && held == want
+		}
+	})
+
+	return shows
+}
+
+// showsBehind answers "behind:<col>,<row>=<four grounds>" for input
+// scripts: whether the cell shows those grounds in its quarters, top-left,
+// top-right, bottom-left then bottom-right, with commas between them. It is
+// asked of the first ground layer, or with "<layer>@" before the cell, of
+// that layer.
+func (s *State) showsBehind(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	layer, col, row, ok := cellOf(where)
+	if !ok {
+		return false
+	}
+	if layer == "" {
+		layer = tilefloor.LayerGround
+	}
+	shows := false
+	docs.View(s.floor, func(document client.Document) {
 		if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
-			grounds := floorDoc.Floor.GroundBehind(col, row)
+			grounds := floorDoc.Floor.GroundBehind(layer, col, row)
 			shows = strings.Join(grounds[:], ",") == want
 		}
 	})
@@ -589,7 +632,8 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 // "sprite:<stand-in>" once a sprite's tile is drawn in its place,
 // "tile-at:<stand-in>:<col>,<row>=<number>" for the tile a cell shows,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
-// pixel, and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
+// pixel, "on:<layer>@<col>,<row>=<what>" for what a cell holds on a layer,
+// and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {
@@ -601,8 +645,11 @@ func (s *State) hasArt(state string, docs frame.Docs) bool {
 	if kind == "piece" {
 		return s.showsPiece(value, docs)
 	}
-	if kind == groundPieceState || kind == underState {
-		return s.showsEdge(kind, value, docs)
+	if kind == groundPieceState {
+		return s.showsEdge(value, docs)
+	}
+	if kind == onState {
+		return s.showsOn(value, docs)
 	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)

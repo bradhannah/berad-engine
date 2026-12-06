@@ -77,6 +77,7 @@ func formats() []reads {
 		{format: game.SettingsFormat(), decode: decoding(game.DecodeSettings)},
 		{format: zone.Format(), decode: decoding(zone.Decode)},
 		{format: tilefloor.Format(), decode: decoding(tilefloor.Decode)},
+		{format: tilefloor.LayersFormat(), decode: decoding(tilefloor.DecodeLayers)},
 		{format: tiles.Format(), decode: decoding(tiles.Decode)},
 		{format: npc.Format(), decode: decoding(npc.Decode)},
 		{format: flow.Format(), decode: decoding(flow.Decode)},
@@ -221,6 +222,10 @@ func (f *Folder) holdWhatEveryProjectHolds() error {
 	}{
 		{id: game.SettingsID(), added: folderDocument{
 			path: "", name: game.SettingsName, format: game.SettingsFormatName, revision: 0, value: game.DefaultSettings(),
+		}},
+		{id: tilefloor.LayersID(), added: folderDocument{
+			path: "", name: tilefloor.LayersName, format: tilefloor.LayersFormatName, revision: 0,
+			value: tilefloor.StartingLayers(),
 		}},
 		{id: art.SettingsID(), added: folderDocument{
 			path: "", name: art.SettingsName, format: art.SettingsFormatName, revision: 0, value: art.DefaultSettings(),

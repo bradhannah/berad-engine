@@ -20,6 +20,7 @@ const (
 	menuAddAnchor    = "add-anchor"
 	menuPlaceNPC     = "place-npc"
 	menuClearTop     = "clear-top"
+	menuClearPickup  = "clear-pickup"
 	menuPreviewHere  = "preview-here"
 	menuExtendFloor  = "extend-floor"
 )
@@ -86,6 +87,9 @@ func (s *State) menuItems(floorData *floor.Floor, cell Cell, onFloor bool) []ui.
 	}
 	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // The cell is on the floor.
 		here = append(here, menuItem(menuClearTop, "Remove “"+s.tileName(top)+"”", false))
+	}
+	if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // The cell is on the floor.
+		here = append(here, menuItem(menuClearPickup, "Remove “"+s.tileName(pickup)+"”", false))
 	}
 	remove, add := s.markItems(floorData, cell)
 	items = append(items, remove...)
@@ -163,6 +167,18 @@ func (s *State) updateMenu(input *ui.Input, ctx *frame.Context) {
 	})
 }
 
+// clearOn takes off a cell what stands on it, or its pickup if that is the
+// choice made, as one step of undo.
+func (s *State) clearOn(ctx *frame.Context, chosen string, cell Cell) {
+	s.stroke.count++
+	gesture := s.window.String() + "-clear-" + strconv.Itoa(s.stroke.count)
+	cleared := tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: ""}
+	if chosen == menuClearPickup {
+		cleared.Layer = tilefloor.LayerThings
+	}
+	s.command(ctx, s.floor, tilefloor.PaintEdit, gesture, tilefloor.PaintArgs{Cells: []tilefloor.Cell{cleared}}, nil)
+}
+
 // choose carries out a right-click menu choice, selecting what it acts on
 // first, as a click would. Each change is an ordinary command with undo.
 func (s *State) choose(ctx *frame.Context, floorData *floor.Floor, chosen string, cell Cell) {
@@ -185,11 +201,8 @@ func (s *State) choose(ctx *frame.Context, floorData *floor.Floor, chosen string
 		s.addAnchor(ctx, floorData, cell)
 	case menuPlaceNPC:
 		s.placeNPC(ctx, floorData, cell)
-	case menuClearTop:
-		s.stroke.count++
-		gesture := s.window.String() + "-clear-" + strconv.Itoa(s.stroke.count)
-		cleared := tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: ""}
-		s.command(ctx, s.floor, tilefloor.PaintEdit, gesture, tilefloor.PaintArgs{Cells: []tilefloor.Cell{cleared}}, nil)
+	case menuClearTop, menuClearPickup:
+		s.clearOn(ctx, chosen, cell)
 	case menuPreviewHere, menuPlayHere, menuMoveHere:
 		s.chooseGame(ctx, chosen, cell)
 	case menuSetStart:

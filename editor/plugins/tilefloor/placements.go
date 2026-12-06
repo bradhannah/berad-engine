@@ -29,13 +29,14 @@ func PlacementKey(id ids.ULID) string {
 func PlacementOfKey(key string) (ids.ULID, bool) { return idOfKey(key, placementPrefix) }
 
 // CellsLabel starts the label of a floor's reference to a definition its
-// cells name; the count of those cells follows it.
+// cells name, or to a layer its cells are on; the count of those cells
+// follows it.
 const CellsLabel = "cells: "
 
 // References lists the NPCs the floor places, the cues of its ambient
-// sounds, the anchors its portals lead to and the definitions its cells
-// name, so deleting an NPC, a cue, an anchor or a definition shows where it
-// is.
+// sounds, the anchors its portals lead to, the definitions its cells name
+// and the layers they are on, so deleting an NPC, a cue, an anchor, a
+// definition or a layer shows where it is.
 func (d *Document) References() []model.Reference {
 	placements, sounds, portals := d.Floor.Placements(), d.Floor.Sounds(), d.Floor.Portals()
 	references := make([]model.Reference, 0, len(placements)+len(sounds)+len(portals))
@@ -66,6 +67,12 @@ func (d *Document) References() []model.Reference {
 				Document: definition, Item: "", Label: CellsLabel + strconv.Itoa(counts[tile]),
 			})
 		}
+	}
+	held := d.Floor.CellsOn()
+	for _, layer := range slices.Sorted(maps.Keys(held)) {
+		references = append(references, model.Reference{
+			Document: floor.LayersID(), Item: layer, Label: CellsLabel + strconv.Itoa(held[layer]),
+		})
 	}
 
 	return references

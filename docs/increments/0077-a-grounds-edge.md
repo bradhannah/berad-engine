@@ -74,7 +74,10 @@ Chosen while building, for its author to check:
   that is not more of the same: above or below, then beside, then at the
   corner. Under a quarter with more of the same at all three, the ground's
   own flat colour, so a lake whose Middle is not drawn has no holes. Beside
-  unassigned ground nothing shows, as in an unassigned cell.
+  unassigned ground nothing shows, as in an unassigned cell. (Changed in
+  [increment 78](0078-a-floors-cells-in-layers.md): nothing is worked out
+  under an edge, and a ground's flat colour is not laid under its pieces;
+  what shows is what is painted on the layer below.)
 - **Drawn plain, a ground's pieces show Middle:** under a wall, and under
   another ground's edge, where there are no neighbours to go by. Until
   Middle is drawn they show the first tile there. Changed after its author

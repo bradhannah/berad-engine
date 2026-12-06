@@ -23,18 +23,20 @@ import (
 //	. . W _ _ _ _ W . ~ . .   row 4
 func withPond(t *testing.T, f *fixture, drawn ...int) {
 	t.Helper()
-	withPondAs(t, f, art.ArrangeGroundPieces, drawn...)
+	withPondAs(t, f, art.ArrangeGroundPieces, floor.LayerGround, drawn...)
 }
 
-// withPondAs is withPond with water's sprite arranged as given.
-func withPondAs(t *testing.T, f *fixture, arranged art.Arrangement, drawn ...int) {
+// withPondAs is withPond with water's sprite arranged as given and the
+// water on the ground layer named: the first, in place of the grass, or a
+// layer above it, with the grass left under it.
+func withPondAs(t *testing.T, f *fixture, arranged art.Arrangement, layer string, drawn ...int) {
 	t.Helper()
 	withArt(t, f)
 	ground := groundFloor(t)
 	for _, cell := range [][2]int{
 		{8, 1}, {9, 1}, {10, 1}, {8, 2}, {9, 2}, {10, 2}, {8, 3}, {9, 3}, {10, 3}, {9, 4},
 	} {
-		if _, err := ground.Floor.SetGround(cell[0], cell[1], "water"); err != nil {
+		if _, err := ground.Floor.SetGroundOn(layer, cell[0], cell[1], "water"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,10 +86,9 @@ func withPondAs(t *testing.T, f *fixture, arranged art.Arrangement, drawn ...int
 // from four of the five, and a corner of land in it shows Cross. Beside a
 // wall it goes by the ground that shows behind the wall: it runs up to a
 // run of wall that shows water on its side, and keeps its bank by the
-// wall's corner, where grass shows. Under each edge the ground beside it
-// shows. With Middle not drawn the middle of a lake shows
-// the middle of Cross, and with only Alone drawn the middle of Alone, so a
-// lake is whole from the first drawing on.
+// wall's corner, where grass shows. With Middle not drawn the middle of a
+// lake shows the middle of Cross, and with only Alone drawn the middle of
+// Alone, so a lake is whole from the first drawing on.
 func TestAGroundShowsItsEdge(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -100,10 +101,9 @@ func TestAGroundShowsItsEdge(t *testing.T) {
 		"ground-piece:9,3=middle,middle,cross,cross":   "where land comes into it at a corner, it shows Cross",
 		"ground-piece:8,2=down,middle,middle,middle":   "by the wall's corner it keeps its bank where grass is behind",
 		"ground-piece:8,3=middle,middle,across,across": "beside the wall's run it runs up to the wall, with no edge",
-		"under:8,2=grass,water,water,water":            "the grass behind the wall shows under that bank",
 		"ground-piece:9,4=down,down,alone,alone":       "the cell below it is the end of a stream",
-		"under:9,1=grass,grass,water,water":            "grass shows under the top bank's edge",
-		"under:9,2=water,water,water,water":            "nothing but water is under the middle",
+		"on:ground@9,1=water":                          "painted on the first ground layer, the water is in place of the grass",
+		"on:ground-2@9,1=":                             "and nothing is over it",
 	} {
 		if !f.has(state) {
 			t.Errorf("%s: %s", why, state)
@@ -127,20 +127,50 @@ func TestAGroundShowsItsEdge(t *testing.T) {
 	}
 }
 
+// TestWaterOverGrassHasItsEdge paints the pond on the second ground layer,
+// with the grass left under it (increment 78): the water is the ground
+// that counts, its edge is worked out on its own layer and is the same as
+// when it lay in place of the grass, and under it the cell still holds its
+// grass, which is what shows where the edge is clear. Behind the wall
+// beside it each layer shows what the cells beside the wall hold on that
+// layer.
+func TestWaterOverGrassHasItsEdge(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withPondAs(t, f, art.ArrangeGroundPieces, floor.SecondGround, 10, 5, 15, 255)
+	for state, why := range map[string]string{
+		"on:ground-2@9,1=water":                               "the water is on the second ground layer",
+		"on:ground@9,1=grass":                                 "and the grass is still under it",
+		"on:things@9,1=":                                      "with no pickup on it",
+		"ground-piece:9,2=middle":                             "the pond's middle has water all round",
+		"ground-piece:9,1=across,across,middle,middle":        "its top bank is a straight above and the middle below",
+		"ground-piece:ground-2@10,1=across,alone,middle,down": "asked of its own layer, its corner is put together the same",
+		"ground-piece:8,2=down,middle,middle,middle":          "by the wall's corner it keeps its bank",
+		"ground-piece:8,3=middle,middle,across,across":        "beside the wall's run it runs up to the wall, with no edge",
+		"behind:ground-2@7,3=,water,,water":                   "behind that wall the second layer shows water on the pond's side only",
+		"behind:7,3=grass,grass,grass,grass":                  "and the first layer the grass either side of it, under the pond too",
+	} {
+		if !f.has(state) {
+			t.Errorf("%s: %s", why, state)
+		}
+	}
+	if f.has("ground-piece:ground@9,1=across,across,middle,middle") {
+		t.Error("the grass under the bank has no edge of its own")
+	}
+}
+
 // TestAGroundShownByAWallsPieces: a project made before grounds had pieces
 // may hold a ground shown by a wall's. A map reads them as a ground's with
-// no Middle, so the pond has its edge, and the ground beside under it,
-// without anything being changed.
+// no Middle, so the pond has its edge without anything being changed.
 func TestAGroundShownByAWallsPieces(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	withPondAs(t, f, art.ArrangePieces, 10, 5, 15)
+	withPondAs(t, f, art.ArrangePieces, floor.LayerGround, 10, 5, 15)
 	for state, why := range map[string]string{
 		"ground-piece:9,2=mid-cross,mid-cross,mid-cross,mid-cross": "the pond's middle is whole, from the middle of Cross",
 		"ground-piece:9,1=across,across,mid-cross,mid-cross":       "its top bank is a straight above",
 		"ground-piece:10,1=across,alone,mid-cross,down":            "its corner is put together from the four",
 		"ground-piece:9,4=down,down,alone,alone":                   "the cell below it is the end of a stream",
-		"under:9,1=grass,grass,water,water":                        "grass shows under the top bank's edge",
 	} {
 		if !f.has(state) {
 			t.Errorf("%s: %s", why, state)
