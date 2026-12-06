@@ -37,14 +37,14 @@ func TestGroundPaintedUnderAWallIsSaid(t *testing.T) {
 	f.release("cell:4,4")
 	commands := f.requests.Of(tilefloor.PaintEdit)
 	last := commands[len(commands)-1].Command.Says
-	if want := "Painted 5 cells of Road on Ground · 1 hidden under a wall"; last != want {
+	if want := "Painted 5 cells of Road on Ground 1 of Ground · 1 hidden under a wall"; last != want {
 		t.Fatalf("a stroke across a wall: %q, want %q", last, want)
 	}
 	f.press("cell:7,4", false)
 	f.release("cell:7,4")
 	commands = f.requests.Of(tilefloor.PaintEdit)
 	if last, want := commands[len(commands)-1].Command.Says,
-		"Painted 1 cell of Road on Ground · hidden under a wall"; last != want {
+		"Painted 1 cell of Road on Ground 1 of Ground · hidden under a wall"; last != want {
 		t.Fatalf("one cell under a wall: %q, want %q", last, want)
 	}
 }

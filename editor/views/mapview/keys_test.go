@@ -18,7 +18,7 @@ func TestKeySheet(t *testing.T) {
 		t.Fatal("the Keys button opens the sheet")
 	}
 	f.state.Draw(ebiten.NewImage(1200, 800), f.ctx.Docs)
-	f.keys("W")
+	f.press("layer:top", false)
 	if f.state.Tool() == "walls" {
 		t.Fatal("a key reached the map under the sheet")
 	}

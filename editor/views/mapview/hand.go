@@ -9,9 +9,9 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 )
 
-// The status bar always names the tool in hand (increment 39): the floor,
-// the tool and the tile it paints with, and what the pointer is over, so a
-// folded panel never hides what the next click will do.
+// The status bar always names what is in hand (increments 39 and 79): the
+// floor, the layer and its paint or the tool, and what the pointer is over,
+// so a folded panel never hides what the next click will do.
 
 // handLine is what the status bar says is in hand.
 func (s *State) handLine(docs frame.Docs) string {
@@ -22,10 +22,7 @@ func (s *State) handLine(docs frame.Docs) string {
 	case s.pick != nil:
 		parts = append(parts, "Picking on the map")
 	default:
-		parts = append(parts, toolLabel(s.tool))
-		if paints(s.tool) {
-			parts = append(parts, s.tileName(s.tile[s.tool]))
-		}
+		parts = append(parts, s.handParts()...)
 	}
 	if over := s.pointerOver(docs); over != "" {
 		parts = append(parts, over)
@@ -45,9 +42,18 @@ func toolLabel(tool Tool) string {
 	return ""
 }
 
-// paints reports whether a tool paints with a tile.
-func paints(tool Tool) bool {
-	return tool == ToolGround || tool == ToolWalls || tool == ToolObjects
+// handParts names what is in hand: the layer and its paint, or a tool, with
+// the layer Erase rubs out.
+func (s *State) handParts() []string {
+	switch s.tool {
+	case ToolPaint:
+		return []string{s.layerName(s.layer), s.paintName(s.layer)}
+	case ToolErase:
+		return []string{toolLabel(s.tool), s.layerName(s.layer)}
+	case ToolSelect, ToolResize:
+	}
+
+	return []string{toolLabel(s.tool)}
 }
 
 // pointerOver says what the pointer is over: a cell and what shows there,

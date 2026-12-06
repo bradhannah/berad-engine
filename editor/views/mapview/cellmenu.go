@@ -133,7 +133,7 @@ func (s *State) chooseGame(ctx *frame.Context, chosen string, cell Cell) {
 
 // chosenNPC returns the name of the NPC chosen in the NPC list, if any.
 func (s *State) chosenNPC() (string, bool) {
-	npcID, err := ids.Parse(s.tile[ToolNPC])
+	npcID, err := ids.Parse(s.npc)
 	if err != nil {
 		return "", false
 	}

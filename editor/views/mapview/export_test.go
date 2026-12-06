@@ -2,7 +2,10 @@ package mapview
 
 import (
 	"image"
+	"strings"
 
+	"github.com/bradhannah/berad-engine/editor/client"
+	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
@@ -97,6 +100,25 @@ func (s *State) ToolRows() ([]string, bool) {
 	return rows, s.toolList.InHand
 }
 
+// LayerRows lists the rows of the list of layers, top first, as
+// "id=name: the paint it last had", and returns the layer in hand and
+// whether it is the brush, so its row is the one filled.
+func (s *State) LayerRows() ([]string, string, bool) {
+	rows := make([]string, 0, len(s.layerRows))
+	for _, row := range s.layerRows {
+		rows = append(rows, row.id+"="+row.name+": "+s.paintName(row.id))
+	}
+
+	return rows, s.layer, s.tool == ToolPaint
+}
+
+// TilesHeading returns the heading over the list of what the layer in hand
+// is painted with, its lines joined by " / ".
+func (s *State) TilesHeading() string { return strings.Join(s.tilesHeading(), " / ") }
+
+// HandLine returns what the status bar says is in hand.
+func (s *State) HandLine(docs frame.Docs) string { return s.handLine(docs) }
+
 // TileChips returns how many columns the list of what a tool paints with is
 // laid out in, none for a plain list, and its rows' names.
 func (s *State) TileChips() (int, []string) {
@@ -135,3 +157,16 @@ func (s *State) KindParts() []frametest.Part {
 // HandParts returns where the inspector's part for what is in hand starts,
 // and its button.
 func (s *State) HandParts() (int, image.Rectangle) { return s.defs.handTop, s.defs.show.Rect }
+
+// HeldLines returns the lines under the pointer for a cell: what it holds
+// on each layer, top first.
+func (s *State) HeldLines(docs frame.Docs, col, row int) []string {
+	var lines []string
+	docs.View(s.floor, func(document client.Document) {
+		if held, ok := document.Model.(*tilefloor.Document); ok {
+			lines = s.heldLines(held.Floor, image.Pt(col, row))
+		}
+	})
+
+	return lines
+}

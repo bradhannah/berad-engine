@@ -54,7 +54,8 @@ func TestTheCustomerTakesTheStairs(t *testing.T) {
 		must("state:tabs:2", 600), wait(30), doubleClick("row:Sample zone"), must("state:tabs:3", 600), quitWhenAlone(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(10), keys("PageUp"), must("state:floor:2", 120), keys("A"), wait(5),
+		must("state:loaded", 600), wait(10), keys("PageUp"), must("state:floor:2", 120),
+		click("layer:things"), click("tile:Anchor"), wait(5),
 		click("cell:2,0"), wait(30), keys("Escape"), wait(5), keys("PageDown"),
 		must("state:floor:1", 120), wait(400), keys("P"), click("cell:3,1"), must("state:previewing", 300), wait(10),
 		click("live-npc:Customer"), wait(5), click("live-npc:Customer"), must("state:watching", 300), wait(10),

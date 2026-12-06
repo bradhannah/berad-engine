@@ -473,8 +473,8 @@ func browseZone() []step {
 }
 
 // TestMapPaintsDrawsAndUndoes drives a real Map: a drag paints the
-// ground through the orchestrator, a drag with the Walls tool draws walls in
-// the chosen family, undo takes the walls back in one step, and the result is
+// ground through the orchestrator, a drag with Walls and doors in hand draws
+// walls in the family chosen, undo takes the walls back in one step, and the result is
 // in the saved file. Then the Resize tool adds a row on top with its button,
 // drags the bottom edge down two rows, and undo takes the drag back. Last, a
 // right-click on a cell adds an anchor there from its menu, and the Keys
@@ -488,7 +488,8 @@ func TestMapPaintsDrawsAndUndoes(t *testing.T) {
 	mapScript := script(
 		expect("state:loaded", 600), wait(5), click("ui:zoom-fit"), wait(5),
 		keys("3"), drag("cell:4,8", "cell:5,8", "cell:6,8", "cell:7,8"), wait(5),
-		keys("W"), keys("3"), drag("cell:4,10", "cell:5,10", "cell:6,10"), wait(10),
+		click("layer:top"), click("tile:wall.b"), wait(5),
+		drag("cell:4,10", "cell:5,10", "cell:6,10"), wait(10), must("state:on:top@5,10=wall.b", 300),
 		keys("Cmd+Z"), wait(60),
 		keys("R"), click("ui:grow-top"), expect("state:bounds:-16,-13,32,25", 300), wait(5),
 		drag("edge:bottom", "cell:0,13"), expect("state:bounds:-16,-13,32,27", 300), wait(5),
@@ -578,7 +579,7 @@ func TestQuitAsksThenClosesEveryTab(t *testing.T) {
 	shot := shotPath(t, "quit.png")
 	mapScript := script(
 		expect("state:loaded", 600), wait(5),
-		keys("A"), click("cell:4,6"), wait(30), typed("Well"), wait(1200), quit(),
+		click("layer:things"), click("tile:Anchor"), click("cell:4,6"), wait(30), typed("Well"), wait(1200), quit(),
 	)
 	browserScript := script(
 		openZone(), wait(300), keys("Cmd+Q"), must("ui:quit-save", 300),
@@ -1118,7 +1119,7 @@ func TestNPCPlacedWithBehaviour(t *testing.T) {
 		shoot(browserShot), wait(10), quitWhenAlone(),
 	)
 	mapScript := script(
-		expect("state:loaded", 600), wait(5), keys("N"), expect("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		expect("state:loaded", 600), wait(5), click("layer:things"), expect("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), expect("state:placement:1,1=NPC 1", 300), wait(120),
 		shoot(mapShot), wait(10), quit(),
 	)
@@ -1171,7 +1172,7 @@ func TestNPCFollowsItsWorkflow(t *testing.T) {
 		drag("port:move:2:next", "entry:wait:1"), must("state:entries:wait:1=2", 300), wait(10), quit(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(5), keys("N"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		must("state:loaded", 600), wait(5), click("layer:things"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), must("state:placement:1,1=NPC 1", 300), wait(400),
 		keys("P"), click("cell:2,-2"), must("state:previewing", 300), must("state:npcs-moved", 900),
 		click("live-npc:NPC 1"), wait(5), click("live-npc:NPC 1"), must("state:watching", 300), wait(10),
@@ -1231,7 +1232,7 @@ func TestSoundsInWorkflows(t *testing.T) {
 		keys("Enter"), wait(10), click("ui:duration-seconds"), wait(10), quit(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(5), keys("N"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		must("state:loaded", 600), wait(5), click("layer:things"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), must("state:placement:1,1=NPC 1", 300), wait(400),
 		keys("P"), click("cell:2,-2"), must("state:previewing", 300), must("state:heard:sample/chime", 900),
 		wait(30), shoot(previewShot), keys("P"), wait(30), quit(),

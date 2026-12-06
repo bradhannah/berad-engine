@@ -80,7 +80,10 @@ under consideration), **open** (undecided).
   or changes what it does. Built for the Map's left panel, the Project
   window's list, filters and inspector, the Map's inspector, the Workflow's
   palette and the window and status bars; the other views' inspectors wait.
-  See [increment 66](increments/0066-a-calmer-editor.md).
+  See [increment 66](increments/0066-a-calmer-editor.md). (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  Map's three tools are under one heading, and the project's layers are
+  listed under them.)
 - **Agreed (2026-11-11):** **a history that can be read.** Every change is a
   sentence saying what kind of change, to what, and where it went. The
   first is what Cmd+Z will undo, and Undo answers with it in place of
@@ -390,7 +393,11 @@ under consideration), **open** (undecided).
   first nine of the list. The inspector says what is in hand: its name,
   what it does and its sprite. Walls, and doors, stairs and pickups, have
   the same list under their own tools. See
-  [increment 72](increments/0072-definitions-in-the-map.md).
+  [increment 72](increments/0072-definitions-in-the-map.md). (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  list is of what the layer in hand is painted with, and Alt-click takes
+  what a cell holds on its top layer that holds something, with that
+  layer.)
 - **Agreed (2026-11-29):** **a wall is drawn as four pieces.** Of five
   ideas drawn for walls its author chose "2 and 4 yes": the ground behind a
   wall, and this. The four are Alone, Straight across, Straight down and
@@ -467,6 +474,26 @@ under consideration), **open** (undecided).
   limits and what the Map's tools do until the layers replace them were
   chosen while building, for its author to check. See
   [increment 78](increments/0078-a-floors-cells-in-layers.md).
+- **Agreed (2026-12-06):** **the layers are the Map's tools.** Shown five
+  ways to lay layers out, its author said "I see more of a riff of 2 and
+  3.. A list top to bottom, but easily accessible." and "I do want
+  painting of the layers to still be easy."; of a second pass he chose its
+  first sample: "Yes, go with A". Under Select, Erase and Resize floor the
+  left panel lists the project's layers, top first, each with the paint it
+  last had. A click takes a layer in hand and it is the brush: a drag
+  paints on that layer alone, with its own paint, and Erase rubs out that
+  layer alone. [ and ] step down and up the list. Under the layers is what
+  the layer in hand is painted with: a ground layer's grounds; the walls,
+  doors and stairs of Walls and doors; the pickups, the anchor and the
+  NPCs of Things. The Ground, Walls, Doors, Anchors and NPC tools are
+  gone, with their keys G, W, O, A and N. Alt-click takes what a cell
+  holds on its top layer that holds something, with that layer. The status
+  bar, a stroke's sentence and the lines under the pointer name layers.
+  How the layer in hand looks, what [ and ] do at the ends and to the tool
+  in hand, the heading over two lines in a narrow panel, the order of
+  Things' list and the sentences were chosen while building, for its
+  author to check. See
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.
@@ -493,6 +520,10 @@ under consideration), **open** (undecided).
   Place NPC tools only add**, and say so on a cell that already has one.
   This replaces the menu's Rename anchor, Select NPC, Open behaviour,
   Select walls, and its items that changed or moved a sound or a portal.
+  (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  two tools are the anchor and an NPC in hand on the layer of things; they
+  still only add.)
 - **Agreed:** the **zone origin**, cell 0,0, is fixed and shown on the map, and
   every floor of a zone shares it, so stairs line up. Floors grow or shrink on
   any side without moving what is already placed; cells left of or above the

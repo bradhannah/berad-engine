@@ -119,6 +119,12 @@ func (f *fixture) keys(names ...string) {
 	f.frame(input)
 }
 
+// anchors takes the layer of things in hand, with the anchor as its paint.
+func (f *fixture) anchors() {
+	f.press("layer:things", false)
+	f.press("tile:+anchor", false)
+}
+
 func (f *fixture) press(name string, double bool) {
 	input := ui.NewInput(f.at(name))
 	input.Pressed, input.Down, input.DoubleClick = true, true, double
@@ -186,7 +192,7 @@ func TestDragPaintsEveryCellAsOneStroke(t *testing.T) {
 func TestWallsToolDrawsTheChosenFamily(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.keys("W")
+	f.press("layer:top", false)
 	f.keys("3")
 	f.press("cell:9,1", false)
 	f.hold("cell:9,3")
@@ -271,7 +277,7 @@ func TestAnsweringAPick(t *testing.T) {
 func TestAddingAnAnchorFocusesItsName(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.keys("A")
+	f.anchors()
 	f.click("cell:9,8")
 	added := f.requests.Of(tilefloor.AddAnchorEdit)
 	if len(added) != 1 {
@@ -415,7 +421,7 @@ func TestPickingMode(t *testing.T) {
 	if !f.has("pick-now=Desk") {
 		t.Fatal("the map knows the place the pick would replace")
 	}
-	f.keys("G")
+	f.press("layer:ground", false)
 	f.click("cell:5,5")
 	if len(f.requests.Of(tilefloor.PaintEdit)) != 0 || len(f.requests.PickAnswers) != 0 || !f.state.Picking() {
 		t.Fatal("while picking, the tools rest and a cell without an anchor answers nothing")

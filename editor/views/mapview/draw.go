@@ -504,20 +504,20 @@ func (s *State) drawSelection(area *ebiten.Image, grid image.Rectangle) {
 	}
 }
 
-// npcHintLines is what the list of NPCs to place says while the project has
-// none: nothing once it has one, or with another tool.
+// npcHintLines is what the list says under the paints of the layer of
+// things while the project has no NPCs: nothing once it has one, or with
+// another layer in hand.
 func (s *State) npcHintLines() []string {
-	if s.tool != ToolNPC || len(s.tileList.Rows) > 0 {
+	if !s.onThings() || s.thingCount() > 1 {
 		return nil
 	}
 
 	return []string{"No NPCs yet. Use New NPC", "in the project browser."}
 }
 
-// npcHint is where the hint's lines are drawn, at the top of the list's
-// place.
+// npcHint is where the hint's lines are drawn, under the list and + New.
 func (s *State) npcHint() image.Rectangle {
-	top := s.tileList.Rect.Min.Y + ui.Gap
+	top := s.defs.hintTop
 
 	return image.Rect(ui.Inset, top, s.panelFull(), top+len(s.npcHintLines())*ui.LineHeight)
 }
@@ -525,27 +525,21 @@ func (s *State) npcHint() image.Rectangle {
 // floorsHeadingTop is where the heading of the floor list starts.
 func (s *State) floorsHeadingTop() int { return s.floorList.Rect.Min.Y - headingSpace + ui.Gap }
 
-// tilesHeading is the heading over the list of what the tool in hand
-// paints with, or "" for a tool that paints with nothing.
-func (s *State) tilesHeading() string {
+// tilesHeading is the heading over the list of what the layer in hand is
+// painted with, or "" for a tool that paints with nothing.
+func (s *State) tilesHeading() []string {
 	switch s.tool {
-	case ToolWalls:
-		return "DRAWING WITH"
+	case ToolPaint:
+		return s.paintingHeading()
 	case ToolSelect:
 		// The wall families are offered only while walls are selected.
 		if len(s.selected) > 0 {
-			return "CHANGE SELECTED WALLS TO"
+			return []string{"CHANGE SELECTED WALLS TO"}
 		}
-	case ToolNPC:
-		return "NPC TO PLACE"
-	case ToolObjects:
-		return "PLACING"
-	case ToolGround:
-		return "PAINTING WITH"
-	case ToolErase, ToolAnchor, ToolResize:
+	case ToolErase, ToolResize:
 	}
 
-	return ""
+	return nil
 }
 
 // drawPanel draws the tools, tiles and floors on the left.
@@ -567,6 +561,7 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 		s.theme.Heading(screen, label, ui.Inset, list.Rect.Min.Y-headingSpace+ui.Gap)
 	}
 	s.toolList.Draw(screen, s.theme)
+	s.drawLayers(screen)
 	for index, line := range s.npcHintLines() {
 		s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
 	}
@@ -574,7 +569,10 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 	if !s.defs.find.Rect.Empty() {
 		tilesTop = s.defs.find.Rect.Min.Y
 	}
-	s.theme.Heading(screen, s.tilesHeading(), ui.Inset, tilesTop-headingSpace+ui.Gap)
+	lines := s.tilesHeading()
+	for index, line := range lines {
+		s.theme.Heading(screen, line, ui.Inset, tilesTop-headingSpace+ui.Gap-(len(lines)-1-index)*headingLine)
+	}
 	s.tileList.Draw(screen, s.theme)
 	s.drawKindParts(screen)
 	heading(floorsHeading, s.floorList)
@@ -701,8 +699,18 @@ func (s *State) drawCellInspector(screen *ebiten.Image, floorData *floor.Floor, 
 	for _, info := range tools() {
 		if info.tool == s.tool {
 			line(info.label, ui.ColorInk())
-			line(info.help, ui.ColorMuted())
+			line(s.toolHelp(info), ui.ColorMuted())
 		}
+	}
+	if s.tool == ToolPaint {
+		s.theme.Heading(screen, "LAYER IN HAND", textX, *textY)
+		*textY += ui.LineHeight
+		s.theme.DrawStrong(screen, s.layerName(s.layer), textX, *textY, ui.ColorInk())
+		*textY += ui.LineHeight
+		for _, each := range s.layerLines(floorData) {
+			line(each, ui.ColorMuted())
+		}
+		s.drawThing(screen, textX, textY)
 	}
 	s.drawHand(screen, textX, textY)
 	if floorData == nil || (!s.hovering && !s.outside) {
@@ -726,13 +734,9 @@ func (s *State) drawHover(screen *ebiten.Image, floorData *floor.Floor, textX in
 	if !s.hovering {
 		return
 	}
-	ground, _ := floorData.Ground(s.hover.X, s.hover.Y) //nolint:errcheck // The hover cell is on the floor.
-	top, _ := floorData.Top(s.hover.X, s.hover.Y)       //nolint:errcheck // The hover cell is on the floor.
 	line(fmt.Sprintf("Cell %d, %d", s.hover.X, s.hover.Y), ui.ColorInk())
-	line("Ground: "+s.tileName(ground), ui.ColorInk())
-	line("On top: "+s.tileName(top), ui.ColorInk())
-	if pickup, _ := floorData.Pickup(s.hover.X, s.hover.Y); pickup != "" { //nolint:errcheck // On the floor.
-		line("Pickup: "+s.tileName(pickup), ui.ColorInk())
+	for _, held := range s.heldLines(floorData, s.hover) {
+		line(held, ui.ColorInk())
 	}
 	if definition, ok := s.kinds.Lookup(floorData.Shown(s.hover.X, s.hover.Y)); ok {
 		properties := fmt.Sprintf("passable %s, blocks sight %s", yesNo(definition.Passable), yesNo(definition.BlocksSight))
@@ -768,8 +772,9 @@ func yesNo(value bool) string {
 // keyRows lists the keys of the Map window for its key sheet.
 func keyRows() []ui.KeyRow {
 	return []ui.KeyRow{
-		{Label: "Tools", Keys: []string{"G", "W", "O", "E", "A", "N", "S", "R"}},
-		{Label: "Tile", Keys: []string{"1\u20139"}},
+		{Label: "Tools", Keys: []string{"S", "E", "R"}},
+		{Label: "Layer below, above", Keys: []string{"[", "]"}},
+		{Label: "Paint of the layer", Keys: []string{"1\u20139"}},
 		{Label: "Floor above, below", Keys: []string{"PageUp", "PageDown"}},
 		{Label: "Show floor below", Keys: []string{"F"}},
 		{Label: "Pan", Keys: []string{"Scroll", "Space+drag", "Middle-drag"}},

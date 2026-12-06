@@ -195,7 +195,7 @@ func TestSelectDragsToMove(t *testing.T) {
 func TestTheAddToolsOnlyAdd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.keys("A")
+	f.anchors()
 	f.click("cell:4,4")
 	if len(f.requests.Commands) != 0 || !f.state.SelectedAnchor().IsZero() ||
 		!strings.Contains(f.status(), "An anchor is already here. Select (S) selects it") {

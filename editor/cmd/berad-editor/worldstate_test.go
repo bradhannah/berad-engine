@@ -183,7 +183,7 @@ func TestShopkeeperServesACustomer(t *testing.T) {
 		pause(), click("node:find-npc:1"), wait(5), pause(), wait(10), quit(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(5), keys("N"), must("npc:NPC 2", 3600), click("npc:NPC 1"), wait(5),
+		must("state:loaded", 600), wait(5), click("layer:things"), must("npc:NPC 2", 3600), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), must("state:placement:1,1=NPC 1", 300), click("npc:NPC 2"), wait(5),
 		click("cell:2,1"), must("state:placement:2,1=NPC 2", 300), wait(1500),
 		keys("P"), click("cell:2,-2"), must("state:previewing", 300), wait(30),

@@ -901,14 +901,11 @@ func (l *List) drawChip(area *ebiten.Image, theme *Theme, row Row, rect image.Re
 	left := rect.Min.X + chipPad
 	if row.Swatch != nil || row.Picture != nil {
 		top := rect.Min.Y + (rect.Dy()-chipSwatch)/Half
-		swatch := image.Rect(left, top, left+chipSwatch, top+chipSwatch)
-		if row.Picture != nil {
-			drawFitted(area, row.Picture, swatch)
-			StrokeRect(area, swatch, Hairline, ColorInk())
-		} else {
-			FillRound(area, swatch, swatchRadius, *row.Swatch)
-			StrokeRound(area, swatch, swatchRadius, Hairline, ColorInk())
+		fill := ColorField()
+		if row.Swatch != nil {
+			fill = *row.Swatch
 		}
+		DrawSwatch(area, image.Rect(left, top, left+chipSwatch, top+chipSwatch), fill, row.Picture, ColorInk())
 		left += chipSwatch + chipPad
 	}
 	room := rect.Max.X - chipPad - left
@@ -918,11 +915,31 @@ func (l *List) drawChip(area *ebiten.Image, theme *Theme, row Row, rect image.Re
 			ColorMuted())
 	}
 	labelTop := rect.Min.Y + (rect.Dy()-TextSize)/Half - 1
+	label := theme.FitText(row.Label, room)
 	if row.ID == l.Selected {
-		theme.DrawStrong(area, theme.FitText(row.Label, room), left, labelTop, row.ink())
+		theme.DrawStrong(area, label, left, labelTop, row.ink())
 	} else {
-		theme.DrawText(area, theme.FitText(row.Label, room), left, labelTop, row.ink())
+		theme.DrawText(area, label, left, labelTop, row.ink())
 	}
+	// A chip's detail follows its name, subdued, where there is room for
+	// both: where an NPC lives, on the chip that places it.
+	after := left + max(theme.TextWidth(label), theme.StrongWidth(label)) + labelGap
+	if row.Detail != "" && label == row.Label && after+theme.TextWidth(row.Detail) <= left+room {
+		theme.DrawText(area, row.Detail, after, labelTop, ColorSubdued())
+	}
+}
+
+// DrawSwatch draws the square that stands for something to paint with: its
+// picture when it has one, else its flat colour, inside an edge.
+func DrawSwatch(screen *ebiten.Image, box image.Rectangle, fill color.RGBA, picture *ebiten.Image, edge color.Color) {
+	if picture != nil {
+		drawFitted(screen, picture, box)
+		StrokeRect(screen, box, Hairline, edge)
+
+		return
+	}
+	FillRound(screen, box, swatchRadius, fill)
+	StrokeRound(screen, box, swatchRadius, Hairline, edge)
 }
 
 // drawFitted draws a picture to fill a box, its longer side to the box's

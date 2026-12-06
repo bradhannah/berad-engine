@@ -135,7 +135,9 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Project index** | The orchestrator's list of every document; creating, renaming and deleting documents are edits on it |
 | **Stand-in** | A typed placeholder (ground, wall, door, stairs, pickup), drawn in a flat colour until it has a sprite; the built-in ones became each project's first definitions |
 | **Definition** | A ground, wall, door, stairs or pickup a project's author makes: a document with a name, what it does, a flat colour and the sprite that shows it; a cell of a floor names one |
-| **In hand** | What the next click will use: the tool, and for a tool that paints, the definition it paints with. The status bar and the Map's inspector say it |
+| **In hand** | What the next click will use. In the Map: a layer and its paint, or one of the tools Select, Erase and Resize floor. The status bar and the Map's inspector say it |
+| **Layer in hand** | The layer a drag in the Map paints on and Erase rubs out. While it is the brush its row is filled; while a tool is in hand it is washed, since painting comes back to it. [ and ] step it down and up the list |
+| **Paint** (of a layer) | What a layer in hand puts on a cell: a definition, or on Things the anchor or an NPC. Each layer keeps the paint it last had, shown at the end of its row |
 | **Kind** (of definition) | Which of the five a definition is: ground, wall, door, stairs or pickup. It is fixed when the definition is made and decides which settings it has |
 | **Wall family** | A kind of wall (for example "old brick"); a family supplies one sprite, its variant, per neighbour arrangement |
 | **Piece** (of a wall) | What a wall's cell shows for one way of joining its four neighbours; there are sixteen. Its author draws four (Alone, Straight across, Straight down, Cross) and the rest are put together from their quarters, unless drawn by hand |

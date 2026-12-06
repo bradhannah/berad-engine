@@ -43,9 +43,9 @@ func TestPlacingAnNPC(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	withClerk(f)
-	f.keys("N")
-	if f.state.Tool() != mapview.ToolNPC {
-		t.Fatalf("N chose %q", f.state.Tool())
+	f.press("layer:things", false)
+	if f.state.Tool() != mapview.ToolPaint || !f.has("layer=things") {
+		t.Fatalf("a click on Things took %q in hand", f.state.Tool())
 	}
 	f.click("cell:9,8")
 	if len(f.requests.Of(tilefloor.AddPlacementEdit)) != 0 {
@@ -130,7 +130,7 @@ func TestOnePlacementInTheProject(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	withClerk(f)
-	f.keys("N")
+	f.press("layer:things", false)
 	f.click("npc:Ada Clerk")
 	f.click("cell:3,3")
 	f.answerUses([]protocol.Use{{Document: frametest.ID(80), Name: "Harbour ground", Format: floor.FormatName,
@@ -154,7 +154,7 @@ func TestOnePlacementPerZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.docs.Put(groundID, "Ground", ground)
-	f.keys("N")
+	f.press("layer:things", false)
 	f.click("npc:Ada Clerk")
 	f.click("cell:3,3")
 	if added := f.requests.Of(tilefloor.AddPlacementEdit); len(added) != 0 {
@@ -182,7 +182,7 @@ func TestPlacingInItsZone(t *testing.T) {
 		{ID: customerID, Name: "Customer", Format: npc.FormatName}, {ID: harbourID, Name: "Harbour", Format: "zone"},
 		{ID: routineID, Name: "Clerk day", Format: flow.FormatName},
 	}))
-	f.keys("N")
+	f.press("layer:things", false)
 	f.click("npc:Customer")
 	f.click("cell:3,3")
 	if added := f.requests.Of(tilefloor.AddPlacementEdit); len(added) != 0 ||
@@ -214,7 +214,7 @@ func TestPlacingAnNPCWhoseZoneWasDeleted(t *testing.T) {
 	clerk := npcplugin.NewDocument()
 	clerk.NPC.Zone = frametest.ID(98)
 	f.docs.Put(clerkID, "Ada Clerk", clerk)
-	f.keys("N")
+	f.press("layer:things", false)
 	f.click("npc:Ada Clerk")
 	f.click("cell:3,3")
 	f.answerUses(nil)
@@ -230,7 +230,7 @@ func TestPlacingAnNPCWhoseZoneWasDeleted(t *testing.T) {
 func TestNoNPCsHintClearsTheFloors(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.keys("N")
+	f.press("layer:things", false)
 	f.keys()
 	hint, heading := f.state.NPCHint()
 	if hint.Empty() || hint.Max.Y > heading {

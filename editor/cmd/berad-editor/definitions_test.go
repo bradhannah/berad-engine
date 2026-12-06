@@ -32,7 +32,7 @@ func TestADefinitionOfTheAuthorsOwn(t *testing.T) {
 	mapScript := script(
 		expect("state:loaded", 600), wait(5),
 		must("tile:Ground 1", 600), click("tile:Ground 1"), wait(5), click("cell:3,-2"), wait(10),
-		must("state:said:Painted 1 cell of Ground 1 on Ground floor", 120), shoot(painted),
+		must("state:said:Painted 1 cell of Ground 1 on Ground 1 of Ground floor", 120), shoot(painted),
 		keys("P"), click("cell:2,-2"), expect("state:previewing", 300),
 		walk("Right"), wait(40), must("state:player:2,-2", 60),
 		walk("Down"), must("state:player:2,-1", 120),
@@ -88,7 +88,7 @@ func TestDefinitionsInTheMap(t *testing.T) {
 		click("ui:new-definition"), must("state:making=Ground", 60), wait(5),
 		keys("Cmd+A"), typed("Dry grass"), wait(5), click("ui:make-definition"),
 		must("state:in-hand=Dry grass", 600), must("state:listed=Grass,Floor,Road,Water,Dry grass,Unassigned", 120),
-		click("cell:3,-2"), wait(10), must("state:said:Painted 1 cell of Dry grass on Ground floor", 120),
+		click("cell:3,-2"), wait(10), must("state:said:Painted 1 cell of Dry grass on Ground 1 of Ground floor", 120),
 		rightClick("tile:Dry grass"), must("menu:definition-up", 60), click("menu:definition-up"),
 		must("state:listed=Grass,Floor,Road,Dry grass,Water,Unassigned", 300), shoot(inMap),
 		keys("Cmd+Z"), must("state:listed=Grass,Floor,Road,Water,Dry grass,Unassigned", 300),

@@ -22,9 +22,13 @@ func TestTheMapsPanelFoldsToARail(t *testing.T) {
 		t.Fatalf("folded, the canvas starts at the rail: %v", f.state.Grid())
 	}
 	f.state.Draw(ebiten.NewImage(1200, 800), f.docs)
-	f.press("ui:rail-"+string(mapview.ToolWalls), false)
-	if f.state.Tool() != mapview.ToolWalls {
+	f.press("ui:rail-"+string(mapview.ToolErase), false)
+	if f.state.Tool() != mapview.ToolErase {
 		t.Fatalf("the rail picks a tool: %v", f.state.Tool())
+	}
+	f.press("ui:rail-layer-above", false)
+	if f.state.Tool() != mapview.ToolPaint || !f.has("layer=ground-2") {
+		t.Fatalf("the rail steps to the layer above, to paint on it: %v", f.state.Tool())
 	}
 	f.press("ui:fold-left", false)
 	f.frame(ui.NewInput(image.Pt(0, 0)))

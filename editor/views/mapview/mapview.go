@@ -43,11 +43,13 @@ const (
 	// tool paints with is one chip to a line at this width, and two once
 	// the panel is dragged wide enough for the longest name (increment 66).
 	PanelWidth = 190
-	// toolRows is the tools and the headings of their four groups.
-	toolRows     = 12
+	// toolRows is the three tools and their heading.
+	toolRows     = 4
 	floorRows    = 5
 	panelGap     = 10
 	headingSpace = 22
+	// headingLine is the pitch of a heading that runs over two lines.
+	headingLine = 14
 	// floorsHeading heads the list of the zone's floors.
 	floorsHeading = "FLOORS (TOP FIRST)"
 	// numberedTiles have a number key; anchorRows of details sit between
@@ -59,16 +61,13 @@ const (
 // Tool is what dragging on the map does.
 type Tool string
 
-// Tools.
+// Tools. ToolPaint is a layer in hand (increment 79): it is not listed with
+// the tools, since the layer's own row is what shows it.
 const (
-	ToolGround  Tool = "ground"
-	ToolWalls   Tool = "walls"
-	ToolObjects Tool = "objects"
-	ToolErase   Tool = "erase"
-	ToolAnchor  Tool = "anchor"
-	ToolNPC     Tool = "npc"
-	ToolSelect  Tool = "select"
-	ToolResize  Tool = "resize"
+	ToolSelect Tool = "select"
+	ToolPaint  Tool = "paint"
+	ToolErase  Tool = "erase"
+	ToolResize Tool = "resize"
 )
 
 // toolInfo is a tool: its name in the status bar and the inspector, its key
@@ -84,32 +83,21 @@ type toolInfo struct {
 	icon  ui.Icon
 }
 
-// The tools' groups, by job.
+// The tools' one group, and the prefix of its heading row in the tool list.
 const (
-	groupSelect = "SELECT"
-	groupPaint  = "PAINT"
-	groupAdd    = "ADD"
-	groupFloor  = "FLOOR"
-	// toolGroup prefixes a group's heading row in the tool list.
-	toolGroup = "tool-group:"
+	groupTools = "TOOLS"
+	toolGroup  = "tool-group:"
 )
 
+// tools lists the Map's tools. The layers under them do the painting.
 func tools() []toolInfo {
 	return []toolInfo{
 		{
 			ToolSelect, "Select", "S", "Click a thing to select it; drag it to move it. A wall selects its run.",
-			groupSelect, "Select", ui.IconSelect,
+			groupTools, "Select", ui.IconSelect,
 		},
-		{ToolGround, "Ground", "G", "Drag to paint the ground.", groupPaint, "Ground", ui.IconGround},
-		{ToolWalls, "Walls", "W", "Drag to draw walls in the current family.", groupPaint, "Walls", ui.IconWalls},
-		{
-			ToolObjects, "Doors, stairs, pickups", "O", "Drag to place a door, stairs or a pickup.",
-			groupPaint, "Doors, stairs, pickups", ui.IconDoor,
-		},
-		{ToolErase, "Erase", "E", "Drag to clear what sits on the ground.", groupPaint, "Erase", ui.IconErase},
-		{ToolAnchor, "Anchors", "A", "Click to add an anchor, a place NPCs go to.", groupAdd, "Anchor", ui.IconPlace},
-		{ToolNPC, "Place NPC", "N", "Click to place the NPC chosen on the left.", groupAdd, "NPC", ui.IconNPC},
-		{ToolResize, "Resize floor", "R", "Drag an edge or corner of the floor.", groupFloor, "Resize floor", ui.IconResize},
+		{ToolErase, "Erase", "E", "Drag to rub out the layer in hand.", groupTools, "Erase", ui.IconErase},
+		{ToolResize, "Resize floor", "R", "Drag an edge or corner of the floor.", groupTools, "Resize floor", ui.IconResize},
 	}
 }
 
@@ -137,6 +125,7 @@ func toolListRows() []ui.Row {
 // ground lies over which.
 func (s *State) useKinds(docs frame.Docs) {
 	s.kinds, s.layers = kinds.Of(docs), kinds.Layers(docs)
+	s.keepLayer()
 	grounds := s.layers.Grounds()
 	for _, floorID := range s.floors {
 		docs.View(floorID, func(document client.Document) {
@@ -206,8 +195,17 @@ type State struct {
 	// yet: while any is on its way a preview's world waits (increment 63).
 	arriving map[ids.ULID]bool
 	tool     Tool
-	tile     map[Tool]string
-	camera   camera
+	// layer is the layer in hand, by its ID, and paints what each layer was
+	// last painted with (increment 79): a definition, the anchor, or an NPC
+	// by its ID. npc is the NPC last chosen there, which a right-click
+	// offers to place. layerRows is the list of layers as laid out and
+	// layerOver the one under the pointer.
+	layer     string
+	paints    map[string]string
+	npc       string
+	layerRows []layerRow
+	layerOver string
+	camera    camera
 	// sprites is the art drawn for stand-ins that sprites show.
 	sprites *spriteArt
 	size    image.Point
@@ -326,7 +324,8 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		ambient: ambientSounds{library: nil, asking: false, changing: ids.ULID{}}, theme: theme,
 		portals: newPortalParts(window), inspect: newInspectParts(),
 		floors: nil, floor: ids.ULID{}, subs: map[ids.ULID]bool{}, playing: false, arriving: map[ids.ULID]bool{},
-		tool: ToolGround, tile: map[Tool]string{ToolGround: "grass", ToolWalls: tiles.UnassignedWall, ToolObjects: "door"},
+		tool: ToolPaint, layer: floor.LayerGround, npc: "", layerRows: nil, layerOver: "",
+		paints: map[string]string{floor.LayerGround: "grass", floor.LayerTop: tiles.UnassignedWall},
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
 		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
@@ -339,7 +338,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		pick: nil, picking: newPickParts(), wheel: 0, lastPan: image.Pt(0, 0), panning: false, framed: false, resizing: nil,
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
-		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		toolList: ui.NewList("tools", ""), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
 		layers:    floor.StartingLayers(),
 		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
@@ -632,20 +631,18 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
 	s.toolList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+toolRows*ui.RowHeight)
-	rowY = s.layoutFind(s.toolList.Rect.Max.Y + panelGap + headingSpace)
+	rowY = s.layoutLayers(s.toolList.Rect.Max.Y + panelGap + headingSpace)
+	rowY = s.layoutFind(rowY + panelGap + headingSpace + s.headingRise())
 	s.tileList.Rows = s.tileRows()
-	switch {
-	case s.tool == ToolSelect:
-		s.tileList.Selected = ""
-	case paints(s.tool):
-		s.tileList.Selected = s.tile[s.tool]
+	s.tileList.Selected = ""
+	if s.tool == ToolPaint {
+		s.tileList.Selected = s.paints[s.layer]
 	}
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY)
-	tilesHeight := s.layoutTiles()
-	// With no NPCs to list, the list's place holds the hint's lines.
-	tilesHeight = max(tilesHeight, ui.Gap+len(s.npcHintLines())*ui.LineHeight)
-	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+tilesHeight)
-	rowY = s.layoutNew(s.tileList.Rect.Max.Y) + panelGap + headingSpace
+	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+s.layoutTiles())
+	// With no NPCs to list, the hint's lines follow the list.
+	s.defs.hintTop = s.layoutNew(s.tileList.Rect.Max.Y) + ui.Gap
+	rowY = s.defs.hintTop + len(s.npcHintLines())*ui.LineHeight + panelGap + headingSpace - ui.Gap
 	s.floorList.Rows = s.floorRows(docs)
 	s.floorList.Selected = s.floor.String()
 	s.floorList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+floorRows*ui.RowHeight)
@@ -674,16 +671,12 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 	s.layoutHand(inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset)
 }
 
-// layoutTiles chooses how the list of what the tool paints with is laid
-// out, and returns its height: a grid of chips, two to a line when every
-// name fits and one when not; the NPCs to place stay a list under their
-// headings.
+// layoutTiles chooses how the list of what the layer in hand is painted
+// with is laid out, and returns its height: a grid of chips, two to a line
+// when every name fits and one when not.
 func (s *State) layoutTiles() int {
 	s.tileList.Grid = 0
-	switch {
-	case s.tool == ToolNPC:
-		return min(max(len(s.tileList.Rows), 1), npcRows) * ui.RowHeight
-	case len(s.tileList.Rows) == 0:
+	if len(s.tileList.Rows) == 0 {
 		return ui.RowHeight
 	}
 	s.tileList.Grid = 1
@@ -754,16 +747,14 @@ const (
 	familyListTop     = replaceTop + ui.ButtonH + ui.LineHeight
 )
 
+// tileRows lists what the layer in hand is painted with, or the wall
+// families Select offers for the walls it has selected.
 func (s *State) tileRows() []ui.Row {
-	if s.tool == ToolNPC {
-		return s.npcRows()
-	}
-	if s.tool == ToolSelect && len(s.selected) == 0 {
-		// Select offers the wall families only for walls it has selected.
-		return nil
+	if s.tool == ToolPaint || (s.tool == ToolSelect && len(s.selected) > 0) {
+		return s.kindRows()
 	}
 
-	return s.kindRows()
+	return nil
 }
 
 func (s *State) floorRows(docs frame.Docs) []ui.Row {
@@ -968,12 +959,19 @@ func (s *State) deleteSelection(ctx *frame.Context) {
 	}
 }
 
-// toolAndTileKeys chooses a tool by its letter and a tile by its number.
+// toolAndTileKeys chooses a tool by its letter, the layer below or above
+// the one in hand by [ and ], and a tile by its number.
 func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	for _, info := range tools() {
 		if input.Consume(info.key, ui.Plain()) {
 			s.setTool(info.tool)
 		}
+	}
+	switch {
+	case input.Consume(ui.KeyBracketLeft, ui.Plain()):
+		s.stepLayer(1, ctx)
+	case input.Consume(ui.KeyBracketRight, ui.Plain()):
+		s.stepLayer(-1, ctx)
 	}
 	for number := 1; number <= numberedTiles; number++ {
 		if input.Consume(ui.Key(strconv.Itoa(number)), ui.Plain()) {
@@ -984,10 +982,14 @@ func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	}
 }
 
+// setTool takes a tool in hand, or a layer with ToolPaint, which the tool
+// list does not show.
 func (s *State) setTool(tool Tool) {
 	s.tool = tool
-	s.toolList.Selected = string(tool)
-	s.tileList.Selected = s.tile[tool]
+	s.toolList.Selected, s.tileList.Selected = string(tool), ""
+	if tool == ToolPaint {
+		s.toolList.Selected, s.tileList.Selected = "", s.paints[s.layer]
+	}
 	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
 	s.defs.find.Field.Revert()
 	s.closeForm()
@@ -1000,16 +1002,20 @@ func (s *State) stepFloor(delta int, ctx *frame.Context) {
 	}
 }
 
-// chooseTile selects a tile for the tool, or applies a family to the selected
-// walls with the Select tool.
+// chooseTile takes a paint for the layer in hand, or applies a family to
+// the selected walls with the Select tool.
 func (s *State) chooseTile(tileID string, ctx *frame.Context) {
-	if s.tool == ToolSelect {
+	switch s.tool {
+	case ToolSelect:
 		s.applyFamily(tileID, ctx)
-
-		return
+	case ToolPaint:
+		s.paints[s.layer] = tileID
+		s.tileList.Selected = tileID
+		if s.onThings() && s.isNPC(tileID) {
+			s.npc = tileID
+		}
+	case ToolErase, ToolResize:
 	}
-	s.tile[s.tool] = tileID
-	s.tileList.Selected = tileID
 }
 
 func (s *State) updatePanels(input *ui.Input, ctx *frame.Context) {
@@ -1046,6 +1052,7 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	if s.toolList.Update(input).Changed {
 		s.setTool(Tool(s.toolList.Selected))
 	}
+	s.updateLayers(input)
 	result := s.tileList.Update(input)
 	if result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
 		s.chooseTile(s.tileList.Selected, ctx)
@@ -1117,14 +1124,10 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 		return
 	}
 	switch s.tool {
-	case ToolGround, ToolWalls, ToolObjects, ToolErase:
-		if !s.takes(input, ctx, floorData, cell, onFloor) {
-			s.updatePaint(input, ctx, floorData, cell, onFloor)
-		}
-	case ToolAnchor:
-		s.updateAnchor(input, ctx, floorData, cell, onFloor)
-	case ToolNPC:
-		s.updateNPCTool(input, ctx, floorData, cell, onFloor)
+	case ToolPaint:
+		s.updateBrush(input, ctx, floorData, cell, onFloor)
+	case ToolErase:
+		s.updatePaint(input, ctx, floorData, cell, onFloor)
 	case ToolSelect:
 		s.updateSelect(input, ctx, floorData, cell, onFloor)
 	case ToolResize:
@@ -1180,26 +1183,33 @@ func (s *State) panAndZoom(input *ui.Input, grid image.Rectangle) {
 	s.lastPan = cursor
 }
 
-// paintValue returns the layer and tile the current tool paints. A pickup
-// goes on the layer of things, where it can lie in a doorway or on stairs
-// (increment 78); a door or stairs stands where walls do.
-func (s *State) paintValue() (string, string) {
-	switch s.tool {
-	case ToolGround:
-		return tilefloor.LayerGround, s.tile[ToolGround]
-	case ToolWalls:
-		return tilefloor.LayerTop, s.tile[ToolWalls]
-	case ToolObjects:
-		if s.kinds.IsPickup(s.tile[ToolObjects]) {
-			return tilefloor.LayerThings, s.tile[ToolObjects]
-		}
+// updateBrush handles a layer in hand: Alt-click takes what a cell holds,
+// and otherwise a press paints the layer's cells, adds an anchor or places
+// an NPC, as the layer's paint says.
+func (s *State) updateBrush(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
+	if s.takes(input, ctx, floorData, cell, onFloor) {
+		return
+	}
+	switch s.brush() {
+	case brushAnchor:
+		s.updateAnchor(input, ctx, floorData, cell, onFloor)
+	case brushNPC:
+		s.updateNPCTool(input, ctx, floorData, cell, onFloor)
+	case brushCells:
+		s.updatePaint(input, ctx, floorData, cell, onFloor)
+	case brushNone:
+	}
+}
 
-		return tilefloor.LayerTop, s.tile[ToolObjects]
-	case ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
-		return tilefloor.LayerTop, ""
+// paintValue returns the layer a stroke changes and the tile it puts
+// there: the layer in hand and its paint, or nothing with Erase, which
+// rubs out that layer alone (increment 79).
+func (s *State) paintValue() (string, string) {
+	if s.tool == ToolErase {
+		return s.layer, ""
 	}
 
-	return tilefloor.LayerTop, ""
+	return s.layer, s.paints[s.layer]
 }
 
 // updatePaint paints a stroke: the cell pressed, then the cells between
@@ -1231,23 +1241,14 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	layer, tile := s.paintValue()
 	changed := make([]tilefloor.Cell, 0, len(cells))
 	painted := 0
+	grounds := s.holds(layer) == floor.HoldsGrounds
 	for _, cell := range cells {
-		layers := []string{layer}
-		if s.tool == ToolErase {
-			// Erase clears what stands on a cell and its pickup.
-			layers = []string{tilefloor.LayerTop, tilefloor.LayerThings}
-		}
-		before := len(changed)
-		for _, each := range layers {
-			if current, err := floorData.On(each, cell.X, cell.Y); err == nil && current != tile {
-				changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: each, Tile: tile})
-			}
-		}
-		if len(changed) == before {
+		if current, err := floorData.On(layer, cell.X, cell.Y); err != nil || current == tile {
 			continue
 		}
+		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
 		painted++
-		if layer == tilefloor.LayerGround && !floorData.ShowsOwnGround(cell.X, cell.Y) {
+		if grounds && !floorData.ShowsOwnGround(cell.X, cell.Y) {
 			s.stroke.under++
 		}
 	}
@@ -1256,20 +1257,24 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	}
 	s.stroke.cells += painted
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
-	says := s.paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
+	says := s.paintSentence(layer, tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
 		underWall(s.stroke.cells, s.stroke.under)
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
 // paintSentence says a stroke: how many cells it painted, with what, on
-// which floor (increment 51).
-func (s *State) paintSentence(tile string, cells int, floorName string) string {
+// which floor (increment 51), and for a ground on which layer; or how many
+// cells of which layer it cleared (increment 79).
+func (s *State) paintSentence(layer, tile string, cells int, floorName string) string {
 	counted := strconv.Itoa(cells) + " cells"
 	if cells == 1 {
 		counted = "1 cell"
 	}
-	if tile == "" {
-		return "Cleared " + counted + " on " + floorName
+	switch {
+	case tile == "":
+		return "Cleared " + counted + " of " + s.layerName(layer) + " on " + floorName
+	case s.holds(layer) == floor.HoldsGrounds:
+		return "Painted " + counted + " of " + s.tileName(tile) + " on " + s.layerName(layer) + " of " + floorName
 	}
 
 	return "Painted " + counted + " of " + s.tileName(tile) + " on " + floorName
@@ -1580,7 +1585,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 			ctx.Frame.Status(fmt.Sprintf("Changed %d walls to %s", len(cells), name))
 		})
 	})
-	s.tile[ToolWalls] = family
+	s.paints[tilefloor.LayerTop] = family
 }
 
 // paintTogether paints any number of cells as one undo step: in as many
@@ -1777,7 +1782,7 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 		return image.Pt(rect.Min.X+rect.Dx()/2, rect.Min.Y+rect.Dy()/2), true
 	case "edge":
 		return s.locateEdge(value, docs)
-	case "tool", "tile", "npc", "floor":
+	case "tool", "tile", "npc", "floor", layerPart:
 		return s.locateInLists(kind, value, docs)
 	case "ui":
 		if s.inLeftPanel(value) {
@@ -1806,6 +1811,8 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 			return s.locateTile(value)
 		case "npc":
 			return s.locateNPC(value)
+		case layerPart:
+			return s.locateLayer(value)
 		case "ui":
 			return s.locateKindPart(value)
 		}
