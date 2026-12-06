@@ -1,6 +1,7 @@
 package pixelview_test
 
 import (
+	"image"
 	"slices"
 	"testing"
 
@@ -145,5 +146,112 @@ func TestAWallMadeBeforeIsGivenTheFour(t *testing.T) {
 	f.settle()
 	if !f.has("pixel:5,1:gloomy / grey 5") || !f.has("piece:10=drawn") {
 		t.Fatal("it is painted straight away")
+	}
+}
+
+// TestAPiecesShadowStays paints on a wall's pieces (increment 75). A pixel
+// painted inside a piece's shadow is not counted; one painted outside it is
+// past the shadow, counted for its own piece and said under the canvas, and
+// is still painted: nothing is refused. Erasing it clears the count. The
+// pixel under the cursor is said to be outside the shadow before anything
+// is painted there.
+func TestAPiecesShadowStays(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.click("ui:tiles-pieces")
+	f.settle()
+	f.click("swatch:gloomy / grey 3")
+	if got := f.state.ShadowUnder(f.docs, image.Pt(1, 1)); got != " · outside the shadow" ||
+		f.state.ShadowUnder(f.docs, image.Pt(3, 3)) != "" {
+		t.Fatalf("Alone's shadow is the middle of its tile: %q", got)
+	}
+	f.drag("pixel:3,3")
+	f.settle()
+	if !f.has("piece:0=drawn") || !f.has("past:0=0") || f.state.PastNote() != "" {
+		t.Fatal("a pixel painted inside Alone's shadow is not past it")
+	}
+	f.drag("pixel:1,1")
+	f.settle()
+	if got := f.state.PastNote(); !f.has("pixel:1,1:gloomy / grey 3") || !f.has("past:0=1") ||
+		got != "1 pixel is past the shadow, outlined in red. A wall keeps to its shadow." {
+		t.Fatalf("a pixel painted outside the shadow is painted, and counted: %q", got)
+	}
+
+	f.click("piece:10")
+	f.drag("pixel:0,3", "pixel:7,3")
+	f.settle()
+	if !f.has("piece:10=drawn") || !f.has("past:10=0") || f.state.PastNote() != "" {
+		t.Fatal("Straight across's shadow runs from the left edge to the right")
+	}
+	f.drag("pixel:3,1", "pixel:4,1")
+	f.settle()
+	if got := f.state.PastNote(); !f.has("past:10=2") || !f.has("past:0=1") ||
+		got != "2 pixels are past the shadow, outlined in red. A wall keeps to its shadow." {
+		t.Fatalf("each piece counts its own: %q", got)
+	}
+	f.keys("E")
+	f.drag("pixel:3,1", "pixel:4,1")
+	f.settle()
+	if !f.has("past:10=0") || f.state.PastNote() != "" {
+		t.Fatal("erasing what is past the shadow clears the count")
+	}
+}
+
+// TestEachPieceHasItsOwnShadow fills each of the four, and a corner drawn
+// by hand, and counts what is past its shadow: on a tile 8 pixels square
+// the middle is 4 across, and each side a piece joins adds an arm 4 by 2.
+func TestEachPieceHasItsOwnShadow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.click("ui:tiles-pieces")
+	f.settle()
+	f.click("swatch:gloomy / grey 3")
+	f.keys("G")
+	for _, piece := range []struct{ joins, past string }{{"0", "48"}, {"10", "32"}, {"5", "32"}, {"15", "16"}} {
+		f.click("piece:" + piece.joins)
+		f.settle()
+		f.click("pixel:3,3")
+		f.settle()
+		if !f.has("past:" + piece.joins + "=" + piece.past) {
+			t.Fatalf("piece %s, filled, has %s pixels past its shadow", piece.joins, piece.past)
+		}
+	}
+	f.click("piece:6")
+	f.click("ui:piece-draw")
+	f.settle()
+	if !f.has("piece:6=drawn") || !f.has("past:6=32") {
+		t.Fatal("a corner drawn by hand has a shadow of its own, a middle and two arms")
+	}
+	f.click("piece:3")
+	if !f.has("piece:3=together") || !f.has("past:3=0") {
+		t.Fatal("a piece only put together has no tile, and nothing is counted for it")
+	}
+}
+
+// TestShadowPutsTheShadowAway turns off Shadow, in the toolbar, for a wall
+// drawn to fill its cell: nothing is said of the shadow, though what is
+// past it is still counted. A sprite not arranged as a wall's pieces has no
+// Shadow in its toolbar.
+func TestShadowPutsTheShadowAway(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, offered := f.state.Locate("ui:shadow", f.docs); offered {
+		t.Fatal("a sprite of one tile has no shadow to show")
+	}
+	f.click("ui:tiles-pieces")
+	f.settle()
+	f.click("swatch:gloomy / grey 3")
+	f.drag("pixel:1,1")
+	f.settle()
+	if f.state.PastNote() == "" || f.state.ShadowUnder(f.docs, image.Pt(1, 1)) == "" {
+		t.Fatal("with Shadow on, a pixel past the shadow is said")
+	}
+	f.click("ui:shadow")
+	if f.state.PastNote() != "" || f.state.ShadowUnder(f.docs, image.Pt(1, 1)) != "" || !f.has("past:0=1") {
+		t.Fatal("with Shadow off nothing is said of it, and the count is kept")
+	}
+	f.click("ui:shadow")
+	if f.state.PastNote() == "" {
+		t.Fatal("Shadow on again says it again")
 	}
 }

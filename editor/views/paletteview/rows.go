@@ -31,18 +31,34 @@ const (
 	scrollBar   = 4
 	// dragStart is how far a press moves before it drags.
 	dragStart = 4
+	// plusArm is how far each arm of the plus reaches, in the place that
+	// adds a colour.
+	plusArm   = 4
 	tipPad    = 6
 	tipOffset = 14
 )
 
 // rampRow is one ramp's row: its name, which chooses and drags the ramp, and
-// its colours, wrapping onto more lines when they do not fit.
+// its colours, wrapping onto more lines when they do not fit. After the last
+// colour is add, the place a press adds one more (increment 76); it is empty
+// in a palette that cannot be changed and in a ramp that is full.
 type rampRow struct {
 	ramp     art.Ramp
 	name     image.Rectangle
 	top      int
 	bottom   int
 	swatches []image.Rectangle
+	add      image.Rectangle
+}
+
+// places is how many places a ramp's row has: its colours, and the place
+// that adds one more while there is room for it.
+func (s *State) places(ramp art.Ramp) int {
+	if s.ReadOnly() || len(ramp.Shades) >= art.MaxShades {
+		return len(ramp.Shades)
+	}
+
+	return len(ramp.Shades) + 1
 }
 
 // movedLine is a shadow record still named by a tile: where the colour was,
@@ -112,7 +128,7 @@ func (s *State) layoutRows(palette *art.Palette) {
 	ramps := palette.Ramps()
 	content := swatchStep + rowGap
 	for _, ramp := range ramps {
-		content += lines(len(ramp.Shades), perRow)*swatchStep + rowGap
+		content += lines(s.places(ramp), perRow)*swatchStep + rowGap
 	}
 	moved := s.movedLines(palette)
 	if len(moved) > 0 {
@@ -128,14 +144,20 @@ func (s *State) layoutRows(palette *art.Palette) {
 	for _, ramp := range ramps {
 		row := rampRow{
 			ramp: ramp, name: image.Rect(area.Min.X, top, area.Min.X+nameColumn-ui.Gap, top+swatchSize), top: top,
-			bottom: top, swatches: nil,
+			bottom: top, swatches: nil, add: ui.Zero(),
 		}
-		for index := range ramp.Shades {
+		for index := range s.places(ramp) {
 			x := area.Min.X + nameColumn + countColumn + index%perRow*swatchStep
 			y := top + index/perRow*swatchStep
-			row.swatches = append(row.swatches, image.Rect(x, y, x+swatchSize, y+swatchSize))
+			place := image.Rect(x, y, x+swatchSize, y+swatchSize)
+			if index == len(ramp.Shades) {
+				row.add = place
+
+				break
+			}
+			row.swatches = append(row.swatches, place)
 		}
-		top += lines(len(ramp.Shades), perRow) * swatchStep
+		top += lines(s.places(ramp), perRow) * swatchStep
 		row.bottom = top
 		top += rowGap
 		s.rows.rows = append(s.rows.rows, row)
@@ -193,7 +215,7 @@ func (s *State) rowOf(ramp ids.ULID) (rampRow, bool) {
 	index := slices.IndexFunc(s.rows.rows, func(row rampRow) bool { return row.ramp.ID == ramp })
 	if index < 0 {
 		return rampRow{ramp: art.Ramp{ID: ids.ULID{}, Name: "", Shades: nil}, name: ui.Zero(), top: 0, bottom: 0,
-			swatches: nil}, false
+			swatches: nil, add: ui.Zero()}, false
 	}
 
 	return s.rows.rows[index], true
@@ -247,6 +269,7 @@ func (s *State) updateRows(input *ui.Input, ctx *frame.Context) {
 		input.WheelX, input.WheelY = 0, 0
 	}
 	switch {
+	case input.Pressed && input.Cursor.In(s.rows.area) && s.pressAdd(input, ctx):
 	case input.Pressed && input.Cursor.In(s.rows.area):
 		s.press(input)
 	case s.drag.kind != dragNothing && input.Down && !s.drag.active && !s.ReadOnly():
@@ -260,6 +283,41 @@ func (s *State) updateRows(input *ui.Input, ctx *frame.Context) {
 		}
 		s.drag = noDrag()
 	}
+}
+
+// pressAdd adds a colour to the ramp whose place for one more is under the
+// cursor, at once, and reports whether the press was on one.
+func (s *State) pressAdd(input *ui.Input, ctx *frame.Context) bool {
+	for _, row := range s.rows.rows {
+		if !input.Cursor.In(row.add) {
+			continue
+		}
+		if palette, ok := s.palette(ctx.Docs); ok {
+			s.addColor(ctx, palette, row.ramp.ID)
+		}
+		input.ClearPointer()
+
+		return true
+	}
+
+	return false
+}
+
+// drawAdd draws the place that adds a colour to a ramp: an empty square
+// with a plus, firmer under the cursor.
+func (s *State) drawAdd(area *ebiten.Image, place image.Rectangle) {
+	if place.Empty() {
+		return
+	}
+	ink := ui.ColorMuted()
+	if s.cursor.In(place) && s.cursor.In(s.rows.area) && !s.drag.active {
+		ink = ui.ColorInk()
+		ui.FillRound(area, place, ui.Radius, ui.ColorHover())
+	}
+	ui.StrokeRound(area, place, ui.Radius, pickedWidth, ui.ColorRule())
+	middle := ui.Center(place)
+	ui.FillRect(area, image.Rect(middle.X-plusArm, middle.Y, middle.X+plusArm+1, middle.Y+1), ink)
+	ui.FillRect(area, image.Rect(middle.X, middle.Y-plusArm, middle.X+1, middle.Y+plusArm+1), ink)
 }
 
 // press starts a press on what is under the cursor.
@@ -496,6 +554,7 @@ func (s *State) drawRows(screen *ebiten.Image, palette *art.Palette) {
 				ui.FillRound(area, dot, labelDot/ui.Half, ui.ColorInk())
 			}
 		}
+		s.drawAdd(area, row.add)
 	}
 	s.drawMoved(area)
 	if view := s.rows.area.Dy(); s.rows.content > view {

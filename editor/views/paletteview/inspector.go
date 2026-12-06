@@ -208,14 +208,35 @@ func (s *State) duplicateColor(ctx *frame.Context, palette *art.Palette) {
 	if found {
 		index, added.Color, added.Opacity = number, shade.Color, shade.Opacity
 	}
+	s.insertShade(ctx, ramp, index, added, fmt.Sprintf("Duplicated the colour as %s %d", ramp.Name, index+1))
+}
+
+// addColor adds a colour at the end of a ramp, a mid grey as a new ramp's
+// first is, and chooses it, so its own colour is set in the inspector
+// (increment 76).
+func (s *State) addColor(ctx *frame.Context, palette *art.Palette, rampID ids.ULID) {
+	ramp, found := palette.Ramp(rampID)
+	if !found {
+		return
+	}
+	index := len(ramp.Shades)
+	added := art.Shade{ID: ids.ULID{}, Color: newShade, Opacity: art.MaxOpacity, Label: ""}
+	s.insertShade(ctx, ramp, index, added,
+		fmt.Sprintf("Added %s %d, a mid grey. Set its colour at the right, then Save.", ramp.Name, index+1))
+}
+
+// insertShade adds a colour to a ramp at a place, chooses it and brings it
+// into view, and says what was done.
+func (s *State) insertShade(ctx *frame.Context, ramp art.Ramp, index int, added art.Shade, said string) {
 	args := artplugin.AddShadeArgs{Ramp: ramp.ID, Index: index, Shade: added}
 	s.command(ctx, s.target, artplugin.AddShadeEdit, "", args, func(protocol.Result) {
 		if updated, ok := s.palette(ctx.Docs); ok {
 			if grown, ok := updated.Ramp(ramp.ID); ok && index < len(grown.Shades) {
 				s.choose(choice{ramp: ramp.ID, shade: grown.Shades[index].ID})
+				s.reveal = true
 			}
 		}
-		ctx.Frame.Status(fmt.Sprintf("Duplicated the colour as %s %d", ramp.Name, index+1))
+		ctx.Frame.Status(said)
 	}, nil)
 }
 

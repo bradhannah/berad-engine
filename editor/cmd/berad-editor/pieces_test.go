@@ -80,3 +80,39 @@ func TestAWallsFourPieces(t *testing.T) {
 	}
 	t.Logf("screenshots: %s %s %s %s", piecesShot, mapShot, playShot, wallShot)
 }
+
+// TestAPiecesShadowStaysInAWindow paints on a wall's piece in real windows
+// (increment 75). The sample wall's pieces are opened and Straight across
+// taken in hand. F fills the Rectangle. Half of the piece's shadow is
+// painted green: nothing is past the shadow, and the half not painted still
+// shows it. A box painted above the shadow is painted all the same, counted
+// as past it, and outlined in the warning colour with the shadow's edge.
+func TestAPiecesShadowStaysInAWindow(t *testing.T) {
+	requireGUI(t)
+	binary := buildEditor(t)
+	project := filepath.Join(t.TempDir(), "project")
+	staysShot, pastShot := shotPath(t, "shadow-stays.png"), shotPath(t, "shadow-past.png")
+	browserScript := script(
+		click("place:Definitions"), must("row:Wall family A", 600), click("row:Wall family A"), wait(10),
+		must("state:definition-pieces=Brick: one tile, in every cell", 600),
+		click("ui:definition-pieces"), expect("state:tabs:2", 600), quitWhenAlone(),
+	)
+	spriteScript := script(
+		must("state:loaded", 600), wait(5), must("state:arranged:pieces:4", 1200),
+		click("piece:10"), must("state:piece:10=empty", 60), click("swatch:Default / green 6"),
+		keys("R"), must("state:tool:rectangle", 60), keys("F"), must("state:filled:rectangle", 60),
+		drag("pixel:0,6", "pixel:11,17"), must("state:piece:10=drawn", 300), must("state:past:10=0", 60),
+		wait(20), shoot(staysShot),
+		drag("pixel:4,3", "pixel:8,5"), must("state:past:10=15", 300), must("state:pixel:4,3:Default / green 6", 60),
+		wait(20), shoot(pastShot), wait(30), quit(),
+	)
+	runEditor(t, binary, project, scripts{"browser": {browserScript}, "sprite": {spriteScript}})
+	noCrashes(t, project)
+
+	warn := color.RGBA{R: 0xb3, G: 0x26, B: 0x1e, A: 0xff}
+	before, after := countColor(t, staysShot, warn, 2), countColor(t, pastShot, warn, 2)
+	if after < before+500 {
+		t.Fatalf("what is past the shadow is marked in the warning colour: %d pixels of it before, %d after", before, after)
+	}
+	t.Logf("screenshots: %s %s", staysShot, pastShot)
+}

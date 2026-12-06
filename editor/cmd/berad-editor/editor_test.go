@@ -1293,9 +1293,10 @@ func TestCrashedTabLeavesAReport(t *testing.T) {
 
 // TestPaletteEditorEditsAPalette makes a palette from the Palettes section's
 // [+], which opens in a Palette Editor. There it copies Default's slate
-// ramp, labels a colour, adds a ramp, drags slate's first colour into it and
-// adds a gradient. The saved palette holds all of it, with a shadow record of
-// the moved colour's old place.
+// ramp, labels a colour, adds a ramp, drags slate's first colour into it,
+// adds one more colour at that ramp's end with the place after its last
+// (increment 76), and adds a gradient. The saved palette holds all of it,
+// with a shadow record of the moved colour's old place.
 func TestPaletteEditorEditsAPalette(t *testing.T) {
 	requireGUI(t)
 	binary := buildEditor(t)
@@ -1315,6 +1316,7 @@ func TestPaletteEditorEditsAPalette(t *testing.T) {
 		click("ui:save"), must("state:colour:slate 2:#FF0000", 120),
 		click("ui:add-ramp"), must("state:ramps:slate,new ramp", 120),
 		drag("swatch:slate 1", "ramp:new ramp"), must("state:colour:new ramp 2:#090D17", 120),
+		click("add:new ramp"), must("state:colour:new ramp 3:#808080", 120), must("state:chosen:new ramp 3", 60),
 		click("ui:gradient"),
 		click("ui:left"), keys("Cmd+A"), typed("#2E2C33"), click("ui:right"), keys("Cmd+A"), typed("#E1E3E6"),
 		click("ui:steps"), keys("Cmd+A"), typed("5"), click("ui:apply-gradient"),
@@ -1330,7 +1332,8 @@ func TestPaletteEditorEditsAPalette(t *testing.T) {
 	ramps := palette.Ramps()
 	if len(ramps) != 3 || ramps[0].Name != "slate" || len(ramps[0].Shades) != 14 || ramps[0].Shades[0].Label != "dusk" ||
 		ramps[0].Shades[0].Color != 0xFF0000 || ramps[0].Shades[0].Opacity != 50 ||
-		ramps[1].Name != "new ramp" || len(ramps[1].Shades) != 2 || ramps[1].Shades[1].Color != 0x090D17 ||
+		ramps[1].Name != "new ramp" || len(ramps[1].Shades) != 3 || ramps[1].Shades[1].Color != 0x090D17 ||
+		ramps[1].Shades[2].Color != 0x808080 ||
 		ramps[2].Name != "gradient" || len(ramps[2].Shades) != 5 || ramps[2].Shades[2].Color != 0x828187 {
 		t.Fatalf("the saved palette: %+v", ramps)
 	}

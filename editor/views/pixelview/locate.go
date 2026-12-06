@@ -104,7 +104,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 			return ui.Center(button.Rect), true
 		}
 	}
-	for _, toggle := range []*ui.Toggle{s.grid, s.marks, s.overlay} {
+	for _, toggle := range []*ui.Toggle{s.grid, s.shadowBox, s.marks, s.overlay} {
 		if widget == toggle.ID && !toggle.Rect.Empty() {
 			return ui.Center(toggle.Rect), true
 		}
@@ -134,7 +134,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
-	case "arranged", "weights", "in-hand", piecesState, pieceState:
+	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState:
 		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)

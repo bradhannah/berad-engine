@@ -96,6 +96,9 @@ type tileStrip struct {
 	// blank says which of the sprite's tiles had nothing painted on them
 	// when the strip was laid out: a wall's piece still empty.
 	blank map[ids.ULID]bool
+	// past holds, for each piece with a tile of its own, the pixels
+	// painted past its shadow when the strip was laid out.
+	past map[tiles.Mask][]image.Point
 }
 
 func newTileStrip() tileStrip {
@@ -113,6 +116,7 @@ func newTileStrip() tileStrip {
 		piece: art.PieceAlone, pieceCards: nil, pieceHeadings: nil,
 		drawPiece: ui.NewButton("piece-draw", "Draw it by hand"), dropPiece: ui.NewButton("piece-drop", "Put together again"),
 		shown: art.OneTile(ids.ULID{}, ids.ULID{}), laid: false, blank: map[ids.ULID]bool{},
+		past: map[tiles.Mask][]image.Point{},
 	}
 }
 
@@ -193,6 +197,7 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	}
 	strip.shown, strip.laid = sprite, true
 	s.noteBlank(docs, sprite)
+	s.notePast(docs, sprite)
 	lines := flow{left: s.panelWidth() + ui.Inset, right: content.Max.X - ui.Inset, x: 0, y: stripPad, tall: 0}
 	lines.x = lines.left
 	strip.heading = image.Pt(lines.left, lines.y)

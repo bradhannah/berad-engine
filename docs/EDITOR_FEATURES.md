@@ -404,6 +404,19 @@ under consideration), **open** (undecided).
   wall's inspector counts the pieces drawn, with Open its pieces. Mirrored
   pieces, walls set to one side of their cell and a check of the cuts are
   left out. See [increment 73](increments/0073-a-walls-four-pieces.md).
+- **Agreed (2026-12-06):** **a piece's shadow stays.** Its author asked:
+  "don't get rid of the shadow tiles we use as guides when drawing walls
+  once a wall has a pixel drawn, keep it visible on non assigned tiles,
+  also find a way to make it more visually obvious when we are past the
+  shadow (went too far)". The shadow is the pale shape behind a piece in
+  the Pixel editor: a middle half the tile across with an arm to each side
+  the piece joins. It is drawn under the piece's own pixels, so it shows
+  wherever nothing is painted. A pixel painted outside it is past the
+  shadow: outlined in red with the shadow's edge, counted under the canvas
+  and marked on the piece's card. It is painted all the same; the shadow
+  is a guide. Shadow, in the toolbar, puts it away. How it is marked was
+  chosen while building, for its author to check. See
+  [increment 75](increments/0075-a-pieces-shadow-stays.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.
@@ -520,6 +533,13 @@ under consideration), **open** (undecided).
   left out and counted. Select, thicker lines and a shape drawn from its
   middle are not built. See
   [increment 69](increments/0069-shapes-and-a-tool-rail.md).
+- **Agreed (2026-12-06):** **a key switches a tool's choice of two.** Its
+  author asked that "for rectange their should be a hotkey to change
+  between fill and outline". F switches the tool in hand to the other of
+  its two: a rectangle or an ellipse between outline and filled, the Eraser
+  between a pixel and a box. The key, and that it serves the Ellipse and
+  the Eraser too, were chosen while building, for its author to check. See
+  [increment 76](increments/0076-a-key-for-filled-and-a-colour-in-place.md).
 - **Agreed (2026-10-25):** art is drawn only in the built-in pixel editor.
   Nothing is imported from, or round-tripped with, other tools such as
   Aseprite. (Changed on 2026-11-01: art may be **imported one way**, such
@@ -632,6 +652,17 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
 - **Agreed (2026-10-30):** a colour is chosen with a colour picker as well as
   by its hex value; the editor draws the picker, so it is the same on every
   system.
+- **Agreed (2026-12-06):** **a colour is added one at a time, in place.**
+  Its author said: "In palette - I don't see a clear way to add simple
+  colours one by one". A square with a plus follows each ramp's last
+  colour; pressed, it adds one colour at the ramp's end, a mid grey, and
+  chooses it, to be set in the inspector. Where it is and what it adds
+  were chosen while building, for its author to check. See
+  [increment 76](increments/0076-a-key-for-filled-and-a-colour-in-place.md).
+- **Candidate:** **VGA colours to choose from** when adding to a palette.
+  Its author asked on 2026-12-06 for "helping to select VGA colours as well
+  to add to palette". Which colours, and where they are offered, are not
+  settled.
 
 ### Drawing
 

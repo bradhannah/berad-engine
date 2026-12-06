@@ -307,3 +307,41 @@ func TestTheEraserTakesAPixelOrABox(t *testing.T) {
 		t.Fatal("A pixel is chosen again")
 	}
 }
+
+// TestFSwitchesAToolsChoice presses F with a tool that has a choice of two
+// in hand (increment 75): a rectangle and an ellipse go between outline and
+// filled, each its own, and the Eraser between a pixel and a box. It says
+// which in the status bar, since the panel may be folded. With another
+// tool in hand it does nothing.
+func TestFSwitchesAToolsChoice(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("R")
+	f.keys("F")
+	if got := f.status(); !f.has("filled:rectangle") || got != "The Rectangle is filled" {
+		t.Fatalf("F fills the Rectangle: %q", got)
+	}
+	f.keys("O")
+	if f.has("filled:ellipse") {
+		t.Fatal("the Ellipse keeps its own choice")
+	}
+	f.keys("F")
+	f.keys("F")
+	if got := f.status(); f.has("filled:ellipse") || !f.has("filled:rectangle") || got != "The Ellipse is in outline" {
+		t.Fatalf("F again puts the Ellipse back in outline, and leaves the Rectangle: %q", got)
+	}
+	f.keys("E")
+	f.keys("F")
+	if got := f.status(); !f.has("filled:eraser") || got != "The Eraser takes a box" {
+		t.Fatalf("F sets the Eraser to a box: %q", got)
+	}
+	f.keys("F")
+	if got := f.status(); f.has("filled:eraser") || got != "The Eraser takes a pixel" {
+		t.Fatalf("F again sets the Eraser to a pixel: %q", got)
+	}
+	f.keys("B")
+	f.keys("F")
+	if got := f.status(); f.has("filled:pencil") || got != "The Eraser takes a pixel" {
+		t.Fatalf("with the Pencil in hand F does nothing: %q", got)
+	}
+}

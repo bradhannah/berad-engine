@@ -119,6 +119,10 @@ type State struct {
 	// the canvas starts below it.
 	toolbarBottom int
 	grid          *ui.Toggle
+	// shadowBox shows or hides the shadow behind a wall's piece and the
+	// marks on what is painted past it (increment 75). It is in the toolbar
+	// only for a sprite arranged as a wall's pieces.
+	shadowBox *ui.Toggle
 	// marks outlines the pixels the readout warns about.
 	marks *ui.Toggle
 	panel panelLayout
@@ -154,9 +158,10 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
 		zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
 		zoomFit: ui.NewButton("zoom-fit", "Fit"), toolbarBottom: 0,
-		grid:  &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
-		marks: &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
-		panel: newPanelLayout(), scroll: 0, edit: ui.NewButton("edit-palette", "Edit palette…"),
+		grid:      &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
+		shadowBox: &ui.Toggle{ID: "shadow", Label: "Shadow", Rect: ui.Zero(), On: true},
+		marks:     &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
+		panel:     newPanelLayout(), scroll: 0, edit: ui.NewButton("edit-palette", "Edit palette…"),
 		templateChoice: ui.NewButton("template-choice", "None"), templateMenu: ui.Menu{Items: nil, Width: 0},
 		overlay:   &ui.Toggle{ID: "template", Label: "Template", Rect: ui.Zero(), On: true},
 		clearThem: ui.NewButton("clear-them", "Clear them"),
@@ -472,6 +477,9 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 			s.setTool(info.tool)
 		}
 	}
+	if hasChoice(s.tool) && input.Consume(choiceKey, ui.Plain()) {
+		s.switchChoice(ctx)
+	}
 	switch {
 	case input.Consume(ui.KeyEqual, ui.Cmd()):
 		s.zoomBy(1)
@@ -493,6 +501,7 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 		s.fit(ctx.Docs)
 	}
 	s.grid.Update(input)
+	s.shadowBox.Update(input)
 	s.overlay.Update(input)
 }
 

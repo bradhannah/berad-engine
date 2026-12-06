@@ -47,10 +47,16 @@ type toolInfo struct {
 func tools() []toolInfo {
 	return []toolInfo{
 		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour.", groupDraw},
-		{ToolEraser, "Eraser", "E", "Drag to clear pixels.", groupDraw},
+		{ToolEraser, "Eraser", "E", "Drag to clear pixels. F switches between a pixel and a box.", groupDraw},
 		{ToolLine, "Line", "L", "Drag to draw a line. Shift keeps it flat, upright or at 45 degrees.", groupShapes},
-		{ToolRectangle, "Rectangle", "R", "Drag to draw a rectangle. Shift keeps it square.", groupShapes},
-		{ToolEllipse, "Ellipse", "O", "Drag to draw an ellipse. Shift keeps it a circle.", groupShapes},
+		{
+			ToolRectangle, "Rectangle", "R",
+			"Drag to draw a rectangle. Shift keeps it square. F switches between outline and filled.", groupShapes,
+		},
+		{
+			ToolEllipse, "Ellipse", "O",
+			"Drag to draw an ellipse. Shift keeps it a circle. F switches between outline and filled.", groupShapes,
+		},
 		{ToolFill, "Fill", "G", "Click to fill the pixels of one colour that touch, side by side.", groupFill},
 		{ToolEyedropper, "Eyedropper", "I", "Click a pixel to paint with its colour.", groupFill},
 	}
@@ -66,6 +72,28 @@ func hasFill(tool Tool) bool { return tool == ToolRectangle || tool == ToolEllip
 // rectangle or an ellipse in outline or filled, and the Eraser taking a
 // pixel or a box.
 func hasChoice(tool Tool) bool { return hasFill(tool) || tool == ToolEraser }
+
+// choiceKey switches the tool in hand to the other of its two
+// (increment 75): a rectangle or an ellipse between outline and filled, the
+// Eraser between a pixel and a box.
+const choiceKey = ui.KeyF
+
+// switchChoice sets the tool in hand to the other of its two and says
+// which, since the panel that shows the choice may be folded.
+func (s *State) switchChoice(ctx *frame.Context) {
+	s.filled[s.tool] = !s.filled[s.tool]
+	filled := s.filled[s.tool]
+	said := "The " + toolLabel(s.tool) + " is in outline"
+	switch {
+	case s.tool == ToolEraser && filled:
+		said = "The Eraser takes a box"
+	case s.tool == ToolEraser:
+		said = "The Eraser takes a pixel"
+	case filled:
+		said = "The " + toolLabel(s.tool) + " is filled"
+	}
+	ctx.Frame.Status(said)
+}
 
 // erasesBox reports whether the Eraser is in hand and set to take a box:
 // dragged out from corner to corner, every pixel inside is cleared on

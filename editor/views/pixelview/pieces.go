@@ -463,10 +463,11 @@ func drawGuide(area *ebiten.Image, joins tiles.Mask, rect image.Rectangle) {
 }
 
 // drawPieceSheet draws the canvas for a wall's piece. A piece with a tile
-// of its own shows that tile, over its checkerboard: empty, with the guide
-// to what goes in it; painted, with itself faintly on each side it joins,
-// as a run of the wall would show it. A piece with no tile is shown put
-// together, fainter, and cannot be painted on.
+// of its own shows that tile, over its shadow and its checkerboard, so the
+// shadow shows wherever nothing is painted; once painted, with itself
+// faintly on each side it joins, as a run of the wall would show it. A
+// piece with no tile is shown put together, fainter, and cannot be painted
+// on.
 func (s *State) drawPieceSheet(area *ebiten.Image, sprite art.Sprite, size int) {
 	joins := s.strip.piece
 	rect := s.placeRect(image.Pt(0, 0), size)
@@ -484,10 +485,11 @@ func (s *State) drawPieceSheet(area *ebiten.Image, sprite art.Sprite, size int) 
 		}
 	}
 	if held {
-		s.drawOne(area, tile, rect, fullShown)
-		if s.isBlank(tile) {
-			drawGuide(area, joins, rect)
-		}
+		// The shadow goes under the piece's own pixels, so it stays where
+		// nothing is painted yet (increment 75).
+		s.drawBoard(area, rect, fullShown)
+		s.drawShadow(area, joins, size)
+		s.drawArt(area, tile, rect, fullShown)
 
 		return
 	}
@@ -530,7 +532,8 @@ func joinEdges(rect image.Rectangle, thick int) map[tiles.Mask]image.Rectangle {
 // drawPieceCards draws the strip's sixteen cards. One of the four shows
 // its own drawing, or while it is empty the guide to what goes in it, with
 // the edges it joins in blue and its name under it. One of the twelve
-// shows how it is put together, with a dot when it is drawn by hand. The
+// shows how it is put together, with a dot when it is drawn by hand. A
+// piece painted past its shadow has a red mark at its other corner. The
 // piece in hand is ringed.
 func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 	for _, heading := range s.strip.pieceHeadings {
@@ -551,6 +554,9 @@ func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 		if state != stateTogether && !four {
 			dot := image.Rect(thumb.Max.X-handDot, thumb.Min.Y, thumb.Max.X, thumb.Min.Y+handDot)
 			ui.FillRect(screen, dot, ui.ColorInk())
+		}
+		if len(s.pastOf(card.joins)) > 0 {
+			ui.FillRect(screen, image.Rect(thumb.Min.X, thumb.Min.Y, thumb.Min.X+pastDot, thumb.Min.Y+pastDot), ui.ColorWarn())
 		}
 		if card.name != "" {
 			ink := ui.ColorMuted()
@@ -608,18 +614,23 @@ func (t *tileStrip) locatePiece(value string) (image.Point, bool) {
 
 // hasPieces answers input scripts about a wall's pieces:
 // "pieces:<four>+<by hand>", how many of the four have something painted
-// on them and how many more are drawn by hand; and
+// on them and how many more are drawn by hand;
 // "piece:<what it joins>=<state>", the piece in hand and whether it is
-// "drawn", "empty" or put "together".
+// "drawn", "empty" or put "together"; and
+// "past:<what it joins>=<how many>", the pixels of a piece painted past
+// its shadow.
 func (s *State) hasPieces(kind, value string, docs frame.Docs) bool {
 	sprite, pieced := s.pieces(docs)
 	if !pieced {
 		return false
 	}
-	if kind == piecesState {
+	switch kind {
+	case piecesState:
 		four, byHand := sprite.PiecesDrawn(s.isBlank)
 
 		return value == strconv.Itoa(four)+"+"+strconv.Itoa(byHand)
+	case pastState:
+		return s.hasPast(value)
 	}
 
 	return value == strconv.Itoa(int(s.strip.piece))+"="+s.stateOf(sprite, s.strip.piece)

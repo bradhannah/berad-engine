@@ -50,3 +50,15 @@ var (
 
 // UsedBy is what the panel lists under Used by.
 func (s *State) UsedBy(docs frame.Docs) []string { return s.usedByLines(docs) }
+
+// PastNote is what the readout's second line says of the pixels painted
+// past the shadow of the piece in hand.
+func (s *State) PastNote() string { return s.pastNote() }
+
+// ShadowUnder is what the readout adds for a pixel outside the shadow of
+// the piece in hand.
+func (s *State) ShadowUnder(docs frame.Docs, pixel image.Point) string {
+	size, _ := s.tileSize(docs)
+
+	return s.shadowUnder(docs, pixel, size)
+}

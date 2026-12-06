@@ -110,14 +110,28 @@ func (s *State) sheetTiles(sprite art.Sprite) []placedTile {
 
 // drawOne draws a tile over its checkerboard, magnified, at a rectangle.
 func (s *State) drawOne(area *ebiten.Image, tileID ids.ULID, rect image.Rectangle, strength float32) {
-	shown, made := s.shots[tileID]
-	if !made || shown.Image() == nil {
+	if shown, made := s.shots[tileID]; !made || shown.Image() == nil {
 		return
 	}
+	s.drawBoard(area, rect, strength)
+	s.drawArt(area, tileID, rect, strength)
+}
+
+// drawBoard draws the checkerboard a tile is shown over, at a rectangle.
+func (s *State) drawBoard(area *ebiten.Image, rect image.Rectangle, strength float32) {
 	var place ebiten.DrawImageOptions
 	place.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
 	place.ColorScale.ScaleAlpha(strength)
 	pen.DrawImage(area, s.checkerboard(rect.Size()), &place)
+}
+
+// drawArt draws a tile's own pixels, magnified, at a rectangle, over
+// whatever is there.
+func (s *State) drawArt(area *ebiten.Image, tileID ids.ULID, rect image.Rectangle, strength float32) {
+	shown, made := s.shots[tileID]
+	if !made || shown.Image() == nil {
+		return
+	}
 	var magnify ebiten.DrawImageOptions
 	zoom := float64(max(s.zoom, 1))
 	magnify.GeoM.Scale(zoom, zoom)
@@ -207,7 +221,7 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return strings.Join(weights, ",") == value
 	case "in-hand":
 		return strconv.Itoa(s.current+1) == value
-	case piecesState, pieceState:
+	case piecesState, pieceState, pastState:
 		return s.hasPieces(kind, value, docs)
 	}
 	count := strconv.Itoa(1 + len(sprite.More))

@@ -137,7 +137,9 @@ func (s *State) drawLeft(screen *ebiten.Image) {
 		if s.tool == ToolEraser {
 			heading = "THE ERASER TAKES"
 		}
-		s.theme.Heading(screen, heading, ui.Inset, s.outline.Rect.Min.Y-headingSpace+ui.Gap)
+		top := s.outline.Rect.Min.Y - headingSpace + ui.Gap
+		s.theme.Heading(screen, heading, ui.Inset, top)
+		ui.DrawCap(screen, s.theme, string(choiceKey), s.solid.Rect.Max.X, top+ui.Gap, false)
 		ui.DrawJoined(screen, s.theme, []*ui.Button{s.outline, s.solid})
 	}
 	s.fold.Button.Draw(screen, s.theme)
