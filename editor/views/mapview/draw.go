@@ -199,13 +199,59 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 
 func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
 	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-		if part.Ground != "" {
-			s.drawGround(area, part, cell, belowAlpha)
+	if !s.drawEdged(area, floorData, cell, rect, belowAlpha) {
+		for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
+			if part.Ground != "" {
+				s.drawGround(area, part, cell, belowAlpha)
+			}
 		}
 	}
 	if top != "" {
 		s.drawTop(area, floorData, cell, rect, top, belowAlpha)
+	}
+}
+
+// drawEdged draws the ground of a cell whose ground is drawn as pieces, and
+// reports whether it is (increment 77): first what shows under its edge,
+// the grounds of the cells beside it, a quarter each, and its own flat
+// colour where it has none beside it; then the piece each quarter shows,
+// as a game draws it. Unassigned ground beside it shows under its edge as
+// an unassigned cell does. A cell with a wall on it shows no edge.
+func (s *State) drawEdged(
+	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, alpha uint8,
+) bool {
+	tile := s.camera.tile
+	if tile <= 0 || !floorData.Open(cell.X, cell.Y) {
+		return false
+	}
+	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(cell.X, cell.Y), tile)
+	if !pieced {
+		return false
+	}
+	for _, under := range floorData.UnderParts(cell.X, cell.Y, rect, tile) {
+		switch {
+		case under.Ground == ground:
+			ui.FillRect(area, under.Rect, s.tint(ground, alpha))
+		case under.Ground != "":
+			s.drawGround(area, under, cell, alpha)
+		case alpha == fullAlpha && !s.below.On:
+			ui.FillRect(area, under.Rect, ui.ColorPage())
+		}
+	}
+	s.drawParts(area, parts, rect, alpha)
+
+	return true
+}
+
+// drawParts draws the parts of a cell's pieces, each in its own place of
+// the cell.
+func (s *State) drawParts(area *ebiten.Image, parts []piecePart, rect image.Rectangle, alpha uint8) {
+	tile := s.camera.tile
+	for _, part := range parts {
+		placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
+			rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
+		drawSpritePart(area, part.picture, part.rect, placed, alpha)
 	}
 }
 
@@ -214,7 +260,7 @@ func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell C
 // wall a cell shows the ground of the cells beside it, a quarter each, as a
 // game draws it (increment 68).
 func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
-	picture, shown := s.sprites.imageAt(part.Ground, cell)
+	picture, shown := s.sprites.groundAt(part.Ground, cell)
 	if !shown {
 		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 
@@ -230,12 +276,14 @@ func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, 
 	size := rect.Dx()
 	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-		switch {
-		case part.Ground != "":
-			s.drawGround(area, part, cell, fullAlpha)
-		case !s.below.On:
-			ui.FillRect(area, part.Rect, ui.ColorPage())
+	if !s.drawEdged(area, floorData, cell, rect, fullAlpha) {
+		for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
+			switch {
+			case part.Ground != "":
+				s.drawGround(area, part, cell, fullAlpha)
+			case !s.below.On:
+				ui.FillRect(area, part.Rect, ui.ColorPage())
+			}
 		}
 	}
 	if ground == "" && size >= minGridSize {
@@ -284,11 +332,7 @@ func (s *State) drawTop(
 	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile); pieced && tile > 0 {
 		// A wall drawn as pieces shows the one for what it joins here
 		// (increment 73), each part in its own place of the cell.
-		for _, part := range parts {
-			placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
-				rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
-			drawSpritePart(area, part.picture, part.rect, placed, alpha)
-		}
+		s.drawParts(area, parts, rect, alpha)
 
 		return
 	}

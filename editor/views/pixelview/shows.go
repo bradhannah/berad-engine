@@ -29,6 +29,8 @@ const usedLines = 3
 // or art.Player, and what to call it.
 type use struct {
 	key, named string
+	// kind is what sort of definition it is, or none for the player.
+	kind tiles.Kind
 }
 
 // usedBy lists what the sprite shows: the player first, then the project's
@@ -38,7 +40,7 @@ func (s *State) usedBy(docs frame.Docs) []use {
 	var users []use
 	docs.View(game.SettingsID(), func(document client.Document) {
 		if settings, ok := document.Model.(*gameplugin.SettingsDocument); ok && settings.Settings.Player == s.sprite {
-			users = append(users, use{key: art.Player, named: "The player"})
+			users = append(users, use{key: art.Player, named: "The player", kind: ""})
 		}
 	})
 	if !kinds.Owned(docs) {
@@ -46,9 +48,9 @@ func (s *State) usedBy(docs frame.Docs) []use {
 	}
 	for _, held := range kinds.All(docs) {
 		if held.Definition.Sprite == s.sprite {
+			kind := held.Definition.Category.Kind()
 			users = append(users, use{
-				key:   held.Definition.ID,
-				named: held.Definition.Name + " · " + articled(held.Definition.Category.Kind()),
+				key: held.Definition.ID, named: held.Definition.Name + " · " + articled(kind), kind: kind,
 			})
 		}
 	}
@@ -69,11 +71,12 @@ func (s *State) shownByRecord(docs frame.Docs) []use {
 			if sprite, _ := standIns.Sprites.Sprite(standIn); sprite != s.sprite {
 				continue
 			}
-			named := "The player"
+			named, kind := "The player", tiles.Kind("")
 			if definition, known := tiles.Lookup(standIn); known {
-				named = definition.Name + " · " + articled(definition.Category.Kind())
+				kind = definition.Category.Kind()
+				named = definition.Name + " · " + articled(kind)
 			}
-			users = append(users, use{key: standIn, named: named})
+			users = append(users, use{key: standIn, named: named, kind: kind})
 		}
 	})
 

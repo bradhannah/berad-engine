@@ -452,7 +452,7 @@ func (s *State) drawDefinition(screen *ebiten.Image, docs frame.Docs, left int) 
 	ui.Box(screen, panel.sprite, ui.ColorField())
 	label, ink := "No sprite yet: its flat colour", ui.ColorMuted()
 	if !held.Sprite.IsZero() {
-		label, ink = "Sprite: "+s.index(docs).Name(held.Sprite, "Broken: its sprite was deleted"), ui.ColorInk()
+		label, ink = s.shownLine(docs, held), ui.ColorInk()
 	}
 	if held.Category.Kind() == tiles.KindWall {
 		s.theme.Heading(screen, "PIECES", left, panel.shownTop)
@@ -552,7 +552,8 @@ func (s *State) drawDefinitionPicture(screen *ebiten.Image, docs frame.Docs, doc
 // selected definition is of, as Ground; "definition-does=<line>", what its
 // kind fixes; "definition-shown=<sprite>", the sprite that shows it, or flat
 // colour; "definition-used=<line>", where it is used;
-// "definition-pieces=<line>", how many of a wall's pieces are drawn; and
+// "definition-pieces=<line>", how many of a wall's pieces are drawn, or for
+// anything else the line that names its sprite; and
 // "player-sprite=<sprite>", the sprite that shows the player, or none.
 func (s *State) hasDefinitionState(docs frame.Docs, state string) (bool, bool) {
 	key, want, _ := strings.Cut(state, "=")
@@ -579,6 +580,10 @@ func (s *State) hasDefinitionState(docs frame.Docs, state string) (bool, bool) {
 	case "definition-used":
 		return s.definition.used == want, true
 	case "definition-pieces":
+		if held.Category.Kind() != tiles.KindWall {
+			return s.shownLine(docs, held) == want, true
+		}
+
 		return s.piecesLine(docs, held) == want, true
 	}
 

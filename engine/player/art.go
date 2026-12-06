@@ -101,6 +101,27 @@ func (a *Art) ImageAt(key string, col, row int) (*ebiten.Image, bool) {
 	return picture, drawn
 }
 
+// GroundAt returns the art that shows a ground on a cell of a map, where it
+// is drawn plain: as ImageAt, but a ground drawn as pieces shows the piece
+// that has no edge, since under a wall or under another ground's edge it
+// has no neighbours to go by (increment 77).
+func (a *Art) GroundAt(key string, col, row int) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[key]
+	if !ok {
+		return nil, false
+	}
+	tile := sprite.TileAt(col, row)
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		tile = sprite.PlainTile(a.empty)
+	}
+	picture, drawn := a.drawn[tile]
+
+	return picture, drawn
+}
+
+// empty reports whether a tile drawn has nothing painted on it.
+func (a *Art) empty(tile ids.ULID) bool { return a.blank[tile] }
+
 // Part is a part of a picture drawn in a cell: a rectangle of the picture,
 // which goes in the same place of the cell.
 type Part struct {
@@ -117,7 +138,25 @@ func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) 
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
-	pieces := sprite.PieceParts(joins, tileSize, func(tile ids.ULID) bool { return a.blank[tile] })
+
+	return a.parts(sprite.PieceParts(joins, tileSize, a.empty))
+}
+
+// GroundPieces returns what a cell of a ground shows for the neighbours
+// that are more of it, when a sprite arranged as a ground's pieces shows
+// the key (increment 77): one of its five pieces whole, or four quarters
+// of them.
+func (a *Art) GroundPieces(key string, around tiles.Mask, tileSize int) ([]Part, bool) {
+	sprite, ok := a.shown[key]
+	if !ok || sprite.Arrange != art.ArrangeGroundPieces {
+		return nil, false
+	}
+
+	return a.parts(sprite.GroundPieceParts(around, tileSize, a.empty))
+}
+
+// parts returns the pictures of a cell's pieces, when all are drawn.
+func (a *Art) parts(pieces []art.PiecePart) ([]Part, bool) {
 	parts := make([]Part, 0, len(pieces))
 	for _, piece := range pieces {
 		picture, drawn := a.drawn[piece.Tile]

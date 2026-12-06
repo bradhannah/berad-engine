@@ -61,6 +61,17 @@ func (s *State) piecesLine(docs frame.Docs, held tiles.Definition) string {
 	return name + ": not a wall's pieces"
 }
 
+// shownLine says which sprite shows a definition that is not a wall, and
+// of a ground's pieces how many of the five are drawn (increment 77).
+func (s *State) shownLine(docs frame.Docs, held tiles.Definition) string {
+	line := "Sprite: " + s.index(docs).Name(held.Sprite, "Broken: its sprite was deleted")
+	if sprite, loaded := s.spriteHeld(docs, held.Sprite); loaded && sprite.Arrange == art.ArrangeGroundPieces {
+		return line + " · " + kinds.PiecesLine(sprite, kinds.Blank(docs))
+	}
+
+	return line
+}
+
 // The groups a sprite is listed under when one is chosen for a
 // definition.
 const (
@@ -68,12 +79,17 @@ const (
 	groupOneTile   = "One tile, shown in every cell of the wall"
 	groupNotAWall  = "Not a wall's pieces: these cannot be chosen"
 	groupWallsOnly = "A wall's pieces: for walls only"
+	// groupGroundsOnly lists a ground's pieces for anything but a ground
+	// (increment 77).
+	groupGroundsOnly = "A ground's pieces: for grounds only"
 )
 
 // spriteFits says whether a sprite can show a definition of a kind, and
 // the group it is listed under when one is chosen: a wall takes a sprite
 // arranged as a wall's pieces, or one of a single tile, which it shows in
-// every cell; anything else takes any sprite but a wall's pieces.
+// every cell; a ground takes any sprite but a wall's pieces, a ground's
+// pieces among them (increment 77); anything else takes any sprite but
+// pieces, a wall's or a ground's.
 func spriteFits(kind tiles.Kind, sprite art.Sprite) (string, bool) {
 	pieces := sprite.Arrange == art.ArrangePieces
 	switch {
@@ -85,6 +101,8 @@ func spriteFits(kind tiles.Kind, sprite art.Sprite) (string, bool) {
 		return groupNotAWall, false
 	case pieces:
 		return groupWallsOnly, false
+	case sprite.Arrange == art.ArrangeGroundPieces && kind != tiles.KindGround:
+		return groupGroundsOnly, false
 	}
 
 	return "", true
@@ -112,7 +130,7 @@ func (s *State) chooseDefinitionSprite(ctx *frame.Context, held tiles.Definition
 		grouped[group] = append(grouped[group], row)
 	}
 	rows := []ui.Row{ui.NewRow(noDefinitionSprite, none)}
-	for _, group := range []string{"", groupPieces, groupOneTile, groupNotAWall, groupWallsOnly} {
+	for _, group := range []string{"", groupPieces, groupOneTile, groupNotAWall, groupWallsOnly, groupGroundsOnly} {
 		if len(grouped[group]) == 0 {
 			continue
 		}
@@ -138,6 +156,9 @@ func (s *State) refusedSprite(docs frame.Docs, held tiles.Definition, spriteID i
 	name := s.index(docs).Name(spriteID, "That sprite")
 	if kind == tiles.KindWall {
 		return "“" + name + "” is not a wall's pieces. Set it to Wall pieces in the Pixel editor, or choose one that is."
+	}
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		return "“" + name + "” is a ground's pieces, and “" + held.Name + "” is not a ground. Choose it for a ground."
 	}
 
 	return "“" + name + "” is a wall's pieces, and “" + held.Name + "” is not a wall. Choose it for a wall."

@@ -35,7 +35,18 @@ const (
 // shadowParts returns a piece's shadow on a tile of a size, in the tile's
 // own pixels: the parts do not overlap.
 func shadowParts(joins tiles.Mask, size int) []image.Rectangle {
-	return tiles.StandInWall(image.Rect(0, 0, size, size), joins, 1)
+	return shadowIn(image.Rect(0, 0, size, size), joins, 1)
+}
+
+// shadowIn returns a piece's shadow in a rectangle, its middle at least so
+// wide: a middle with an arm to each side the piece joins, and for a
+// ground's Middle, which has no edge, the whole of it (increment 77).
+func shadowIn(rect image.Rectangle, joins tiles.Mask, core int) []image.Rectangle {
+	if joins == art.PieceMiddle {
+		return []image.Rectangle{rect}
+	}
+
+	return tiles.StandInWall(rect, joins, core)
 }
 
 // within reports whether a point is in any of some rectangles.
@@ -72,7 +83,7 @@ func pastShadow(tile *art.Tile, joins tiles.Mask) []image.Point {
 // shadow of each piece that has a tile of its own.
 func (s *State) notePast(docs frame.Docs, sprite art.Sprite) {
 	s.strip.past = map[tiles.Mask][]image.Point{}
-	if sprite.Arrange != art.ArrangePieces {
+	if !sprite.Pieced() {
 		return
 	}
 	for joins := art.PieceAlone; joins < art.PieceCount; joins++ {
@@ -176,7 +187,12 @@ func (s *State) pastNote() string {
 		return ""
 	}
 
-	return pixels(count) + " " + isAre(count) + " past the shadow, outlined in red. A wall keeps to its shadow."
+	said := pixels(count) + " " + isAre(count) + " past the shadow, outlined in red. "
+	if s.strip.shown.Arrange == art.ArrangeGroundPieces {
+		return said + "The shadow is a guide to the ground's edge."
+	}
+
+	return said + "A wall keeps to its shadow."
 }
 
 // shadowUnder says of the pixel under the cursor that it is outside the

@@ -356,7 +356,7 @@ func (s *State) drawCanvas(screen *ebiten.Image, docs frame.Docs) {
 // points.
 func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 	sprite, _ := s.spriteNow(docs)
-	pieced := sprite.Arrange == art.ArrangePieces
+	pieced := sprite.Pieced()
 	if pieced {
 		s.drawPieceSheet(area, sprite, size)
 	} else {

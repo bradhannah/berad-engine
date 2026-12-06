@@ -444,3 +444,57 @@ func TestASpriteIsChosenOnlyForWhatItFits(t *testing.T) {
 		t.Fatalf("a wall's pieces are refused to a ground: %q", got)
 	}
 }
+
+// TestAGroundsPiecesAreForGrounds chooses a sprite arranged as a ground's
+// pieces (increment 77): a ground takes it, as it takes any sprite but a
+// wall's pieces, and anything else is shown it apart, greyed, and refused
+// with a sentence.
+func TestAGroundsPiecesAreForGrounds(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	made := withDefinitions(f)
+	ripples, rippleTile := frametest.ID(140), frametest.ID(141)
+	pieces := art.OneTile(rippleTile, ids.ULID{})
+	pieces.Arrange = art.ArrangeGroundPieces
+	f.docs().Put(ripples, "Ripples", &artplugin.SpriteDocument{Sprite: pieces})
+	entries := []project.Entry{{ID: ripples, Name: "Ripples", Format: art.SpriteFormatName}}
+	for name, documentID := range made {
+		entries = append(entries, project.Entry{ID: documentID, Name: name, Format: tiles.FormatName})
+	}
+	putArtIndex(f.docs(), entries...)
+	f.press("Shift")
+
+	f.click("row:Moss", false)
+	f.press("Shift")
+	f.click("ui:definition-choose-sprite", false)
+	if f.has("dialog-row=A ground's pieces: for grounds only") {
+		t.Fatal("a ground is offered a ground's pieces among the sprites it can take")
+	}
+	f.click("row:Ripples", false)
+	f.click("ui:use", false)
+	if sent, args := f.set(); sent.Command.Document != made["Moss"] || args.Sprite != ripples {
+		t.Fatalf("a ground takes a sprite arranged as a ground's pieces: %+v", args)
+	}
+	f.docs().View(made["Moss"], func(document client.Document) {
+		document.Model.(*definition.Document).Definition.Sprite = ripples
+	})
+	f.docs().Touch(made["Moss"])
+	f.press("Shift")
+	if !f.has("definition-pieces=Sprite: Ripples · 1 of the five drawn") {
+		t.Fatal("a ground's inspector counts how many of its five pieces are drawn")
+	}
+
+	f.click("row:Gate", false)
+	f.press("Shift")
+	before := len(f.requests.Of(definition.SetEdit))
+	f.click("ui:definition-choose-sprite", false)
+	if !f.has("dialog-row=A ground's pieces: for grounds only") {
+		t.Fatal("a door is shown a ground's pieces apart, as not for it")
+	}
+	f.click("row:Ripples", false)
+	f.click("ui:use", false)
+	if got := f.status(); len(f.requests.Of(definition.SetEdit)) != before ||
+		got != "Refused: “Ripples” is a ground's pieces, and “Gate” is not a ground. Choose it for a ground." {
+		t.Fatalf("a ground's pieces are refused to a door: %q", got)
+	}
+}

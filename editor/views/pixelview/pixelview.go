@@ -93,9 +93,12 @@ type State struct {
 	// the tiles' strip under the canvas.
 	current   int
 	sheetSize image.Point
-	spot      image.Point
-	shots     map[ids.ULID]*tileart.Picture
-	strip     tileStrip
+	// sheetArrange is how the sprite's tiles were arranged when the sheet
+	// was last laid out.
+	sheetArrange art.Arrangement
+	spot         image.Point
+	shots        map[ids.ULID]*tileart.Picture
+	strip        tileStrip
 	// tileSubs is the tiles subscribed to as the sprite's. One the sprite no
 	// longer holds is forgotten, so that a tile deleted and then made again,
 	// as undo and redo do, is subscribed to afresh: the orchestrator drops a
@@ -151,7 +154,8 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
-		current: 0, sheetSize: image.Pt(1, 1), spot: image.Pt(0, 0), shots: map[ids.ULID]*tileart.Picture{},
+		current: 0, sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, spot: image.Pt(0, 0),
+		shots: map[ids.ULID]*tileart.Picture{},
 		strip: newTileStrip(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,

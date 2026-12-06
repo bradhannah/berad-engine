@@ -36,7 +36,9 @@ type placedTile struct {
 
 // layoutSheet works out which tiles the canvas shows: a pattern's grid, or
 // the tile in hand alone. A sheet of another size is fitted to the canvas
-// again.
+// again, and so is one whose tiles are arranged another way: the strip
+// under the canvas is then of another height, and a tile fitted before
+// would run off the canvas or sit small in it (increment 77).
 func (s *State) layoutSheet(docs frame.Docs) {
 	before := s.sheetSize
 	s.sheetSize, s.spot = image.Pt(1, 1), image.Pt(0, 0)
@@ -50,9 +52,10 @@ func (s *State) layoutSheet(docs frame.Docs) {
 		s.sheetSize = image.Pt(sprite.Across, sprite.Down())
 		s.spot = image.Pt(s.current%sprite.Across, s.current/sprite.Across)
 	}
-	if s.sheetSize != before {
+	if s.sheetSize != before || sprite.Arrange != s.sheetArrange {
 		s.zoom = 0
 	}
+	s.sheetArrange = sprite.Arrange
 }
 
 // span is how many tiles the sheet is along its longer side.
@@ -144,7 +147,7 @@ func (s *State) drawArt(area *ebiten.Image, tileID ids.ULID, rect image.Rectangl
 // again on every side, as it repeats, or for a tile picked at random the
 // tiles its eight neighbours pick. None of it can be painted on.
 func (s *State) drawRepeats(area *ebiten.Image, sprite art.Sprite, size int) {
-	if sprite.Arrange == art.ArrangeOne || sprite.Arrange == art.ArrangePieces {
+	if sprite.Arrange == art.ArrangeOne || sprite.Pieced() {
 		return
 	}
 	for down := -1; down <= 1; down++ {
@@ -232,6 +235,8 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return value == "random:"+count
 	case art.ArrangePieces:
 		return value == "pieces:"+count
+	case art.ArrangeGroundPieces:
+		return value == "ground-pieces:"+count
 	case art.ArrangeOne:
 	}
 

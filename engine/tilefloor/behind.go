@@ -135,10 +135,15 @@ type GroundPart struct {
 // where the art is, half a tile across, rounded down. The editor's Map and
 // a game both draw from it, so they show the same.
 func (f *Floor) GroundParts(col, row int, rect image.Rectangle, tile int) []GroundPart {
+	return groundParts(f.GroundBehind(col, row), rect, tile)
+}
+
+// groundParts returns the parts of a cell drawn over rect that show a
+// ground each quarter: the whole cell when all four show the same.
+func groundParts(grounds [Quarters]string, rect image.Rectangle, tile int) []GroundPart {
 	const half = 2
 	tile = max(tile, 1)
 	whole := image.Rect(0, 0, tile, tile)
-	grounds := f.GroundBehind(col, row)
 	if ground, one := OneGround(grounds); one {
 		return []GroundPart{{Rect: rect, Source: whole, Ground: ground}}
 	}

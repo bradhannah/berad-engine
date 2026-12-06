@@ -35,6 +35,7 @@ import (
 const (
 	stripPad    = 8
 	modeWidth   = 92
+	modePad     = 20
 	stepWidth   = 24
 	countWidth  = 72
 	shuffleW    = 76
@@ -107,6 +108,7 @@ func newTileStrip() tileStrip {
 		modes: []*ui.Button{
 			ui.NewButton("tiles-one", "One tile"), ui.NewButton("tiles-pattern", "A pattern"),
 			ui.NewButton("tiles-random", "At random"), ui.NewButton("tiles-pieces", "Wall pieces"),
+			ui.NewButton("tiles-ground", "Ground pieces"),
 		},
 		acrossLess: ui.NewButton("across-less", "−"), acrossMore: ui.NewButton("across-more", "+"),
 		downLess: ui.NewButton("down-less", "−"), downMore: ui.NewButton("down-more", "+"),
@@ -122,7 +124,9 @@ func newTileStrip() tileStrip {
 
 // arrangements are the strip's choices, in the order of its buttons.
 func arrangements() []art.Arrangement {
-	return []art.Arrangement{art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom, art.ArrangePieces}
+	return []art.Arrangement{
+		art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom, art.ArrangePieces, art.ArrangeGroundPieces,
+	}
 }
 
 // buttons lists the strip's buttons, for input scripts.
@@ -203,7 +207,7 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	strip.heading = image.Pt(lines.left, lines.y)
 	lines.y += ui.LineHeight
 	for index, button := range strip.modes {
-		button.Rect = lines.next(modeWidth, ui.ButtonH)
+		button.Rect = lines.next(max(modeWidth, s.theme.TextWidth(button.Label)+modePad), ui.ButtonH)
 		button.On = arrangements()[index] == sprite.Arrange
 		lines.x -= ui.Gap
 	}
@@ -214,12 +218,15 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	case art.ArrangeRandom:
 		strip.shuffle.Rect = lines.next(shuffleW, ui.ButtonH)
 		strip.label("Arrangement "+strconv.Itoa(sprite.Shuffle), lines.next(numberWidth, ui.ButtonH))
-	case art.ArrangeOne, art.ArrangePieces:
+	case art.ArrangeOne, art.ArrangePieces, art.ArrangeGroundPieces:
 	}
 	lines.newline()
-	if sprite.Arrange == art.ArrangePieces {
+	switch sprite.Arrange {
+	case art.ArrangeGroundPieces:
+		s.layoutGroundPieces(&lines, sprite)
+	case art.ArrangePieces:
 		s.layoutPieces(&lines, sprite)
-	} else {
+	case art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom:
 		s.layoutCards(&lines, sprite)
 		s.layoutField(&lines, sprite)
 	}
@@ -344,7 +351,7 @@ func (s *State) updateStrip(input *ui.Input, ctx *frame.Context) {
 			s.setArrangement(ctx, sprite, arrangements()[index])
 		}
 	}
-	if sprite.Arrange == art.ArrangePieces {
+	if sprite.Pieced() {
 		s.updatePieces(input, ctx, sprite)
 
 		return
@@ -425,50 +432,73 @@ func planFrom(sprite art.Sprite) plan {
 
 // setArrangement changes how a cell chooses among the tiles, keeping them:
 // a pattern starts as one row, and tiles picked at random start equally
-// likely.
+// likely. A wall's pieces are for walls and a ground's for grounds, so
+// either is refused while something of another kind shows the sprite.
 func (s *State) setArrangement(ctx *frame.Context, sprite art.Sprite, chosen art.Arrangement) {
 	if sprite.Arrange == chosen {
 		return
 	}
+	refusal := s.misfit(ctx.Docs, chosen)
+	next := planFrom(sprite)
+	if refusal == "" {
+		next, refusal = s.arranged(ctx.Docs, sprite, chosen)
+	}
+	if refusal != "" {
+		ctx.Frame.Refuse(refusal)
+
+		return
+	}
+	s.rearrange(ctx, next)
+}
+
+// arranged plans a sprite's tiles arranged as chosen, or says why they
+// cannot be.
+func (s *State) arranged(docs frame.Docs, sprite art.Sprite, chosen art.Arrangement) (plan, string) {
 	next := planFrom(sprite)
 	next.arrange, next.across, next.weights, next.pieces = chosen, 0, nil, nil
-	count, name := len(next.tiles), s.spriteName(ctx.Docs)
+	count, name := len(next.tiles), s.spriteName(docs)
 	switch chosen {
 	case art.ArrangePieces:
-		if count > 1 {
-			ctx.Frame.Refuse("A wall's pieces start from one tile, the piece that joins nothing: take the others away first")
-
-			return
-		}
-		pieced, ok := s.asPieces(ctx.Docs, sprite, next)
-		if !ok {
-			ctx.Frame.Refuse("The sprite's tile has not arrived yet")
-
-			return
-		}
-		next = pieced
-		next.says = "Made " + name + " a wall's pieces: its tile is Alone, with the other three of the four to draw"
+		return s.asWallPieces(docs, sprite, next)
+	case art.ArrangeGroundPieces:
+		return s.asGroundPieces(docs, sprite, next)
 	case art.ArrangePattern:
 		if count > art.MaxPattern {
-			ctx.Frame.Refuse(fmt.Sprintf("A pattern is at most %d tiles across: take tiles away first", art.MaxPattern))
-
-			return
+			return next, fmt.Sprintf("A pattern is at most %d tiles across: take tiles away first", art.MaxPattern)
 		}
 		next.across = count
 		next.says = fmt.Sprintf("Made %s a pattern of %d × 1 tiles", name, count)
 	case art.ArrangeRandom:
 		if count > MaxRandom {
-			ctx.Frame.Refuse(fmt.Sprintf("At most %d tiles can be picked at random: make the pattern smaller first",
-				MaxRandom))
-
-			return
+			return next, fmt.Sprintf("At most %d tiles can be picked at random: make the pattern smaller first", MaxRandom)
 		}
 		next.weights = slices.Repeat([]int{1}, count)
 		next.says = "Made " + name + " pick one of its " + tilesCounted(count) + " at random for each cell"
 	case art.ArrangeOne:
 		next.says = "Made " + name + " show its first tile in every cell"
 	}
-	s.rearrange(ctx, next)
+
+	return next, ""
+}
+
+// asWallPieces plans a sprite becoming a wall's pieces: from one tile, which
+// becomes the piece that joins nothing; or from a ground's pieces, keeping
+// the four and taking Middle away, which a wall has no use for.
+func (s *State) asWallPieces(docs frame.Docs, sprite art.Sprite, next plan) (plan, string) {
+	name := s.spriteName(docs)
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		return withoutMiddle(sprite, next, name), ""
+	}
+	if len(next.tiles) > 1 {
+		return next, "A wall's pieces start from one tile, the piece that joins nothing: take the others away first"
+	}
+	pieced, ok := s.asPieces(docs, sprite, next)
+	if !ok {
+		return next, "The sprite's tile has not arrived yet"
+	}
+	pieced.says = "Made " + name + " a wall's pieces: its tile is Alone, with the other three of the four to draw"
+
+	return pieced, ""
 }
 
 // tilesCounted counts tiles in words.
@@ -735,7 +765,7 @@ func (s *State) drawStrip(screen *ebiten.Image, _ frame.Docs) {
 	for _, label := range strip.labels {
 		s.theme.DrawText(screen, label.text, label.at.X, label.at.Y, ui.ColorInk())
 	}
-	if sprite.Arrange == art.ArrangePieces {
+	if sprite.Pieced() {
 		s.drawPieceCards(screen, sprite)
 
 		return

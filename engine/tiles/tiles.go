@@ -176,6 +176,18 @@ const (
 	West
 )
 
+// Corner bits. A wall joins only the four neighbours at its sides; a ground
+// drawn as pieces looks at the four at its corners too (increment 77).
+const (
+	NorthEast Mask = 16 << iota
+	SouthEast
+	SouthWest
+	NorthWest
+)
+
+// Sides is the four neighbours at a cell's sides.
+const Sides = North | East | South | West
+
 // MaskOf builds a mask from the four neighbours.
 func MaskOf(north, east, south, west bool) Mask {
 	var mask Mask

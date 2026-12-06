@@ -101,7 +101,7 @@ func sidesOf(joins tiles.Mask) []string {
 func pieceName(joins tiles.Mask) string {
 	four := map[tiles.Mask]string{
 		art.PieceAlone: "Alone", art.PieceAcross: "Straight across", art.PieceDown: "Straight down",
-		art.PieceCross: "Cross",
+		art.PieceCross: "Cross", art.PieceMiddle: "Middle",
 	}
 	if name, ofTheFour := four[joins]; ofTheFour {
 		return name
@@ -174,11 +174,12 @@ func (s *State) drawRoom(screen *ebiten.Image, sprite art.Sprite) {
 	ui.StrokeRect(screen, room, ui.Hairline, ui.ColorRule())
 }
 
-// pieces reports whether the sprite is arranged as a wall's pieces.
+// pieces reports whether the sprite is arranged as pieces, a wall's or a
+// ground's.
 func (s *State) pieces(docs frame.Docs) (art.Sprite, bool) {
 	sprite, ok := s.spriteNow(docs)
 
-	return sprite, ok && sprite.Arrange == art.ArrangePieces
+	return sprite, ok && sprite.Pieced()
 }
 
 // putTogether reports whether the piece in hand has no tile of its own, so
@@ -197,9 +198,10 @@ func (s *State) putTogether(docs frame.Docs) bool {
 // first while that piece is only put together; a sprite arranged another
 // way has no piece in hand.
 func (s *State) syncPiece(sprite art.Sprite) {
-	if sprite.Arrange != art.ArrangePieces {
+	if !sprite.Pieced() || !offered(sprite, s.strip.piece) {
 		s.strip.piece = art.PieceAlone
-
+	}
+	if !sprite.Pieced() {
 		return
 	}
 	s.current = 0
@@ -270,7 +272,7 @@ func (s *State) layoutPieces(lines *flow, sprite art.Sprite) {
 	// The buttons are for the twelve alone: one of the four is always its
 	// author's to paint, with nothing to press first.
 	switch state := s.stateOf(sprite, strip.piece); {
-	case art.IsOfTheFour(strip.piece):
+	case ownPiece(sprite, strip.piece):
 	case state == stateTogether:
 		strip.drawPiece.Label = "Draw it by hand"
 		strip.drawPiece.Rect = lines.next(pieceButtonW, ui.ButtonH)
@@ -287,6 +289,9 @@ func (s *State) layoutPieces(lines *flow, sprite art.Sprite) {
 func (s *State) pieceLine(sprite art.Sprite) string {
 	joins := s.strip.piece
 	state := s.stateOf(sprite, joins)
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		return pieceName(joins) + " · " + groundToDraw(joins)
+	}
 	if art.IsOfTheFour(joins) {
 		return pieceName(joins) + " · " + whatToDraw(joins)
 	}
@@ -317,7 +322,7 @@ func (s *State) updatePieces(input *ui.Input, ctx *frame.Context, sprite art.Spr
 		}
 		strip.piece = card.joins
 		s.syncPiece(sprite)
-		if _, held := sprite.PieceTile(card.joins); !held && art.IsOfTheFour(card.joins) {
+		if _, held := sprite.PieceTile(card.joins); !held && ownPiece(sprite, card.joins) {
 			// A sprite made before each of the four had a tile from the
 			// start is given the one it lacks, empty, as it is taken in
 			// hand: one of the four is never waited for.
@@ -382,7 +387,7 @@ func (s *State) drawByHand(ctx *frame.Context, sprite art.Sprite) {
 	next := planFrom(sprite)
 	next.says = fmt.Sprintf("Started %s of %s, empty", pieceName(joins), name)
 	data, ready := s.emptyTile(ctx.Docs, sprite)
-	if !art.IsOfTheFour(joins) {
+	if !ownPiece(sprite, joins) {
 		started, err := sprite.PutTogether(joins, func(tileID ids.ULID) *art.Tile { return s.tileOf(ctx.Docs, tileID) })
 		if err == nil {
 			data, err = started.Encode()
@@ -424,12 +429,28 @@ func (s *State) putBack(ctx *frame.Context, sprite art.Sprite) {
 func (s *State) drawPiece(
 	area *ebiten.Image, sprite art.Sprite, joins tiles.Mask, rect image.Rectangle, strength float32,
 ) {
-	first, made := s.shots[sprite.Tile]
-	if !made || first.Size() == 0 {
-		return
+	if size := s.shotSize(sprite); size > 0 {
+		s.drawParts(area, sprite.PieceParts(joins, size, s.isBlank), size, rect, strength)
 	}
-	size := first.Size()
-	for _, part := range sprite.PieceParts(joins, size, s.isBlank) {
+}
+
+// shotSize is how many pixels across the sprite's tiles are, or 0 until
+// the first is drawn.
+func (s *State) shotSize(sprite art.Sprite) int {
+	first, made := s.shots[sprite.Tile]
+	if !made {
+		return 0
+	}
+
+	return first.Size()
+}
+
+// drawParts draws the parts of a cell's pieces to fill a rectangle, each
+// from its own tile, of a size, and in its own place.
+func (s *State) drawParts(
+	area *ebiten.Image, parts []art.PiecePart, size int, rect image.Rectangle, strength float32,
+) {
+	for _, part := range parts {
 		shown, held := s.shots[part.Tile]
 		if !held || shown.Image() == nil {
 			continue
@@ -457,7 +478,7 @@ func (s *State) drawPiece(
 func drawGuide(area *ebiten.Image, joins tiles.Mask, rect image.Rectangle) {
 	ink := ui.ColorInk()
 	ink.A = guideAlpha
-	for _, part := range tiles.StandInWall(rect, joins, guideCore) {
+	for _, part := range shadowIn(rect, joins, guideCore) {
 		ui.FillRect(area, part, ink)
 	}
 }
@@ -544,7 +565,7 @@ func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 		thumb := image.Rect(left, card.rect.Min.Y, left+cardThumb, card.rect.Min.Y+cardThumb)
 		ui.FillRect(screen, thumb, ui.ColorField())
 		state := s.stateOf(sprite, card.joins)
-		four := art.IsOfTheFour(card.joins)
+		four := ownPiece(sprite, card.joins)
 		s.drawCardPicture(screen, sprite, card.joins, thumb)
 		if card.joins == s.strip.piece {
 			ui.StrokeRect(screen, thumb.Inset(-ringWidth), ringWidth, ui.ColorSelect())
@@ -574,6 +595,11 @@ func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 	if !s.strip.dropPiece.Rect.Empty() {
 		s.strip.dropPiece.Draw(screen, s.theme)
 	}
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		s.drawPatch(screen, sprite)
+
+		return
+	}
 	s.drawRoom(screen, sprite)
 }
 
@@ -584,7 +610,7 @@ func (s *State) drawPieceCards(screen *ebiten.Image, sprite art.Sprite) {
 func (s *State) drawCardPicture(screen *ebiten.Image, sprite art.Sprite, joins tiles.Mask, thumb image.Rectangle) {
 	state := s.stateOf(sprite, joins)
 	switch {
-	case art.IsOfTheFour(joins) && state != stateDrawn:
+	case ownPiece(sprite, joins) && state != stateDrawn:
 		drawGuide(screen, joins, thumb)
 		for side, edge := range joinEdges(thumb, ui.Half) {
 			if joins.Has(side) {
@@ -612,9 +638,10 @@ func (t *tileStrip) locatePiece(value string) (image.Point, bool) {
 	return image.Pt(0, 0), false
 }
 
-// hasPieces answers input scripts about a wall's pieces:
+// hasPieces answers input scripts about a wall's pieces, or a ground's:
 // "pieces:<four>+<by hand>", how many of the four have something painted
-// on them and how many more are drawn by hand;
+// on them and how many more are drawn by hand, or for a ground how many of
+// its five and 0;
 // "piece:<what it joins>=<state>", the piece in hand and whether it is
 // "drawn", "empty" or put "together"; and
 // "past:<what it joins>=<how many>", the pixels of a piece painted past
@@ -627,6 +654,9 @@ func (s *State) hasPieces(kind, value string, docs frame.Docs) bool {
 	switch kind {
 	case piecesState:
 		four, byHand := sprite.PiecesDrawn(s.isBlank)
+		if sprite.Arrange == art.ArrangeGroundPieces {
+			four, byHand = sprite.GroundPiecesDrawn(s.isBlank), 0
+		}
 
 		return value == strconv.Itoa(four)+"+"+strconv.Itoa(byHand)
 	case pastState:

@@ -1,0 +1,89 @@
+package main_test
+
+import (
+	"image/color"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/bradhannah/berad-engine/engine/art"
+)
+
+// boxed is the Pixel editor painting a filled box on the piece in hand, in
+// the colour and with the tool already chosen.
+func boxed(from, to string) []step {
+	return script(drag("pixel:"+from, "pixel:"+to), must("state:pixel:"+to+":Default / blue 6", 300))
+}
+
+// TestAGroundsEdgeInAWindow gives water an edge in real windows (increment
+// 77). A new sprite is chosen for Water. Wall pieces is refused it, since
+// water is a ground; Ground pieces makes its tile Alone with the other four
+// of the five empty beside it, and each is painted blue to its shadow, the
+// Middle to fill its tile. A pond three cells square is then painted beside
+// the building: on the Map its middle shows Middle, its top bank a straight
+// above and the middle below, its corner four of the five, and the side
+// against the building's wall runs up to it with no edge; grass shows under
+// the bank. A launched game shows the pond too, and the saved sprite holds
+// the five pieces.
+func TestAGroundsEdgeInAWindow(t *testing.T) {
+	requireGUI(t)
+	binary := buildEditor(t)
+	project := filepath.Join(t.TempDir(), "project")
+	piecesShot, mapShot := shotPath(t, "edge-pixel-editor.png"), shotPath(t, "edge-map.png")
+	playShot, groundShot := shotPath(t, "edge-play.png"), shotPath(t, "edge-ground.png")
+	// The Map is opened once the five are drawn, so the tabs do not come
+	// forward over one another.
+	browserScript := script(
+		expect("row:Sample zone", 600), wait(5),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(30),
+		showWith("Water", "Sprite 1"), must("state:definition-pieces=Sprite: Sprite 1", 600),
+		must("state:definition-pieces=Sprite: Sprite 1 · 5 of the five drawn", 3600), wait(30), shoot(groundShot),
+		openZone(), expect("state:tabs:3", 600), quitWhenAlone(),
+	)
+	spriteScript := script(
+		must("state:loaded", 600), wait(5), must("state:shows:water", 1800),
+		click("ui:tiles-pieces"), wait(60), must("state:arranged:one:1", 60),
+		click("ui:tiles-ground"), must("state:arranged:ground-pieces:5", 1200), must("state:pieces:0+0", 120),
+		click("swatch:Default / blue 6"), keys("R"), must("state:tool:rectangle", 60), keys("F"),
+		must("state:filled:rectangle", 60),
+		boxed("6,6", "17,17"), must("state:piece:0=drawn", 300),
+		click("piece:10"), must("state:piece:10=empty", 60), boxed("0,6", "23,17"),
+		click("piece:5"), must("state:piece:5=empty", 60), boxed("6,0", "17,23"),
+		click("piece:15"), must("state:piece:15=empty", 60), boxed("0,6", "23,17"), boxed("6,0", "17,23"),
+		must("state:past:15=0", 60),
+		click("piece:255"), must("state:piece:255=empty", 60), boxed("0,0", "23,23"), must("state:past:255=0", 60),
+		must("state:pieces:5+0", 300), click("piece:15"), wait(20), shoot(piecesShot), wait(3000), quit(),
+	)
+	mapScript := script(
+		expect("state:loaded", 600), wait(5), must("tile:Water", 600), click("tile:Water"), wait(5),
+		drag("cell:7,-1", "cell:8,-1", "cell:9,-1"), wait(10), drag("cell:7,0", "cell:8,0", "cell:9,0"), wait(10),
+		drag("cell:7,1", "cell:8,1", "cell:9,1"), wait(10),
+		mustInFront("state:ground-piece:8,0=middle", 3600),
+		mustInFront("state:ground-piece:8,-1=across,across,middle,middle", 600),
+		mustInFront("state:ground-piece:9,-1=across,alone,middle,down", 600),
+		mustInFront("state:ground-piece:7,0=middle", 600), must("state:under:8,-1=grass,grass,water,water", 120),
+		wait(30), shoot(mapShot),
+		keys("Cmd+R"), must("state:launched", 1800), wait(600), quit(),
+	)
+	playScript := script(
+		must("state:playing", 1800), mustInFront("state:sprite:water", 300), wait(30), shoot(playShot), quit(),
+	)
+	runEditor(t, binary, project, scripts{
+		"browser": {browserScript}, "sprite": {spriteScript}, "map": {mapScript}, "play": {playScript},
+	})
+	noCrashes(t, project)
+
+	saved, err := art.DecodeSprite(readEnvelope(t, project, "sprites/sprite-1--*.json").Data)
+	if err != nil || saved.Arrange != art.ArrangeGroundPieces || !slices.Equal(saved.Pieces, []int{10, 5, 15, 255}) ||
+		len(saved.More) != 4 {
+		t.Fatalf("the saved sprite holds the ground's five pieces: %+v %v", saved, err)
+	}
+	blue := color.RGBA{R: 0x21, G: 0x46, B: 0xAD, A: 0xff}
+	for name, shot := range map[string]string{"the Map": mapShot, "the game": playShot} {
+		if blues := countColor(t, shot, blue, 2); blues < 2000 {
+			t.Fatalf("%s shows the pond: %d blue pixels", name, blues)
+		}
+	}
+	t.Logf("screenshots: %s %s %s %s", piecesShot, mapShot, playShot, groundShot)
+}

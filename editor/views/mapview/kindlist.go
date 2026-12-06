@@ -742,6 +742,8 @@ func (s *State) handSprite(held kinds.Held) string {
 	switch sprite.Arrange {
 	case art.ArrangePieces:
 		return kinds.PiecesLine(sprite, s.sprites.blank)
+	case art.ArrangeGroundPieces:
+		return line + " · " + kinds.PiecesLine(sprite, s.sprites.blank)
 	case art.ArrangePattern:
 		return fmt.Sprintf("%s, a pattern, %d tiles", line, len(sprite.Tiles()))
 	case art.ArrangeRandom:

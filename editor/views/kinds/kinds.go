@@ -158,6 +158,10 @@ func Blank(docs frame.Docs) art.Blank {
 // holds them (increment 73): how many of the four, and how many of the
 // other twelve by hand.
 func PiecesLine(sprite art.Sprite, empty art.Blank) string {
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		// A ground's pieces are its five, none by hand (increment 77).
+		return strconv.Itoa(sprite.GroundPiecesDrawn(empty)) + " of the five drawn"
+	}
 	four, byHand := sprite.PiecesDrawn(empty)
 	line := strconv.Itoa(four) + " of the four drawn"
 	if byHand > 0 {

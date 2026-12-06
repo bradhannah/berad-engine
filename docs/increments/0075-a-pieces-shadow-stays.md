@@ -97,4 +97,5 @@ Not in a pull request yet.
   while its piece is empty, as before.
 - **Keeping Shadow off** from one opening of a sprite to the next.
 - **A rule for doors and for water like the wall's.** Its author asked for
-  both on 2026-12-06; they are talked through with him first.
+  both on 2026-12-06. Water's is [increment 77](0077-a-grounds-edge.md);
+  doors are talked through with him first.

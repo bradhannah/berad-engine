@@ -417,6 +417,23 @@ under consideration), **open** (undecided).
   is a guide. Shadow, in the toolbar, puts it away. How it is marked was
   chosen while building, for its author to check. See
   [increment 75](increments/0075-a-pieces-shadow-stays.md).
+- **Agreed (2026-12-06):** **a ground's edge.** Its author asked: "water
+  needs to have angles like walls", imagining "something underneath it for
+  the parts that don't take the whole tile", for "a fountain, or a stream
+  or river". Shown his own pond three ways, he chose the rule for areas:
+  "Yes, build it". A ground is drawn as five pieces, set as Ground pieces
+  in the Pixel editor: the wall's four, named by which of its sides have
+  more of the same ground, and Middle, with more of it all round. Each
+  quarter of a cell comes from the one of the five that fits the neighbour
+  above or below it, the one beside it and the one at its corner. Where a
+  piece is clear, the ground of the cell beside shows under it. A wall and
+  the floor's edge count as more of the same ground, so water runs up to a
+  wall and off a map. The Map, a Preview and a game draw it alike. A
+  wall's pieces are kept to walls and a ground's to grounds, in the Pixel
+  editor as in the Project window. What counts as more of the same, what
+  shows under, the shadows and the changes between a wall's pieces and a
+  ground's were chosen while building, for its author to check. See
+  [increment 77](increments/0077-a-grounds-edge.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

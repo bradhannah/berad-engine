@@ -178,8 +178,47 @@ func (s *Screen) drawCells(played *game.Game, view game.View) {
 // drawGround draws the ground a cell shows: its own, or behind a wall the
 // ground of the cells beside it, a quarter each (increment 68).
 func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rectangle) {
+	if s.drawEdged(level, col, row, rect) {
+		return
+	}
 	for _, part := range level.GroundParts(col, row, rect, s.tile) {
 		s.drawGroundPart(level.Kinds(), part, col, row)
+	}
+}
+
+// drawEdged draws the ground of a cell whose ground is drawn as pieces, and
+// reports whether it is (increment 77): first what shows under its edge,
+// the grounds of the cells beside it, a quarter each, and its own flat
+// colour where it has none beside it; then the piece each quarter shows.
+// A cell with a wall on it shows no edge: see drawGround.
+func (s *Screen) drawEdged(level *tilefloor.Floor, col, row int, rect image.Rectangle) bool {
+	if !level.Open(col, row) {
+		return false
+	}
+	ground, _ := level.Ground(col, row) //nolint:errcheck // The cell is on the floor.
+	parts, pieced := s.art.GroundPieces(ground, level.GroundJoins(col, row), s.tile)
+	if !pieced {
+		return false
+	}
+	for _, under := range level.UnderParts(col, row, rect, s.tile) {
+		if under.Ground == ground {
+			fillRect(s.canvas, under.Rect, hex(level.Kinds().ColorOf(ground)))
+
+			continue
+		}
+		s.drawGroundPart(level.Kinds(), under, col, row)
+	}
+	s.drawParts(parts, rect)
+
+	return true
+}
+
+// drawParts draws the parts of a cell's pieces, each in its own place.
+func (s *Screen) drawParts(parts []Part, rect image.Rectangle) {
+	for _, part := range parts {
+		if piece, ok := part.Picture.SubImage(part.Rect).(*ebiten.Image); ok {
+			drawArt(s.canvas, piece, rect.Min.Add(part.Rect.Min))
+		}
 	}
 }
 
@@ -187,7 +226,7 @@ func (s *Screen) drawGround(level *tilefloor.Floor, col, row int, rect image.Rec
 // of the ground's sprite the cell chooses, or its stand-in's colour.
 // Unassigned ground stays dark.
 func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col, row int) {
-	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
+	if picture, shown := s.art.GroundAt(part.Ground, col, row); shown {
 		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, part.Rect.Min)
 		}
@@ -205,11 +244,7 @@ func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col
 func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectangle, top string) {
 	if parts, pieced := s.art.Pieces(top, level.Joins(col, row), s.tile); pieced {
 		// A wall drawn as pieces shows the one for what it joins here.
-		for _, part := range parts {
-			if piece, ok := part.Picture.SubImage(part.Rect).(*ebiten.Image); ok {
-				drawArt(s.canvas, piece, rect.Min.Add(part.Rect.Min))
-			}
-		}
+		s.drawParts(parts, rect)
 
 		return
 	}
