@@ -69,6 +69,7 @@ Chosen while building, for its author to check:
   ground; a cell with a wall on it, since a wall hides its own ground, so a
   ground runs up to a wall with no edge; and the floor's edge, so a river
   runs off a map. Unassigned ground is another ground, and gets an edge.
+  Changed for a wall after its author tried it: see below.
 - **What shows under the edge** is the ground of the nearest neighbour
   that is not more of the same: above or below, then beside, then at the
   corner. Under a quarter with more of the same at all three, the ground's
@@ -126,7 +127,7 @@ Found while building:
 | Step | Builds | Done when | Status |
 | --- | --- | --- | --- |
 | 1. The rule | In the engine's `art`: a sprite arranged as a ground's pieces, and which tile and which part of it each quarter of a cell shows | Tests of every case of a quarter, of the fallbacks and of what is refused | Built |
-| 2. The floor | In the engine's `tilefloor`: which of a cell's eight neighbours are more of its ground, and which ground shows under each quarter | Tests on a pond with a wall, the floor's edge and unassigned ground beside it | Built |
+| 2. The floor | In the engine's `tilefloor`: which of the neighbours of each quarter of a cell are more of its ground, and which ground shows under each quarter | Tests on a pond with a wall, the floor's edge and unassigned ground beside it | Built |
 | 3. Both painters | A game and the Map draw a ground's cell from its pieces, over what shows under its edge | A view test reads the pieces and what is under them on the Map; a real-window walk shows the Map and a launched game | Built |
 | 4. The Pixel editor | Ground pieces in the strip, the five cards, the patch, Middle's shadow, and the changes to and from a wall's pieces | View tests of each | Built |
 | 5. What a sprite fits | The refusals in the Pixel editor, and the Project window's list and line | View tests | Built |
@@ -233,6 +234,47 @@ above, these hold.
   make one. `make check` passes, and so do the nine real-window walks
   named under Checks, run again. The whole real-window suite still waits
   for its author's word.
+
+He tried that the same day, with his pond beside a road, and sent two
+pictures of a launched game, one with a wall on the road beside the pond
+and one without: "Close - looks like when next to a wall it is incorrect, i
+have a screen with and without a wall". With the wall, his pond's cell ran
+flat up to the wall's cell and lost its bank, though the road still showed
+behind the wall; without it, the cell kept its bank with the road under
+it. The cause was the choice above that any cell with a wall on it counts
+as more of the same ground. Changed the same day, for him to try.
+
+- **Beside a wall, a ground goes by the ground that shows behind the
+  wall.** A wall's cell shows, in each of its quarters, the ground of a
+  cell beside it ([increment 68](0068-the-ground-behind-a-wall.md)). A
+  neighbour with a wall on it is more of the same ground only where the
+  quarter of it that touches shows that ground. So a pond keeps its bank
+  beside a wall that shows road or grass behind it, and looks as it does
+  with no wall there; and it runs up to a run of wall that shows water on
+  its side, with no edge, as the grass does on the wall's other side.
+- **Each quarter of a cell has its own neighbours.** A wall's cell may
+  show one ground in its upper quarter and another in its lower, at the
+  end of a run or at a corner, so the neighbour beside is asked once for
+  each quarter that touches it. A bank may then end half way down a cell,
+  where the ground behind the wall changes.
+- **Under an edge beside a wall,** the ground that shows behind the wall
+  there shows, as it does in the wall's own cell.
+- **The floor's edge still counts as more of the same,** and a cell with a
+  wall on it still shows no edge of its own.
+- **In the code:** `GroundJoins` in `engine/tilefloor/edge.go` answers for
+  each quarter, and `GroundQuarterParts` in `engine/art/groundpieces.go`
+  takes a quarter's neighbours each; `GroundPieceParts` is the same with
+  one answer for all four, as the Pixel editor's patch uses.
+- **Verified by** `TestWhichNeighboursAreMoreOfAGround`,
+  `TestAGroundRunsUpToAWallThatShowsIt`, `TestTheGroundUnderAnEdge`,
+  `TestAGroundsQuartersToldApart` and `TestAGroundShowsItsEdge`. Seen in a
+  real window on two copies of his project, one as he left it and one with
+  a wall put on the road beside his pond: on the Map and in a launched
+  game the pond's cell is the same in both, with its bank and the road
+  under it. `make check` passes, and so do the nine real-window walks named
+  under Checks, run again: the pond of `TestAGroundsEdgeInAWindow` still
+  runs up to the building's wall, which shows the water behind it on that
+  side. The whole real-window suite still waits for its author's word.
 
 ## Not in this increment
 

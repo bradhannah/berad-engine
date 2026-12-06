@@ -7,39 +7,98 @@ import (
 )
 
 // A ground's edge (increment 77). A ground drawn as pieces, such as water,
-// shows an edge where it meets another ground. The floor says which of a
-// cell's eight neighbours are more of its ground, and which ground shows
-// under each quarter of the cell where its piece is clear. Which piece a
-// quarter shows is the art's to say: see art.GroundPieceParts.
+// shows an edge where it meets another ground. The floor says, for each
+// quarter of a cell, which of the three neighbours it looks at are more of
+// its ground, and which ground shows under it where its piece is clear.
+// Which piece a quarter shows is the art's to say: see
+// art.GroundQuarterParts.
 
-// moreOfGround reports whether a cell beside one holding a ground counts as
-// more of it. A cell holding the same ground does. So does one with a wall
-// on it, since a wall hides its own ground and shows its neighbours'
-// behind it, and so a ground runs up to a wall. So does one off the floor,
-// so a ground runs off a map's edge.
-func (f *Floor) moreOfGround(ground string, cell image.Point) bool {
-	return !f.open(cell) || f.ground[f.offset(cell.X, cell.Y)] == ground
+// neighbour is a cell beside a quarter of another: the quarter of it that
+// touches that quarter, and the side of the other cell it is on.
+type neighbour struct {
+	cell    image.Point
+	quarter Quarter
+	side    tiles.Mask
 }
 
-// GroundJoins returns which of a cell's eight neighbours count as more of
-// its ground: one holding the same ground, one with a wall on it, and one
-// off the floor. A cell off the floor joins nothing.
-func (f *Floor) GroundJoins(col, row int) tiles.Mask {
+// facing returns the quarter that faces a way from the middle of its cell:
+// a step across and a step down.
+func facing(across, down int) Quarter {
+	switch {
+	case across < 0 && down < 0:
+		return NorthWest
+	case down < 0:
+		return NorthEast
+	case across < 0:
+		return SouthWest
+	}
+
+	return SouthEast
+}
+
+// neighbours returns the three cells a quarter of a cell looks at, in the
+// order they are asked: the one above or below it, the one beside it and
+// the one at its corner, each with the quarter of it that touches this
+// one.
+func (q Quarter) neighbours(col, row int) [3]neighbour {
+	across, down := q.toward()
+	upOrDown, sideways := tiles.South, tiles.East
+	if down < 0 {
+		upOrDown = tiles.North
+	}
+	if across < 0 {
+		sideways = tiles.West
+	}
+	corner := map[Quarter]tiles.Mask{
+		NorthWest: tiles.NorthWest, NorthEast: tiles.NorthEast,
+		SouthWest: tiles.SouthWest, SouthEast: tiles.SouthEast,
+	}[q]
+
+	return [3]neighbour{
+		{cell: image.Pt(col, row+down), quarter: facing(across, -down), side: upOrDown},
+		{cell: image.Pt(col+across, row), quarter: facing(-across, down), side: sideways},
+		{cell: image.Pt(col+across, row+down), quarter: facing(-across, -down), side: corner},
+	}
+}
+
+// shown returns the ground a cell shows in one of its quarters, and
+// whether the cell is on the floor: its own, or behind a wall the ground of
+// a cell beside it (see Behind).
+func (f *Floor) shown(beside neighbour) (string, bool) {
+	if !f.In(beside.cell.X, beside.cell.Y) {
+		return "", false
+	}
+
+	return f.GroundBehind(beside.cell.X, beside.cell.Y)[beside.quarter], true
+}
+
+// moreOfGround reports whether a neighbour counts as more of a ground,
+// where it touches the quarter that asks: it shows the same ground there.
+// A cell with a wall on it shows the ground behind the wall, which may be
+// this ground on one side of it and another on the other, so a ground runs
+// up to a wall only where it shows behind it. A cell off the floor counts
+// too, so a ground runs off a map's edge.
+func (f *Floor) moreOfGround(ground string, beside neighbour) bool {
+	shown, onFloor := f.shown(beside)
+
+	return !onFloor || shown == ground
+}
+
+// GroundJoins returns, for each quarter of a cell, which of the three
+// neighbours it looks at count as more of the cell's ground: the side above
+// or below, the side beside and the corner between them. A cell off the
+// floor joins nothing.
+func (f *Floor) GroundJoins(col, row int) [Quarters]tiles.Mask {
+	var joins [Quarters]tiles.Mask
 	if !f.In(col, row) {
-		return 0
+		return joins
 	}
 	ground := f.ground[f.offset(col, row)]
-	steps := []struct {
-		side         tiles.Mask
-		across, down int
-	}{
-		{tiles.North, 0, -1}, {tiles.East, 1, 0}, {tiles.South, 0, 1}, {tiles.West, -1, 0},
-		{tiles.NorthEast, 1, -1}, {tiles.SouthEast, 1, 1}, {tiles.SouthWest, -1, 1}, {tiles.NorthWest, -1, -1},
-	}
-	var joins tiles.Mask
-	for _, step := range steps {
-		if f.moreOfGround(ground, image.Pt(col+step.across, row+step.down)) {
-			joins |= step.side
+	for quarter := range Quarter(Quarters) {
+		for _, beside := range quarter.neighbours(col, row) {
+			if f.moreOfGround(ground, beside) {
+				joins[quarter] |= beside.side
+			}
 		}
 	}
 
@@ -47,12 +106,12 @@ func (f *Floor) GroundJoins(col, row int) tiles.Mask {
 }
 
 // GroundUnder returns the ground that shows under each quarter of a cell
-// where the piece of its own ground is clear: the ground of the nearest
-// neighbour that is not more of its own, the one above or below the
-// quarter, failing that the one beside it, failing that the one at its
-// corner. A quarter with more of its own ground at all three shows its
-// own. Unassigned ground is a ground like any other, so a quarter beside it
-// shows nothing under its edge.
+// where the piece of its own ground is clear: what the nearest neighbour
+// that is not more of its own shows where it touches the quarter, the one
+// above or below it, failing that the one beside it, failing that the one
+// at its corner. A quarter with more of its own ground at all three shows
+// its own. Unassigned ground is a ground like any other, so a quarter
+// beside it shows nothing under its edge.
 func (f *Floor) GroundUnder(col, row int) [Quarters]string {
 	var grounds [Quarters]string
 	if !f.In(col, row) {
@@ -60,13 +119,10 @@ func (f *Floor) GroundUnder(col, row int) [Quarters]string {
 	}
 	own := f.ground[f.offset(col, row)]
 	for quarter := range Quarter(Quarters) {
-		across, down := quarter.toward()
 		grounds[quarter] = own
-		for _, beside := range []image.Point{
-			image.Pt(col, row+down), image.Pt(col+across, row), image.Pt(col+across, row+down),
-		} {
-			if !f.moreOfGround(own, beside) {
-				grounds[quarter] = f.ground[f.offset(beside.X, beside.Y)]
+		for _, beside := range quarter.neighbours(col, row) {
+			if shown, onFloor := f.shown(beside); onFloor && shown != own {
+				grounds[quarter] = shown
 
 				break
 			}

@@ -22,6 +22,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -247,13 +248,15 @@ func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]pi
 // that are more of it, when a sprite arranged as pieces shows the stand-in
 // (increment 77). A wall's pieces shown by a ground are read as a
 // ground's.
-func (a *spriteArt) groundPieces(standIn string, around tiles.Mask, tileSize int) ([]piecePart, bool) {
+func (a *spriteArt) groundPieces(
+	standIn string, around [floor.Quarters]tiles.Mask, tileSize int,
+) ([]piecePart, bool) {
 	sprite, ok := a.shown[standIn]
 	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
-	return a.parts(sprite.GroundPieceParts(around, tileSize, a.blank))
+	return a.parts(sprite.GroundQuarterParts(around, tileSize, a.blank))
 }
 
 // groundPlain returns what shows a ground drawn as pieces where it has no
@@ -288,13 +291,13 @@ func (a *spriteArt) parts(pieces []art.PiecePart) ([]piecePart, bool) {
 // one name for a piece used whole, or four. A quarter that shows the
 // middle of a piece, for a Middle not yet drawn, is named "mid-" and the
 // piece.
-func (a *spriteArt) groundPieceNames(standIn string, around tiles.Mask, tileSize int) string {
+func (a *spriteArt) groundPieceNames(standIn string, around [floor.Quarters]tiles.Mask, tileSize int) string {
 	sprite, ok := a.shown[standIn]
 	if !ok || !sprite.Pieced() {
 		return ""
 	}
 	var from []string
-	for _, part := range sprite.GroundPieceParts(around, tileSize, a.blank) {
+	for _, part := range sprite.GroundQuarterParts(around, tileSize, a.blank) {
 		for piece, called := range pieceWords() {
 			if tile, drawn := sprite.PieceTile(piece); !drawn || tile != part.Tile {
 				continue

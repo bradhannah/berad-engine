@@ -151,6 +151,36 @@ func TestAGroundsPiecesNotYetDrawn(t *testing.T) {
 	}
 }
 
+// TestAGroundsQuartersToldApart: beside a wall a neighbour may hold more of
+// the same ground where it touches one quarter and not where it touches
+// the next, so each quarter is given its own neighbours. A pond's cell
+// beside a wall that stands by itself is Middle towards the water and
+// Straight down towards the wall, as beside any other ground; and a cell
+// whose quarters all see more of it all round is Middle whole.
+func TestAGroundsQuartersToldApart(t *testing.T) {
+	t.Parallel()
+	down, middle := art.PieceDown, art.PieceMiddle
+	bank := theFive().GroundQuarterParts([4]tiles.Mask{
+		north | west | tiles.NorthWest, north, south | west | tiles.SouthWest, south,
+	}, 24, nil)
+	if got := fromTheFive(t, bank); !slices.Equal(got, []tiles.Mask{middle, down, middle, down}) {
+		t.Errorf("a bank beside a wall comes from %v, want Middle and Straight down", got)
+	}
+	step := theFive().GroundQuarterParts([4]tiles.Mask{
+		north | west | tiles.NorthWest, north, south | west | tiles.SouthWest, south | east | tiles.SouthEast,
+	}, 24, nil)
+	if got := fromTheFive(t, step); !slices.Equal(got, []tiles.Mask{middle, down, middle, middle}) {
+		t.Errorf("a bank that ends half way down a cell comes from %v", got)
+	}
+	whole := theFive().GroundQuarterParts([4]tiles.Mask{
+		north | west | tiles.NorthWest, north | east | tiles.NorthEast,
+		south | west | tiles.SouthWest, south | east | tiles.SouthEast,
+	}, 24, nil)
+	if len(whole) != 1 || whole[0].Tile != pieceID(middle) || whole[0].Rect != image.Rect(0, 0, 24, 24) {
+		t.Errorf("more of it all round each quarter shows %v, want Middle whole", whole)
+	}
+}
+
 // TestAWallsPiecesShownByAGround: a project made before grounds had pieces
 // may hold a ground shown by a wall's. They are read as a ground's with no
 // Middle, so its edge shows without anything being changed.

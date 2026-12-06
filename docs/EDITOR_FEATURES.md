@@ -426,13 +426,16 @@ under consideration), **open** (undecided).
   more of the same ground, and Middle, with more of it all round. Each
   quarter of a cell comes from the one of the five that fits the neighbour
   above or below it, the one beside it and the one at its corner. Where a
-  piece is clear, the ground of the cell beside shows under it. A wall and
-  the floor's edge count as more of the same ground, so water runs up to a
-  wall and off a map. Until Middle is drawn a map shows the middle of Cross
+  piece is clear, the ground of the cell beside shows under it. The
+  floor's edge counts as more of the same ground, so water runs off a map.
+  Beside a wall a ground goes by the ground that shows behind the wall: it
+  keeps its edge where another ground shows there, and runs up to the wall
+  where its own does. Until Middle is drawn a map shows the middle of Cross
   there, so a lake is whole from the four; and a ground shown by a wall's
-  pieces, as a project made before may hold, is read as a ground's. Both
-  were changed the same day, after he ran it and said: "I just ran it but
-  water still looks wrong". The Map, a Preview and a game draw it alike. A
+  pieces, as a project made before may hold, is read as a ground's. These
+  three were changed the same day, after he ran it and said: "I just ran
+  it but water still looks wrong", and then: "Close - looks like when next
+  to a wall it is incorrect". The Map, a Preview and a game draw it alike. A
   wall's pieces are kept to walls and a ground's to grounds, in the Pixel
   editor as in the Project window. What counts as more of the same, what
   shows under, the shadows and the changes between a wall's pieces and a

@@ -105,6 +105,14 @@ func quarterOf(size int, north, west bool) image.Rectangle {
 // made before this increment may hold, are read as a ground's with no
 // Middle. A sprite that is not pieces shows its first tile whole.
 func (s Sprite) GroundPieceParts(around tiles.Mask, size int, empty Blank) []PiecePart {
+	return s.GroundQuarterParts([quarters]tiles.Mask{around, around, around, around}, size, empty)
+}
+
+// GroundQuarterParts is GroundPieceParts for neighbours told apart by the
+// quarter that looks at them, north-west, north-east, south-west then
+// south-east: beside a wall a neighbour may hold more of the same ground
+// where it touches one quarter and not where it touches the next.
+func (s Sprite) GroundQuarterParts(around [quarters]tiles.Mask, size int, empty Blank) []PiecePart {
 	whole := image.Rect(0, 0, size, size)
 	if !s.Pieced() {
 		return []PiecePart{{Tile: s.Tile, Rect: whole, From: whole.Min}}
@@ -114,7 +122,7 @@ func (s Sprite) GroundPieceParts(around tiles.Mask, size int, empty Blank) []Pie
 	for _, north := range []bool{true, false} {
 		for _, west := range []bool{true, false} {
 			rect := quarterOf(size, north, west)
-			part := s.groundPart(groundSource(around, north, west), rect, size, empty)
+			part := s.groundPart(groundSource(around[len(parts)], north, west), rect, size, empty)
 			parts = append(parts, part)
 			same = same && part.From == rect.Min && part.Tile == parts[0].Tile
 		}

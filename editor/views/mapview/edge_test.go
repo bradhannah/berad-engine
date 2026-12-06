@@ -81,9 +81,11 @@ func withPondAs(t *testing.T, f *fixture, arranged art.Arrangement, drawn ...int
 // TestAGroundShowsItsEdge draws a pond whose five pieces are drawn
 // (increment 77): its middle shows Middle whole, a bank shows a straight
 // towards the land and Middle towards the water, a corner is put together
-// from four of the five, a corner of land in it shows Cross, and the cell
-// that runs up to a wall has no edge on that side. Under each edge the
-// ground beside it shows. With Middle not drawn the middle of a lake shows
+// from four of the five, and a corner of land in it shows Cross. Beside a
+// wall it goes by the ground that shows behind the wall: it runs up to a
+// run of wall that shows water on its side, and keeps its bank by the
+// wall's corner, where grass shows. Under each edge the ground beside it
+// shows. With Middle not drawn the middle of a lake shows
 // the middle of Cross, and with only Alone drawn the middle of Alone, so a
 // lake is whole from the first drawing on.
 func TestAGroundShowsItsEdge(t *testing.T) {
@@ -96,7 +98,9 @@ func TestAGroundShowsItsEdge(t *testing.T) {
 		"ground-piece:10,1=across,alone,middle,down":   "its top-right corner is put together from four of the five",
 		"ground-piece:10,2=middle,down,middle,down":    "its right bank is the middle towards the water",
 		"ground-piece:9,3=middle,middle,cross,cross":   "where land comes into it at a corner, it shows Cross",
-		"ground-piece:8,2=cross,middle,middle,middle":  "the cell by the wall runs up to it, with no edge there",
+		"ground-piece:8,2=down,middle,middle,middle":   "by the wall's corner it keeps its bank where grass is behind",
+		"ground-piece:8,3=middle,middle,across,across": "beside the wall's run it runs up to the wall, with no edge",
+		"under:8,2=grass,water,water,water":            "the grass behind the wall shows under that bank",
 		"ground-piece:9,4=down,down,alone,alone":       "the cell below it is the end of a stream",
 		"under:9,1=grass,grass,water,water":            "grass shows under the top bank's edge",
 		"under:9,2=water,water,water,water":            "nothing but water is under the middle",

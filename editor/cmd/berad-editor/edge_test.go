@@ -22,9 +22,9 @@ func boxed(from, to string) []step {
 // Middle to fill its tile. A pond three cells square is then painted beside
 // the building: on the Map its middle shows Middle, its top bank a straight
 // above and the middle below, its corner four of the five, and the side
-// against the building's wall runs up to it with no edge; grass shows under
-// the bank. A launched game shows the pond too, and the saved sprite holds
-// the five pieces.
+// against the building's wall, which shows the water behind it on that
+// side, runs up to it with no edge; grass shows under the bank. A launched
+// game shows the pond too, and the saved sprite holds the five pieces.
 func TestAGroundsEdgeInAWindow(t *testing.T) {
 	requireGUI(t)
 	binary := buildEditor(t)

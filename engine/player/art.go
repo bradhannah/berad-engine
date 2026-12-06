@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/gameload"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -142,13 +143,13 @@ func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) 
 // that are more of it, when a sprite arranged as pieces shows the key
 // (increment 77): one of its five pieces whole, or four quarters of them.
 // A wall's pieces shown by a ground are read as a ground's.
-func (a *Art) GroundPieces(key string, around tiles.Mask, tileSize int) ([]Part, bool) {
+func (a *Art) GroundPieces(key string, around [tilefloor.Quarters]tiles.Mask, tileSize int) ([]Part, bool) {
 	sprite, ok := a.shown[key]
 	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
-	return a.parts(sprite.GroundPieceParts(around, tileSize, a.empty))
+	return a.parts(sprite.GroundQuarterParts(around, tileSize, a.empty))
 }
 
 // parts returns the pictures of a cell's pieces, when all are drawn.
