@@ -164,3 +164,29 @@ func TestPiecesAreForTheirKind(t *testing.T) {
 		t.Fatal("a wall's sprite takes Wall pieces")
 	}
 }
+
+// TestAWallsPiecesAGroundShows: a project made before grounds had pieces
+// may hold a ground shown by a wall's. Nothing is changed for it: the
+// Pixel editor says how a map reads the four and what Ground pieces adds,
+// and Ground pieces keeps the four with Middle to draw.
+func TestAWallsPiecesAGroundShows(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.click("ui:tiles-pieces")
+	f.settle()
+	if !f.has("arranged:pieces:4") || f.state.Note(f.docs) != "" {
+		t.Fatalf("a wall's pieces nothing shows have no note: %q", f.state.Note(f.docs))
+	}
+	f.shownBy("water")
+	want := "“Water” is a ground: a map takes its edge from these four. " +
+		"Ground pieces shows them so, with a Middle to draw."
+	if got := f.state.Note(f.docs); got != want || !f.has("arranged:pieces:4") {
+		t.Fatalf("a wall's pieces a ground shows: %q", got)
+	}
+	f.click("ui:tiles-ground")
+	f.settle()
+	if got := f.piecesNow(); !f.has("arranged:ground-pieces:5") || !slices.Equal(got, []int{10, 5, 15, 255}) ||
+		f.state.Note(f.docs) != "" {
+		t.Fatalf("Ground pieces keeps the four and adds Middle: %v %q", got, f.state.Note(f.docs))
+	}
+}

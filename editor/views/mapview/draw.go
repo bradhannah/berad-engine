@@ -247,11 +247,23 @@ func (s *State) drawEdged(
 // drawParts draws the parts of a cell's pieces, each in its own place of
 // the cell.
 func (s *State) drawParts(area *ebiten.Image, parts []piecePart, rect image.Rectangle, alpha uint8) {
-	tile := s.camera.tile
+	drawPartsOver(area, parts, image.Rect(0, 0, s.camera.tile, s.camera.tile), rect, alpha)
+}
+
+// drawPartsOver draws the parts that lie in a rectangle of a cell, in the
+// art's own pixels, over where that rectangle is in the window.
+func drawPartsOver(area *ebiten.Image, parts []piecePart, within, onto image.Rectangle, alpha uint8) {
+	if within.Empty() {
+		return
+	}
+	across, down := within.Dx(), within.Dy()
 	for _, part := range parts {
-		placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
-			rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
-		drawSpritePart(area, part.picture, part.rect, placed, alpha)
+		from := part.rect.Sub(within.Min)
+		placed := image.Rect(
+			onto.Min.X+from.Min.X*onto.Dx()/across, onto.Min.Y+from.Min.Y*onto.Dy()/down,
+			onto.Min.X+from.Max.X*onto.Dx()/across, onto.Min.Y+from.Max.Y*onto.Dy()/down,
+		)
+		drawSpritePart(area, part.picture, part.source(), placed, alpha)
 	}
 }
 
@@ -260,7 +272,15 @@ func (s *State) drawParts(area *ebiten.Image, parts []piecePart, rect image.Rect
 // wall a cell shows the ground of the cells beside it, a quarter each, as a
 // game draws it (increment 68).
 func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
-	picture, shown := s.sprites.groundAt(part.Ground, cell)
+	if parts, pieced := s.sprites.groundPlain(part.Ground, part.Source, s.camera.tile); pieced {
+		// A ground drawn as pieces shows here what it does with more of
+		// the same all round, over its flat colour (increment 77).
+		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
+		drawPartsOver(area, parts, part.Source, part.Rect, alpha)
+
+		return
+	}
+	picture, shown := s.sprites.imageAt(part.Ground, cell)
 	if !shown {
 		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 

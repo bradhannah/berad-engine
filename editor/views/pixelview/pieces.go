@@ -455,7 +455,7 @@ func (s *State) drawParts(
 		if !held || shown.Image() == nil {
 			continue
 		}
-		source, ok := shown.Image().SubImage(part.Rect).(*ebiten.Image)
+		source, ok := shown.Image().SubImage(part.Source()).(*ebiten.Image)
 		if !ok {
 			continue
 		}

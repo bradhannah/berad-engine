@@ -216,7 +216,8 @@ func (s *Screen) drawEdged(level *tilefloor.Floor, col, row int, rect image.Rect
 // drawParts draws the parts of a cell's pieces, each in its own place.
 func (s *Screen) drawParts(parts []Part, rect image.Rectangle) {
 	for _, part := range parts {
-		if piece, ok := part.Picture.SubImage(part.Rect).(*ebiten.Image); ok {
+		source := image.Rectangle{Min: part.From, Max: part.From.Add(part.Rect.Size())}
+		if piece, ok := part.Picture.SubImage(source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, rect.Min.Add(part.Rect.Min))
 		}
 	}
@@ -224,9 +225,16 @@ func (s *Screen) drawParts(parts []Part, rect image.Rectangle) {
 
 // drawGroundPart draws part of a cell with a ground: that part of the tile
 // of the ground's sprite the cell chooses, or its stand-in's colour.
-// Unassigned ground stays dark.
+// Unassigned ground stays dark. A ground drawn as pieces shows there what
+// it does with more of the same all round, over its flat colour.
 func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col, row int) {
-	if picture, shown := s.art.GroundAt(part.Ground, col, row); shown {
+	if parts, pieced := s.art.GroundPlain(part.Ground, part.Source, s.tile); pieced {
+		fillRect(s.canvas, part.Rect, hex(kinds.ColorOf(part.Ground)))
+		s.drawParts(parts, part.Rect.Sub(part.Source.Min))
+
+		return
+	}
+	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
 		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, part.Rect.Min)
 		}

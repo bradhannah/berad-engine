@@ -23,6 +23,12 @@ import (
 //	. . W _ _ _ _ W . ~ . .   row 4
 func withPond(t *testing.T, f *fixture, drawn ...int) {
 	t.Helper()
+	withPondAs(t, f, art.ArrangeGroundPieces, drawn...)
+}
+
+// withPondAs is withPond with water's sprite arranged as given.
+func withPondAs(t *testing.T, f *fixture, arranged art.Arrangement, drawn ...int) {
+	t.Helper()
 	withArt(t, f)
 	ground := groundFloor(t)
 	for _, cell := range [][2]int{
@@ -41,7 +47,7 @@ func withPond(t *testing.T, f *fixture, drawn ...int) {
 		{ID: ripples, Name: "Ripples", Format: art.SpriteFormatName},
 	}
 	sprite := art.OneTile(frametest.ID(81), ids.ULID{})
-	sprite.Arrange = art.ArrangeGroundPieces
+	sprite.Arrange = arranged
 	for index, joins := range append([]int{0}, drawn...) {
 		tileID := frametest.ID(byte(81 + index))
 		tile, err := art.NewTile(artTileSize)
@@ -77,8 +83,9 @@ func withPond(t *testing.T, f *fixture, drawn ...int) {
 // towards the land and Middle towards the water, a corner is put together
 // from four of the five, a corner of land in it shows Cross, and the cell
 // that runs up to a wall has no edge on that side. Under each edge the
-// ground beside it shows. With Middle not drawn the middle comes from
-// Cross, and with only Alone drawn every quarter comes from it.
+// ground beside it shows. With Middle not drawn the middle of a lake shows
+// the middle of Cross, and with only Alone drawn the middle of Alone, so a
+// lake is whole from the first drawing on.
 func TestAGroundShowsItsEdge(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -104,12 +111,35 @@ func TestAGroundShowsItsEdge(t *testing.T) {
 
 	noMiddle := newFixture(t)
 	withPond(t, noMiddle, 10, 5, 15)
-	if !noMiddle.has("ground-piece:9,2=cross") {
-		t.Error("with Middle not drawn, the middle comes from Cross")
+	if !noMiddle.has("ground-piece:9,2=mid-cross,mid-cross,mid-cross,mid-cross") ||
+		!noMiddle.has("ground-piece:9,1=across,across,mid-cross,mid-cross") {
+		t.Error("with Middle not drawn, the middle of a lake shows the middle of Cross")
 	}
 	only := newFixture(t)
 	withPond(t, only)
-	if !only.has("ground-piece:9,2=alone") || !only.has("ground-piece:9,1=alone") {
-		t.Error("with only Alone drawn, every quarter comes from it")
+	if !only.has("ground-piece:9,2=mid-alone,mid-alone,mid-alone,mid-alone") ||
+		!only.has("ground-piece:9,1=alone,alone,mid-alone,mid-alone") {
+		t.Error("with only Alone drawn, a bank comes from it and the middle shows its middle")
+	}
+}
+
+// TestAGroundShownByAWallsPieces: a project made before grounds had pieces
+// may hold a ground shown by a wall's. A map reads them as a ground's with
+// no Middle, so the pond has its edge, and the ground beside under it,
+// without anything being changed.
+func TestAGroundShownByAWallsPieces(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withPondAs(t, f, art.ArrangePieces, 10, 5, 15)
+	for state, why := range map[string]string{
+		"ground-piece:9,2=mid-cross,mid-cross,mid-cross,mid-cross": "the pond's middle is whole, from the middle of Cross",
+		"ground-piece:9,1=across,across,mid-cross,mid-cross":       "its top bank is a straight above",
+		"ground-piece:10,1=across,alone,mid-cross,down":            "its corner is put together from the four",
+		"ground-piece:9,4=down,down,alone,alone":                   "the cell below it is the end of a stream",
+		"under:9,1=grass,grass,water,water":                        "grass shows under the top bank's edge",
+	} {
+		if !f.has(state) {
+			t.Errorf("%s: %s", why, state)
+		}
 	}
 }

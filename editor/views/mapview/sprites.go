@@ -210,12 +210,18 @@ func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
 	return a.pictures[sprite.Tile].Image(), true
 }
 
-// piecePart is a part of a wall's cell: a rectangle of one of its sprite's
-// pictures, in the art's own pixels, which goes in the same place of the
-// cell.
+// piecePart is a part of a cell drawn from pieces: a rectangle of the
+// cell, in the art's own pixels, and where in one of its sprite's pictures
+// that much is taken from.
 type piecePart struct {
 	picture *ebiten.Image
 	rect    image.Rectangle
+	from    image.Point
+}
+
+// source is the rectangle of its picture a part shows.
+func (p piecePart) source() image.Rectangle {
+	return image.Rectangle{Min: p.from, Max: p.from.Add(p.rect.Size())}
 }
 
 // blank reports whether a tile's picture has nothing painted on it: a
@@ -238,15 +244,29 @@ func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]pi
 }
 
 // groundPieces returns what a cell of a ground shows for the neighbours
-// that are more of it, when a sprite arranged as a ground's pieces shows
-// the stand-in (increment 77).
+// that are more of it, when a sprite arranged as pieces shows the stand-in
+// (increment 77). A wall's pieces shown by a ground are read as a
+// ground's.
 func (a *spriteArt) groundPieces(standIn string, around tiles.Mask, tileSize int) ([]piecePart, bool) {
 	sprite, ok := a.shown[standIn]
-	if !ok || sprite.Arrange != art.ArrangeGroundPieces {
+	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
 	return a.parts(sprite.GroundPieceParts(around, tileSize, a.blank))
+}
+
+// groundPlain returns what shows a ground drawn as pieces where it has no
+// neighbours to go by, behind a wall or under another ground's edge
+// (increment 77): as much as lies in a rectangle of the cell of what a cell
+// with more of the same all round shows.
+func (a *spriteArt) groundPlain(standIn string, within image.Rectangle, tileSize int) ([]piecePart, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok || !sprite.Pieced() {
+		return nil, false
+	}
+
+	return a.parts(art.PartsWithin(sprite.PlainParts(tileSize, a.blank), within))
 }
 
 // parts returns the pictures of a cell's pieces, when all are held.
@@ -257,43 +277,32 @@ func (a *spriteArt) parts(pieces []art.PiecePart) ([]piecePart, bool) {
 		if !held {
 			return nil, false
 		}
-		parts = append(parts, piecePart{picture: picture.Image(), rect: piece.Rect})
+		parts = append(parts, piecePart{picture: picture.Image(), rect: piece.Rect, from: piece.From})
 	}
 
 	return parts, true
 }
 
-// groundAt returns the art that shows a ground on a cell where it is drawn
-// plain: as imageAt, but a ground drawn as pieces shows the piece that has
-// no edge, since under a wall or under another ground's edge it has no
-// neighbours to go by (increment 77).
-func (a *spriteArt) groundAt(standIn string, cell Cell) (*ebiten.Image, bool) {
-	sprite, ok := a.shown[standIn]
-	if !ok {
-		return nil, false
-	}
-	tile := sprite.TileAt(cell.X, cell.Y)
-	if sprite.Arrange == art.ArrangeGroundPieces {
-		tile = sprite.PlainTile(a.blank)
-	}
-
-	return a.pictures[tile].Image(), true
-}
-
-// groundPieceNames names which of the five each quarter of a ground's cell
-// comes from, for input scripts, as pieceNames does for a wall: one name
-// for a piece used whole, or four.
+// groundPieceNames names which of its sprite's pieces each quarter of a
+// ground's cell shows, for input scripts, as pieceNames does for a wall:
+// one name for a piece used whole, or four. A quarter that shows the
+// middle of a piece, for a Middle not yet drawn, is named "mid-" and the
+// piece.
 func (a *spriteArt) groundPieceNames(standIn string, around tiles.Mask, tileSize int) string {
 	sprite, ok := a.shown[standIn]
-	if !ok || sprite.Arrange != art.ArrangeGroundPieces {
+	if !ok || !sprite.Pieced() {
 		return ""
 	}
 	var from []string
 	for _, part := range sprite.GroundPieceParts(around, tileSize, a.blank) {
 		for piece, called := range pieceWords() {
-			if tile, drawn := sprite.PieceTile(piece); drawn && tile == part.Tile {
-				from = append(from, called)
+			if tile, drawn := sprite.PieceTile(piece); !drawn || tile != part.Tile {
+				continue
 			}
+			if part.From != part.Rect.Min {
+				called = "mid-" + called
+			}
+			from = append(from, called)
 		}
 	}
 

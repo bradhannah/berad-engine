@@ -56,7 +56,8 @@ func groundToDraw(joins tiles.Mask) string {
 			"and right.",
 		art.PieceCross: "More of it on all four sides but not at the corners. Draw it to every edge, with its edge " +
 			"in each corner.",
-		art.PieceMiddle: "More of it all round. Fill the whole tile: it has no edge.",
+		art.PieceMiddle: "More of it all round. Fill the whole tile: it has no edge. Until it is drawn, a map shows " +
+			"the middle of Cross there.",
 	}
 	if said, known := words[joins]; known {
 		return said
@@ -201,6 +202,39 @@ func withoutMiddle(sprite art.Sprite, next plan, name string) plan {
 	next.says += ": Middle was taken away, and undo brings it back"
 
 	return next
+}
+
+// note is the quiet line under the canvas: what the template in use says,
+// or how a map reads a wall's pieces that a ground shows.
+func (s *State) note(docs frame.Docs) string {
+	if note := s.templateNote(docs); note != "" {
+		return note
+	}
+
+	return s.edgeNote(docs)
+}
+
+// edgeNote says, of a wall's pieces that a ground shows, how a map reads
+// them and what Ground pieces would add, or "" of any other sprite. A
+// project made before grounds had pieces may hold one: a map gives the
+// ground its edge from the four, and nothing is changed until its author
+// chooses Ground pieces.
+func (s *State) edgeNote(docs frame.Docs) string {
+	sprite, pieced := s.pieces(docs)
+	if !pieced || sprite.Arrange != art.ArrangePieces {
+		return ""
+	}
+	for _, user := range s.usedBy(docs) {
+		if user.kind != tiles.KindGround {
+			continue
+		}
+		name, _, _ := strings.Cut(user.named, " · ")
+
+		return "“" + name + "” is a ground: a map takes its edge from these four. " +
+			"Ground pieces shows them so, with a Middle to draw."
+	}
+
+	return ""
 }
 
 // misfit says why a sprite cannot be arranged as chosen for what it shows,

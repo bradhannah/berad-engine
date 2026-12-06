@@ -428,7 +428,11 @@ under consideration), **open** (undecided).
   above or below it, the one beside it and the one at its corner. Where a
   piece is clear, the ground of the cell beside shows under it. A wall and
   the floor's edge count as more of the same ground, so water runs up to a
-  wall and off a map. The Map, a Preview and a game draw it alike. A
+  wall and off a map. Until Middle is drawn a map shows the middle of Cross
+  there, so a lake is whole from the four; and a ground shown by a wall's
+  pieces, as a project made before may hold, is read as a ground's. Both
+  were changed the same day, after he ran it and said: "I just ran it but
+  water still looks wrong". The Map, a Preview and a game draw it alike. A
   wall's pieces are kept to walls and a ground's to grounds, in the Pixel
   editor as in the Project window. What counts as more of the same, what
   shows under, the shadows and the changes between a wall's pieces and a

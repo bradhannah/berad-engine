@@ -50,11 +50,34 @@ func TheFour() []tiles.Mask {
 // IsOfTheFour reports whether a piece is one of the four an author draws.
 func IsOfTheFour(joins tiles.Mask) bool { return slices.Contains(TheFour(), joins) }
 
-// PiecePart is a part of what a wall's cell shows: a rectangle of one of
-// its sprite's tiles, drawn in the same place of the cell.
+// PiecePart is a part of what a cell shows: a rectangle of the cell, and
+// where in one of its sprite's tiles that much is taken from. A wall's part
+// is taken from the same place of its tile, and so is a ground's, but for
+// a Middle not yet drawn (increment 77).
 type PiecePart struct {
 	Tile ids.ULID
 	Rect image.Rectangle
+	From image.Point
+}
+
+// Source is the rectangle of its tile that a part shows.
+func (p PiecePart) Source() image.Rectangle {
+	return image.Rectangle{Min: p.From, Max: p.From.Add(p.Rect.Size())}
+}
+
+// PartsWithin returns as much of a cell's parts as lies in a rectangle of
+// the cell, each cut to it.
+func PartsWithin(parts []PiecePart, rect image.Rectangle) []PiecePart {
+	within := make([]PiecePart, 0, len(parts))
+	for _, part := range parts {
+		cut := part.Rect.Intersect(rect)
+		if cut.Empty() {
+			continue
+		}
+		within = append(within, PiecePart{Tile: part.Tile, Rect: cut, From: part.From.Add(cut.Min.Sub(part.Rect.Min))})
+	}
+
+	return within
 }
 
 // Pieced reports whether the sprite's tiles are pieces, a wall's or a
@@ -153,10 +176,10 @@ func QuarterSource(joins tiles.Mask, north, west bool) tiles.Mask {
 func (s Sprite) PieceParts(joins tiles.Mask, size int, empty Blank) []PiecePart {
 	whole := image.Rect(0, 0, size, size)
 	if s.Arrange != ArrangePieces {
-		return []PiecePart{{Tile: s.Tile, Rect: whole}}
+		return []PiecePart{{Tile: s.Tile, Rect: whole, From: whole.Min}}
 	}
 	if tile, drawn := s.drawnTile(joins, empty); drawn {
-		return []PiecePart{{Tile: tile, Rect: whole}}
+		return []PiecePart{{Tile: tile, Rect: whole, From: whole.Min}}
 	}
 	cut := size / half
 	parts := make([]PiecePart, 0, quarters)
@@ -177,7 +200,7 @@ func (s Sprite) PieceParts(joins tiles.Mask, size int, empty Blank) []PiecePart 
 			} else {
 				rect.Min.X = cut
 			}
-			parts = append(parts, PiecePart{Tile: tile, Rect: rect})
+			parts = append(parts, PiecePart{Tile: tile, Rect: rect, From: rect.Min})
 		}
 	}
 

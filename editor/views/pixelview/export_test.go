@@ -24,7 +24,7 @@ func (s *State) Problem(docs frame.Docs) string {
 }
 
 // Note is what the readout's second line says when nothing is wrong.
-func (s *State) Note(docs frame.Docs) string { return s.templateNote(docs) }
+func (s *State) Note(docs frame.Docs) string { return s.note(docs) }
 
 // EditTemplateItem is the Template menu's Edit template… item.
 func EditTemplateItem() string { return editTemplateItem }

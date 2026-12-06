@@ -101,32 +101,28 @@ func (a *Art) ImageAt(key string, col, row int) (*ebiten.Image, bool) {
 	return picture, drawn
 }
 
-// GroundAt returns the art that shows a ground on a cell of a map, where it
-// is drawn plain: as ImageAt, but a ground drawn as pieces shows the piece
-// that has no edge, since under a wall or under another ground's edge it
-// has no neighbours to go by (increment 77).
-func (a *Art) GroundAt(key string, col, row int) (*ebiten.Image, bool) {
+// GroundPlain returns what shows a ground drawn as pieces where it has no
+// neighbours to go by, behind a wall or under another ground's edge
+// (increment 77): as much as lies in a rectangle of the cell of what a cell
+// with more of the same all round shows.
+func (a *Art) GroundPlain(key string, within image.Rectangle, tileSize int) ([]Part, bool) {
 	sprite, ok := a.shown[key]
-	if !ok {
+	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
-	tile := sprite.TileAt(col, row)
-	if sprite.Arrange == art.ArrangeGroundPieces {
-		tile = sprite.PlainTile(a.empty)
-	}
-	picture, drawn := a.drawn[tile]
 
-	return picture, drawn
+	return a.parts(art.PartsWithin(sprite.PlainParts(tileSize, a.empty), within))
 }
 
 // empty reports whether a tile drawn has nothing painted on it.
 func (a *Art) empty(tile ids.ULID) bool { return a.blank[tile] }
 
-// Part is a part of a picture drawn in a cell: a rectangle of the picture,
-// which goes in the same place of the cell.
+// Part is a part of a picture drawn in a cell: a rectangle of the cell, and
+// where in the picture that much is taken from.
 type Part struct {
 	Picture *ebiten.Image
 	Rect    image.Rectangle
+	From    image.Point
 }
 
 // Pieces returns what a cell of a wall shows for what it joins, when a
@@ -143,12 +139,12 @@ func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) 
 }
 
 // GroundPieces returns what a cell of a ground shows for the neighbours
-// that are more of it, when a sprite arranged as a ground's pieces shows
-// the key (increment 77): one of its five pieces whole, or four quarters
-// of them.
+// that are more of it, when a sprite arranged as pieces shows the key
+// (increment 77): one of its five pieces whole, or four quarters of them.
+// A wall's pieces shown by a ground are read as a ground's.
 func (a *Art) GroundPieces(key string, around tiles.Mask, tileSize int) ([]Part, bool) {
 	sprite, ok := a.shown[key]
-	if !ok || sprite.Arrange != art.ArrangeGroundPieces {
+	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
@@ -163,7 +159,7 @@ func (a *Art) parts(pieces []art.PiecePart) ([]Part, bool) {
 		if !drawn {
 			return nil, false
 		}
-		parts = append(parts, Part{Picture: picture, Rect: piece.Rect})
+		parts = append(parts, Part{Picture: picture, Rect: piece.Rect, From: piece.From})
 	}
 
 	return parts, true

@@ -99,23 +99,45 @@ func TestEveryQuarterOfAGroundComesFromTheFive(t *testing.T) {
 	}
 }
 
-// TestAGroundsPiecesNotYetDrawn: Middle not drawn, or still empty, comes
-// from Cross; any other from Alone; and a sprite arranged another way
-// shows its first tile.
+// fromTheMiddle reports whether every part is a quarter of the cell taken
+// from the middle of its tile.
+func fromTheMiddle(parts []art.PiecePart, size int) bool {
+	for _, part := range parts {
+		if part.From != image.Pt((size-part.Rect.Dx())/2, (size-part.Rect.Dy())/2) {
+			return false
+		}
+	}
+
+	return len(parts) == 4
+}
+
+// TestAGroundsPiecesNotYetDrawn: Middle not drawn, or still empty, shows
+// the middle of Cross, or of Alone while Cross is not drawn, so a lake is
+// whole from the four; any other piece not drawn comes from Alone; and a
+// sprite that is not pieces shows its first tile.
 func TestAGroundsPiecesNotYetDrawn(t *testing.T) {
 	t.Parallel()
 	alone, across, cross, middle := art.PieceAlone, art.PieceAcross, art.PieceCross, art.PieceMiddle
-	if got := fromTheFive(t, groundOf(art.PieceCross).GroundPieceParts(middle, 24, nil)); !slices.Equal(
-		got, []tiles.Mask{cross},
-	) {
-		t.Errorf("Middle not drawn comes from %v, want Cross", got)
+	fourCross, fourAlone := []tiles.Mask{cross, cross, cross, cross}, []tiles.Mask{alone, alone, alone, alone}
+	lake := groundOf(art.PieceCross).GroundPieceParts(middle, 24, nil)
+	if got := fromTheFive(t, lake); !slices.Equal(got, fourCross) || !fromTheMiddle(lake, 24) {
+		t.Errorf("Middle not drawn shows %v of %v, want the middle of Cross in each quarter", lake, got)
 	}
-	if got := fromTheFive(t, groundOf().GroundPieceParts(middle, 24, nil)); !slices.Equal(got, []tiles.Mask{alone}) {
-		t.Errorf("with only Alone drawn the middle comes from %v", got)
+	if lake[1].Rect != image.Rect(12, 0, 24, 12) || lake[1].Source() != image.Rect(6, 6, 18, 18) {
+		t.Errorf("the north-east quarter is %v from %v", lake[1].Rect, lake[1].Source())
+	}
+	odd := groundOf(art.PieceCross).GroundPieceParts(middle, 25, nil)
+	if !fromTheMiddle(odd, 25) || odd[3].Source() != image.Rect(6, 6, 19, 19) {
+		t.Errorf("in a tile of an odd size the middle is %v", odd)
+	}
+	only := groundOf().GroundPieceParts(middle, 24, nil)
+	if got := fromTheFive(t, only); !slices.Equal(got, fourAlone) || !fromTheMiddle(only, 24) {
+		t.Errorf("with only Alone drawn the middle shows %v of %v, want the middle of Alone", only, got)
 	}
 	empty := func(tile ids.ULID) bool { return tile == pieceID(middle) || tile == pieceID(across) }
-	if got := fromTheFive(t, theFive().GroundPieceParts(middle, 24, empty)); !slices.Equal(got, []tiles.Mask{cross}) {
-		t.Errorf("Middle still empty comes from %v, want Cross", got)
+	still := theFive().GroundPieceParts(middle, 24, empty)
+	if got := fromTheFive(t, still); !slices.Equal(got, fourCross) || !fromTheMiddle(still, 24) {
+		t.Errorf("Middle still empty shows %v of %v, want the middle of Cross", still, got)
 	}
 	if got := fromTheFive(t, theFive().GroundPieceParts(east|west, 24, empty)); !slices.Equal(got, []tiles.Mask{alone}) {
 		t.Errorf("Straight across still empty comes from %v, want Alone", got)
@@ -123,26 +145,59 @@ func TestAGroundsPiecesNotYetDrawn(t *testing.T) {
 	if got := theFive().GroundPiecesDrawn(empty); got != 3 {
 		t.Errorf("%d of the five drawn, want 3", got)
 	}
-	wall := wallOf(art.PieceAcross, art.PieceDown, art.PieceCross)
-	if got := fromTheFive(t, wall.GroundPieceParts(east|west, 24, nil)); !slices.Equal(got, []tiles.Mask{alone}) {
-		t.Errorf("a wall's pieces shown as a ground come from %v, want its first tile", got)
+	plain := art.OneTile(pieceID(alone), ids.ULID{}).GroundPieceParts(middle, 24, nil)
+	if len(plain) != 1 || plain[0].Tile != pieceID(alone) || plain[0].Rect != image.Rect(0, 0, 24, 24) {
+		t.Errorf("a sprite of one tile shows %v, want its tile whole", plain)
 	}
 }
 
-// TestAGroundsPlainTile: under a wall and on a chip a ground's pieces show
-// Middle once it is drawn, and until then the first tile, as every other
-// sprite does.
-func TestAGroundsPlainTile(t *testing.T) {
+// TestAWallsPiecesShownByAGround: a project made before grounds had pieces
+// may hold a ground shown by a wall's. They are read as a ground's with no
+// Middle, so its edge shows without anything being changed.
+func TestAWallsPiecesShownByAGround(t *testing.T) {
 	t.Parallel()
-	if got := theFive().PlainTile(nil); got != pieceID(art.PieceMiddle) {
-		t.Errorf("the plain tile is %v, want Middle", got)
+	wall := wallOf(art.PieceAcross, art.PieceDown, art.PieceCross)
+	if got := fromTheFive(t, wall.GroundPieceParts(east|west, 24, nil)); !slices.Equal(
+		got, []tiles.Mask{art.PieceAcross},
+	) {
+		t.Errorf("a stream comes from %v, want Straight across", got)
+	}
+	corner := wall.GroundPieceParts(east|south|tiles.SouthEast, 24, nil)
+	want := []tiles.Mask{art.PieceAlone, art.PieceAcross, art.PieceDown, art.PieceCross}
+	if got := fromTheFive(t, corner); !slices.Equal(got, want) || corner[3].Source() != image.Rect(6, 6, 18, 18) {
+		t.Errorf("a lake's corner comes from %v, its inside from %v", got, corner[3].Source())
+	}
+	if lake := wall.GroundPieceParts(art.PieceMiddle, 24, nil); !fromTheMiddle(lake, 24) {
+		t.Errorf("the middle of a lake shows %v, want the middle of Cross", lake)
+	}
+}
+
+// TestAGroundDrawnPlain: behind a wall and under another ground's edge a
+// ground's pieces show what a cell with more of the same all round does,
+// Middle once it is drawn, and as much of it as lies in the part asked for.
+func TestAGroundDrawnPlain(t *testing.T) {
+	t.Parallel()
+	northEast := image.Rect(12, 0, 24, 12)
+	whole := theFive().PlainParts(24, nil)
+	if len(whole) != 1 || whole[0].Tile != pieceID(art.PieceMiddle) || whole[0].Rect != image.Rect(0, 0, 24, 24) {
+		t.Errorf("drawn plain the five show %v, want Middle whole", whole)
+	}
+	if cut := art.PartsWithin(whole, northEast); len(cut) != 1 || cut[0].Rect != northEast ||
+		cut[0].Source() != northEast {
+		t.Errorf("a quarter of Middle is %v", cut)
 	}
 	empty := func(tile ids.ULID) bool { return tile == pieceID(art.PieceMiddle) }
-	if got := theFive().PlainTile(empty); got != pieceID(art.PieceAlone) {
-		t.Errorf("with Middle empty the plain tile is %v, want the first", got)
+	four := theFive().PlainParts(24, empty)
+	if !fromTheMiddle(four, 24) || four[0].Tile != pieceID(art.PieceCross) {
+		t.Errorf("with Middle empty the plain parts are %v, want the middle of Cross", four)
 	}
-	if got := wallOf(art.PieceCross).PlainTile(nil); got != pieceID(art.PieceAlone) {
-		t.Errorf("a wall's plain tile is %v, want the first", got)
+	if cut := art.PartsWithin(four, northEast); len(cut) != 1 || cut[0].Rect != northEast ||
+		cut[0].Source() != image.Rect(6, 6, 18, 18) {
+		t.Errorf("a quarter of them is %v", cut)
+	}
+	half := art.PartsWithin(four, image.Rect(0, 6, 24, 12))
+	if len(half) != 2 || half[0].Rect != image.Rect(0, 6, 12, 12) || half[0].Source() != image.Rect(6, 12, 18, 18) {
+		t.Errorf("a strip across them is %v", half)
 	}
 }
 

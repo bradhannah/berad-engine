@@ -63,7 +63,8 @@ Chosen while building, for its author to check:
   the author to see, and none is drawn by hand: a cell's quarters are
   always taken from the five.
 - **Before all five are drawn:** Middle not yet drawn, or still empty, is
-  taken from Cross; any other from Alone.
+  taken from Cross; any other from Alone. Changed for Middle after its
+  author tried it: see below.
 - **What counts as more of the same ground:** a cell holding the same
   ground; a cell with a wall on it, since a wall hides its own ground, so a
   ground runs up to a wall with no edge; and the floor's edge, so a river
@@ -75,7 +76,8 @@ Chosen while building, for its author to check:
   unassigned ground nothing shows, as in an unassigned cell.
 - **Drawn plain, a ground's pieces show Middle:** under a wall, and under
   another ground's edge, where there are no neighbours to go by. Until
-  Middle is drawn they show the first tile there.
+  Middle is drawn they show the first tile there. Changed after its author
+  tried it: see below.
 - **A cell with a wall on it shows no edge,** only the ground behind the
   wall as before.
 - **A chip in the Map's list shows the first tile,** Alone, as a wall's
@@ -137,17 +139,17 @@ Not in a pull request yet.
 
 - **The rule:** `engine/art/groundpieces.go`: `ArrangeGroundPieces`,
   `PieceMiddle`, `TheFive`, `GroundPieceParts`, `GroundSources`,
-  `PlainTile` and `GroundPiecesDrawn`, with the corner neighbours in
+  `PlainParts` and `GroundPiecesDrawn`, with the corner neighbours in
   `engine/tiles/tiles.go`. Verified by
   `TestEveryQuarterOfAGroundComesFromTheFive`,
-  `TestAGroundsPiecesNotYetDrawn`, `TestAGroundsPlainTile` and
+  `TestAGroundsPiecesNotYetDrawn`, `TestAGroundDrawnPlain` and
   `TestAGroundsPiecesMustBeOfTheFive`.
 - **The floor:** `engine/tilefloor/edge.go`: `GroundJoins`, `GroundUnder`,
   `UnderParts` and `Open`. Verified by
   `TestWhichNeighboursAreMoreOfAGround` and `TestTheGroundUnderAnEdge`.
-- **Both painters:** `Art.GroundPieces` and `Art.GroundAt` in
+- **Both painters:** `Art.GroundPieces` and `Art.GroundPlain` in
   `engine/player/art.go` with `drawEdged` in `engine/player/screen.go`,
-  and `spriteArt.groundPieces` and `groundAt` in
+  and `spriteArt.groundPieces` and `groundPlain` in
   `editor/views/mapview/sprites.go` with `drawEdged` in its `draw.go`.
   Verified in the Map by `TestAGroundShowsItsEdge`. No headless test reads
   the game's picture back; the real-window walk does, in a screenshot.
@@ -186,7 +188,51 @@ Not in a pull request yet.
 
 ## Changed after its author tried it
 
-- None yet.
+Its author ran it on a copy of his project on 2026-12-06 and said: "I just
+ran it but water still looks wrong". Two things were. His water's sprite
+was still a wall's pieces, as he had made it before this increment, so his
+pond showed its square in every cell as before: nothing changed until
+Ground pieces was pressed on the sprite, which he had been told and the
+editor did not show. And once it was pressed, the lake showed a dot of the
+water's flat colour wherever four of its cells met, since Middle was not
+drawn and a corner of Cross was used there. The picture he agreed to showed
+the lake whole from his four drawings. Changed the same day, for him to
+try, and not yet confirmed by him. Where these differ from what is chosen
+above, these hold.
+
+- **Middle not yet drawn shows the middle of Cross.** A quarter with more
+  of the same on both its sides and at its corner shows the half of Cross
+  at its centre, in place of a corner of Cross; while Cross is not drawn
+  either, the middle of Alone. The centre of those pieces is the ground
+  itself whatever its edge, so a lake is whole from the four, as pictured.
+  Middle is still its author's to draw, for water that is not one flat
+  colour, and its words say what a map shows until then.
+- **A ground shown by a wall's pieces is read as a ground's with no
+  Middle,** by a game and by the Map. A project made before this increment
+  may hold one, as his does. Its pond has its edge when the project is
+  opened, and nothing in the project is changed. The Pixel editor still
+  shows such a sprite as Wall pieces, with a line under the canvas:
+  "“Water” is a ground: a map takes its edge from these four. Ground pieces
+  shows them so, with a Middle to draw." Wall pieces is still refused for
+  a ground's sprite that is not one already.
+- **Drawn plain, a ground's pieces show what a cell with more of the same
+  all round does,** behind a wall and under another ground's edge: Middle
+  once it is drawn, and until then the middle of Cross, over the ground's
+  flat colour. They no longer show the first tile there.
+- **A part of a cell says where in its tile it is taken from,** which until
+  now was always the same place: `PiecePart.From` in `engine/art/pieces.go`,
+  with `PartsWithin` and `PlainParts`, and `GroundPlain` in each painter in
+  place of the plain tile.
+- **Verified by** `TestAGroundsPiecesNotYetDrawn`,
+  `TestAWallsPiecesShownByAGround`, `TestAGroundDrawnPlain`,
+  `TestAGroundShowsItsEdge`, `TestAGroundShownByAWallsPieces` and
+  `TestAWallsPiecesAGroundShows`. Seen in a real window on a copy of his
+  project, with nothing pressed: the Map and a launched game show his pond
+  whole, with its banks and the grass and the road under them. No kept walk
+  draws a ground shown by a wall's pieces, since the editor can no longer
+  make one. `make check` passes, and so do the nine real-window walks
+  named under Checks, run again. The whole real-window suite still waits
+  for its author's word.
 
 ## Not in this increment
 
@@ -199,7 +245,7 @@ Not in a pull request yet.
 - **The ground beside a piece in the Pixel editor.** The canvas shows the
   piece over its checkerboard, as a wall's.
 - **A check that a saved project's sprites fit what they show.** A ground
-  already shown by a wall's pieces, as its author's water is, keeps its
-  square in every cell until its sprite is changed to Ground pieces.
+  already shown by a wall's pieces, as its author's water is, is read as a
+  ground's; nothing says so but the line in the Pixel editor.
 - **Doors drawn to half a cell,** which its author asked for the same day
   and which waits for his answers.
