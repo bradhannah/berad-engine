@@ -149,7 +149,7 @@ func (s *State) pickFloor(input *ui.Input, ctx *frame.Context) {
 		s.stepFloor(-1, ctx)
 	case s.floorList.Update(input).Changed:
 		if id, err := ids.Parse(s.floorList.Selected); err == nil {
-			s.switchFloor(id, ctx)
+			s.showFloor(id, ctx)
 		}
 	}
 }

@@ -75,13 +75,32 @@ func (s *State) floorAndID(item, prefix string) (ids.ULID, ids.ULID, bool) {
 }
 
 // showAnchor shows the floor an anchor is on and selects it, with Select
-// in hand.
+// in hand, as Open asks on a portal that leads to it, from this Map or
+// another. Where that lets go of another anchor whose name is typed and
+// not saved, its author decides about the name first (increment 83): the
+// floor would change under the question, and the name be lost with it.
+// After Cancel nothing is changed, the tool in hand neither. A line in
+// History and Back are not passed on by the window while a name waits for
+// Save (increment 45), so they do not come here then.
 func (s *State) showAnchor(item string, ctx *frame.Context) {
 	floorID, anchorID, ok := s.floorAndID(item, AnchorItem)
 	if !ok {
 		return
 	}
-	s.switchFloor(floorID, ctx)
-	s.setTool(ToolSelect)
-	s.selectAnchor(anchorID)
+	show := func() {
+		if indexOf(s.floors, floorID) < 0 {
+			return
+		}
+		s.switchFloor(floorID, ctx)
+		s.setTool(ToolSelect)
+		s.selectAnchor(anchorID)
+	}
+	if floorID == s.floor && anchorID == s.named {
+		// The anchor to show is the one whose name is typed: it stays
+		// selected, and nothing is asked.
+		show()
+
+		return
+	}
+	s.leaveAnchor(show)
 }

@@ -533,15 +533,22 @@ func (s *State) attend(update client.Update, ctx *frame.Context) {
 const PlacementItem = "placement:"
 
 // showPlacement shows the floor a placement is on and selects it, with
-// Select in hand.
+// Select in hand, as Show on map asks from the Project window, once its
+// author has decided about an anchor's name that is typed and not saved
+// (leaveAnchor).
 func (s *State) showPlacement(item string, ctx *frame.Context) {
 	floorID, placementID, ok := s.floorAndID(item, PlacementItem)
 	if !ok {
 		return
 	}
-	s.switchFloor(floorID, ctx)
-	s.setTool(ToolSelect)
-	s.selectPlacement(placementID)
+	s.leaveAnchor(func() {
+		if indexOf(s.floors, floorID) < 0 {
+			return
+		}
+		s.switchFloor(floorID, ctx)
+		s.setTool(ToolSelect)
+		s.selectPlacement(placementID)
+	})
 }
 
 func labelOr(value, fallback string) string {
@@ -611,6 +618,25 @@ func indexOf(floors []ids.ULID, id ids.ULID) int {
 	return -1
 }
 
+// showFloor shows another floor of the zone, as its author asks with Page
+// Up, Page Down or the list of floors, and as a preview does that follows
+// the player or the NPC watched up the stairs. Another floor lets go of
+// what is selected, so an anchor's name that is typed and not saved is asked
+// about first (increment 83): after Cancel the floor shown stays.
+func (s *State) showFloor(floorID ids.ULID, ctx *frame.Context) {
+	if floorID == s.floor {
+		return
+	}
+	s.leaveAnchor(func() {
+		// The floor may have left the zone while the question was up.
+		if indexOf(s.floors, floorID) >= 0 {
+			s.switchFloor(floorID, ctx)
+		}
+	})
+}
+
+// switchFloor shows another floor and lets go of what is selected, asking
+// nothing: what its author asks for goes by showFloor.
 func (s *State) switchFloor(id ids.ULID, ctx *frame.Context) {
 	if id == s.floor {
 		return
@@ -865,7 +891,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 		ctx.Requests.Open(ViewName, s.zone, true)
 		ctx.Frame.Status("Opened a new view of this zone")
 	}
-	frame.CommonKeys(input, ctx)
+	s.commonKeys(input, ctx)
 	if s.zonePalettes.Update(input, ctx) {
 		return
 	}
@@ -1016,14 +1042,16 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	case input.Consume(ui.KeyBackspace, plain), input.Consume(ui.KeyDelete, plain):
 		s.deleteSelection(ctx)
 	case s.pick == nil && input.Consume(ui.KeyEscape, plain):
-		s.clearSelection()
 		s.rect, s.moving = nil, nil
+		s.leaveAnchor(s.clearSelection)
 	}
 }
 
 // deleteSelection deletes the selected anchor, or removes the selected NPC,
 // ambient sound or portal. The player start and walls are not removed this
-// way.
+// way. What is removed is not moved as well: a press that holds it in the
+// middle of a move is let go, so that the button let go next does not ask
+// for a thing to be moved that the project no longer has (increment 83).
 func (s *State) deleteSelection(ctx *frame.Context) {
 	switch {
 	case !s.anchor.IsZero():
@@ -1034,7 +1062,10 @@ func (s *State) deleteSelection(ctx *frame.Context) {
 		s.removeSound(ctx, s.sound)
 	case !s.portal.IsZero():
 		s.removePortal(ctx, s.portal)
+	default:
+		return
 	}
+	s.moving = nil
 }
 
 // toolAndTileKeys chooses a tool by its letter, the layer below or above
@@ -1078,7 +1109,7 @@ func (s *State) setTool(tool Tool) {
 func (s *State) stepFloor(delta int, ctx *frame.Context) {
 	index := indexOf(s.floors, s.floor) + delta
 	if index >= 0 && index < len(s.floors) {
-		s.switchFloor(s.floors[index], ctx)
+		s.showFloor(s.floors[index], ctx)
 	}
 }
 
@@ -1146,7 +1177,7 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	}
 	if s.floorList.Update(input).Changed {
 		if id, err := ids.Parse(s.floorList.Selected); err == nil {
-			s.switchFloor(id, ctx)
+			s.showFloor(id, ctx)
 		}
 	}
 }
@@ -1363,6 +1394,23 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
+// commonKeys hands the keys every view has to the frame: undo, redo and
+// closing the tab. Before it does, what a stroke paints from here on is
+// made a step of its own, which counts its own cells, where its author
+// undoes or redoes by key in the middle of it with the button held
+// (increment 83). The undo takes back the cells painted so far as one step,
+// and what is painted after it was a step of its own already, since the
+// project joins a command only to the latest step of its gesture. Its
+// sentence went on counting the cells taken back, "Painted 4 cells" where
+// two were painted.
+func (s *State) commonKeys(input *ui.Input, ctx *frame.Context) {
+	if s.stroke.active && (input.Has(ui.KeyZ, ui.Cmd()) || input.Has(ui.KeyZ, ui.CmdShift())) {
+		s.stroke.count++
+		s.stroke.cells, s.stroke.under = 0, 0
+	}
+	frame.CommonKeys(input, ctx)
+}
+
 // paintSentence says a stroke: how many cells it painted, with what, on
 // which floor (increment 51), and for a ground on which layer; or how many
 // cells of which layer it cleared (increment 79).
@@ -1491,10 +1539,12 @@ func (s *State) selectAnchor(anchorID ids.ULID) {
 }
 
 // syncAnchorField keeps the name field showing the selected anchor, and drops
-// the selection if the anchor is gone. The guard has already asked about an
-// unsaved name where a press, a choice from a cell's menu or a line in
-// History moved the selection; what Escape or another floor let go of comes
-// here unasked (clearSelection).
+// the selection if the anchor is gone. An unsaved name has been asked about
+// by then: before the anchor was let go of by Escape, another floor, a
+// thing the Map was asked to show or the stairs of a preview (leaveAnchor),
+// and once a press or a choice from a cell's menu had selected something
+// else (guardAnchor). What comes here unasked is the name of an anchor that
+// is gone, with its floor or alone.
 func (s *State) syncAnchorField(floorData *floor.Floor) {
 	if s.anchor != s.named {
 		s.nameField.Field.Revert()
@@ -1514,23 +1564,57 @@ func (s *State) syncAnchorField(floorData *floor.Floor) {
 	s.nameField.Field.SetSaved(anchor.Name)
 }
 
-// guardAnchor asks about an unsaved anchor name before the inspector moves
-// to another anchor or none: the selection goes back until the author
-// decides.
+// picked is the one thing selected that has an inspector of its own: an
+// anchor, an NPC placement, an ambient sound, a portal or the player start.
+type picked struct {
+	anchor, placement, sound, portal ids.ULID
+	start                            bool
+}
+
+// guardAnchor asks about an unsaved anchor name once a press, or a choice
+// from a cell's menu, has selected something else: the selection goes back
+// to the anchor, alone, until the author decides, and what was pressed is
+// selected after Save or Don't save. One thing is selected at a time
+// (increment 65), so after Cancel the thing pressed is not selected beside
+// the anchor (increment 83).
 func (s *State) guardAnchor() {
 	if s.named.IsZero() || s.anchor == s.named || !s.nameField.Field.Unsaved() {
 		return
 	}
-	wanted := s.anchor
-	s.anchor = s.named
+	wanted := picked{
+		anchor: s.anchor, placement: s.placement, sound: s.sound, portal: s.portal, start: s.startPicked,
+	}
 	// What the press that is asked about selected goes too: the walls,
 	// and the cells of a press let go in the frame it was made in, as an
 	// input script may send one. A move or a box it began is let go here
 	// and not left to the question's first frame (endFrame), so that no
 	// box is drawn under the question.
-	s.selected, s.moving, s.cells, s.rect = nil, nil, nil, nil
+	s.clearSelection()
+	s.anchor = s.named
+	s.moving, s.rect = nil, nil
 	s.focus.Set(nil)
-	s.guard.Ask(1, s.nameField.Field.Saved(), func() { s.anchor = wanted })
+	s.guard.Ask(1, s.nameField.Field.Saved(), func() {
+		s.clearSelection()
+		s.anchor, s.placement, s.sound, s.portal, s.startPicked = wanted.anchor, wanted.placement, wanted.sound,
+			wanted.portal, wanted.start
+	})
+}
+
+// leaveAnchor runs then once its author has decided about an anchor's name
+// that is typed and not saved: at once where none is, after Save or Don't
+// save, and never after Cancel, which leaves the anchor selected with its
+// name as typed. It is asked before whatever lets go of the anchor other
+// than a press: Escape, another floor, a thing another tab asks the Map to
+// show and the stairs of a preview (increment 83). What is being dragged
+// ends with the question, and is not left to its first frame. The keyboard
+// stays where it is: another tab or the stairs may ask while the name is
+// being typed, and after Cancel the typing goes on.
+func (s *State) leaveAnchor(then func()) {
+	unsaved := s.Unsaved(nil)
+	if unsaved > 0 {
+		s.dropDrags()
+	}
+	s.guard.Ask(unsaved, s.nameField.Field.Saved(), then)
 }
 
 // Unsaved counts the anchor name's unsaved change.

@@ -104,6 +104,10 @@ under consideration), **open** (undecided).
   Buttons, choices and pick
   on map still apply at once and can be undone. Selecting something else or
   closing a tab with unsaved changes asks: Save, Don't save or Cancel.
+  (Since [increment 83](increments/0083-a-typed-name-is-asked-about.md), in a
+  Map so does whatever else lets go of an anchor whose name is typed and
+  not saved: Escape, another floor, another tab asking the Map to show
+  something, and the stairs a Preview takes.)
 - **Agreed (2026-11-13):** **keys in a field do only what the field shows.**
   Esc leaves the field and keeps what was typed, waiting for Save, as a
   click elsewhere does; throwing typing away is Revert's. Cmd+Z in a field
@@ -115,7 +119,11 @@ under consideration), **open** (undecided).
   takes keys only once its field is clicked, and Esc or a click outside
   closes it. (Rejected: Esc asking Save, Don't save or Cancel; Esc
   dropping the typing for Cmd+Z to bring back; Tab wrapping round; keys
-  following the pointer; a modal clock.)
+  following the pointer; a modal clock.) (Esc in a field is still so. In
+  a Map the Escape after it, pressed with the keyboard off the field,
+  selects nothing, and since
+  [increment 83](increments/0083-a-typed-name-is-asked-about.md) asks about an
+  anchor's typed name first.)
 - **Agreed (2026-11-13):** **the files are shared,** with git, agents and
   the author's own hands, and the editor never overwrites what it has not
   seen. Before writing a document it checks the file is as it read it. A
@@ -616,6 +624,26 @@ under consideration), **open** (undecided).
   cell with nothing to select, or a box dragged from one, selects
   cells, and the walls in a box are selected from the card of Walls and
   doors.)
+- **Agreed (2026-12-07):** **an anchor's name that is typed and not saved
+  is asked about before the anchor is let go of,** whatever lets go of
+  it. A press on the map, a choice from a cell's menu and the closing of
+  the tab asked already: `Save changes to “Desk”?`, with Save, Don't save
+  and Cancel. Escape, Page Up, Page Down, a click in the list of floors,
+  another tab asking the Map to show an NPC or an anchor (Show on map in
+  the Project window, Open on a portal) and the stairs a Preview takes
+  now ask the same, where the name was lost with no question. Save and
+  Don't save carry on with what was pressed. Cancel changes nothing: the
+  same floor, the anchor selected, alone, with its name as typed. At a
+  Preview's stairs the Preview waits under the question, and after
+  Cancel it runs on with the player out of sight until its author goes
+  to their floor. (Rejected: the key or click doing nothing while the
+  name is unsaved, with the status bar saying why.) A line in History
+  and Back still keep what is selected in a tab that has something
+  waiting for Save, and say so. In the same increment, what is painted
+  after an undo or a redo in the middle of a stroke counts its own cells
+  in its line of History, and Backspace on a thing held in the middle of
+  a move removes it and moves nothing. See
+  [increment 83](increments/0083-a-typed-name-is-asked-about.md).
 - **Agreed (2026-11-21):** the **right-click menu on a cell adds and
   removes only**; how a thing is set is in the inspector. The **Anchors and
   Place NPC tools only add**, and say so on a cell that already has one.

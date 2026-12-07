@@ -634,6 +634,8 @@ above that were untrue are corrected where they stand.
   asked where something else comes to be selected, as by a press on the
   map, a choice from a cell's menu or a line in History, and where the
   Map's tab is closed. This is so before these increments.
+  ([Increment 83](0083-a-typed-name-is-asked-about.md) asks at Escape
+  and at another floor as well.)
 
 ## Put right after a fourth review
 
@@ -810,7 +812,10 @@ stand.
   there, by this increment. And a line in History that shows an anchor
   on another floor goes to that floor first: the question still comes,
   but what was typed is lost by then, and Cancel leaves nothing
-  selected.
+  selected. ([Increment 83](0083-a-typed-name-is-asked-about.md) puts
+  the three right. It also finds that a window does not pass a line in
+  History on to a Map while a name waits for Save: what reached the Map
+  was another tab asking it to show something.)
 - **In the code:** comments alone, on `clearSelection` in
   `editor/views/mapview/select.go` and on `syncAnchorField` in
   `mapview.go`.
@@ -880,6 +885,8 @@ corrected where they stand.
   driven. An anchor is not removed until the project has said where it
   is used, so it is moved first; its removal, which is asked about where
   something leads to it, is then a step of its own.
+  ([Increment 83](0083-a-typed-name-is-asked-about.md) has Backspace
+  let go of the move.)
 - **Verified by** reading: no test and no line of the code is changed.
 
 ## Not in this increment

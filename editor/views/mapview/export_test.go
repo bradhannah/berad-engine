@@ -10,6 +10,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
+	"github.com/bradhannah/berad-engine/engine/ids"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
@@ -380,4 +381,14 @@ func (s *State) MenuLabels() []string {
 	}
 
 	return labels
+}
+
+// PreviewAt returns how many ticks this window's preview has run and the
+// floor its player is on: nothing, with no preview running here.
+func (s *State) PreviewAt() (uint64, ids.ULID) {
+	if s.preview == nil {
+		return 0, ids.ULID{}
+	}
+
+	return s.preview.game.Ticks(), s.preview.game.Player().Floor
 }

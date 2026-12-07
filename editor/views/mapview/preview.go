@@ -281,7 +281,9 @@ func (s *State) stepPreview(input *ui.Input, ctx *frame.Context) {
 	player := s.preview.game.Player()
 	switch outcome {
 	case play.Climbed:
-		s.switchFloor(player.Floor, ctx)
+		// The stairs are taken whether or not the Map follows at once: with
+		// an anchor's name typed and not saved it asks first (showFloor).
+		s.showFloor(player.Floor, ctx)
 		ctx.Frame.Status("Took the stairs to " + s.floorName(ctx.Docs, player.Floor))
 	case play.NoFloor:
 		ctx.Frame.Refuse("These stairs lead to a floor this zone does not have")

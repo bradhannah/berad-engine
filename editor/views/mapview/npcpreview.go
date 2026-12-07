@@ -384,7 +384,7 @@ func (s *State) followWatched(ctx *frame.Context) {
 		moved := !s.watchedFloor.IsZero() && entity.Floor != s.watchedFloor
 		s.watchedFloor = entity.Floor
 		if moved && entity.Floor != s.floor && indexOf(s.floors, entity.Floor) >= 0 {
-			s.switchFloor(entity.Floor, ctx)
+			s.showFloor(entity.Floor, ctx)
 			ctx.Frame.Status(s.names.Name(entity.NPC, "The NPC") + " took the stairs to " +
 				s.floorName(ctx.Docs, entity.Floor))
 		}
