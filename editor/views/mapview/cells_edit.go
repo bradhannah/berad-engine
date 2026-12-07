@@ -26,6 +26,9 @@ import (
 const (
 	layerGone     = "That layer is no longer in the project"
 	stillCarrying = "Still carrying out the last change"
+	// floorAway is said where a press finds the window without the floor
+	// it shows.
+	floorAway = "The floor has not loaded yet. Try again in a moment"
 	// What a hidden layer is to be shown for, as the end of the sentence
 	// that says it is hidden.
 	toChange      = "change it"
@@ -42,13 +45,27 @@ type cardPress struct {
 	err                     error
 }
 
-// viewFloor reads the floor shown, where the window holds it.
-func (s *State) viewFloor(docs frame.Docs, visit func(*floor.Floor)) {
+// viewFloor reads the floor shown, and reports whether the window holds it
+// to be read.
+func (s *State) viewFloor(docs frame.Docs, visit func(*floor.Floor)) bool {
+	held := false
 	docs.View(s.floor, func(document client.Document) {
 		if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
+			held = true
 			visit(floorDoc.Floor)
 		}
 	})
+
+	return held
+}
+
+// onShown carries out a press of a card's button on the floor shown. Where
+// the window does not hold the floor, which a choice from a menu that was
+// left open may find, it says so: no press is lost without a word.
+func (s *State) onShown(ctx *frame.Context, act func(*floor.Floor)) {
+	if !s.viewFloor(ctx.Docs, act) {
+		ctx.Frame.Refuse(floorAway)
+	}
 }
 
 // updateCards takes a press on a card: on one of its buttons, or on its
@@ -92,7 +109,7 @@ func (s *State) pressCard(ctx *frame.Context, verb, layerID string) {
 	case cardMove:
 		s.openCardMenu(verb, layer, s.moveItems(layer))
 	case cardClear:
-		s.viewFloor(ctx.Docs, func(floorData *floor.Floor) { s.clearCells(ctx, floorData, layer) })
+		s.onShown(ctx, func(floorData *floor.Floor) { s.clearCells(ctx, floorData, layer) })
 	case cardThose:
 		s.pressThose(ctx, layer)
 	}
@@ -221,7 +238,7 @@ func (s *State) chooseCard(ctx *frame.Context, chosen, card string) bool {
 	if !ready {
 		return true
 	}
-	s.viewFloor(ctx.Docs, func(floorData *floor.Floor) {
+	s.onShown(ctx, func(floorData *floor.Floor) {
 		switch verb {
 		case cardFill:
 			s.fillCells(ctx, floorData, layer, value)
@@ -240,10 +257,12 @@ func (s *State) floorSaid() string { return s.names.Name(s.floor, "this floor") 
 
 // fillCells paints a layer with one of its paints in every cell selected
 // that does not hold it already, as one step of undo. The paint in hand is
-// left as it is.
+// left as it is. No paint at all is not one of them, though a ground layer's
+// list offers it: a fill with nothing would be Clear under another name.
 func (s *State) fillCells(ctx *frame.Context, floorData *floor.Floor, layer floor.Layer, tile string) {
-	offered := slices.ContainsFunc(s.offeredOn(layer.ID), func(each kinds.Held) bool { return each.Definition.ID == tile })
-	if tile == "" || !offered {
+	offered := tile != "" &&
+		slices.ContainsFunc(s.offeredOn(layer.ID), func(each kinds.Held) bool { return each.Definition.ID == tile })
+	if !offered {
 		ctx.Frame.Refuse("That is no longer one of the paints of " + layer.Name)
 
 		return
@@ -294,8 +313,10 @@ func (s *State) clearCells(ctx *frame.Context, floorData *floor.Floor, layer flo
 // moveCells lifts what a ground layer holds in the cells selected onto
 // another ground layer, as one step of undo: each cell is painted on the
 // other layer and cleared on its own, the two together. Nothing is moved
-// while the other layer holds something in any of those cells, since that
-// would be lost.
+// while the other layer holds something in any of the cells to be moved,
+// those the layer itself holds something in, since that would be lost. What
+// the other layer holds in the rest of the cells selected is in no one's
+// way.
 func (s *State) moveCells(ctx *frame.Context, floorData *floor.Floor, from floor.Layer, toID string) {
 	onto, _, listed := s.layers.Find(toID)
 	switch {
@@ -328,12 +349,29 @@ func (s *State) moveCells(ctx *frame.Context, floorData *floor.Floor, from floor
 	switch {
 	case taken > 0:
 		ctx.Frame.Refuse(from.Name + " cannot move to " + onto.Name + ": " + onto.Name + " already holds something in " +
-			plural(total, "that cell", strconv.Itoa(taken)+" of those cells"))
+			takenSaid(total, moved+taken, taken))
 	case moved == 0:
 		ctx.Frame.Refuse(from.Name + " holds nothing in " + thoseCells(total) + ", so there is nothing to move")
 	default:
 		s.paintCells(ctx, cells, "Moved "+cellsCounted(moved)+" from "+from.Name+" to "+onto.Name+" on "+s.floorSaid())
 	}
+}
+
+// takenSaid says in how many of the cells a move would lift the layer to
+// move onto already holds something: taken, of the wanted cells that the
+// layer to be moved holds something in, among the total selected. The
+// count is of the cells to be moved, since those are the ones in the way.
+func takenSaid(total, wanted, taken int) string {
+	switch {
+	case total == 1:
+		return "that cell"
+	case wanted == 1:
+		return "the cell to be moved"
+	case taken == wanted:
+		return "all " + strconv.Itoa(wanted) + " cells to be moved"
+	}
+
+	return strconv.Itoa(taken) + " of the " + strconv.Itoa(wanted) + " cells to be moved"
 }
 
 // pressThose carries out a press of Select those: where there is one thing
@@ -343,7 +381,7 @@ func (s *State) moveCells(ctx *frame.Context, floorData *floor.Floor, from floor
 func (s *State) pressThose(ctx *frame.Context, layer floor.Layer) {
 	held, total := s.cards.holds[layer.ID], s.cells.count()
 	if layer.Holds == floor.HoldsWalls {
-		s.viewFloor(ctx.Docs, func(floorData *floor.Floor) { s.selectWalls(ctx, floorData, layer) })
+		s.onShown(ctx, func(floorData *floor.Floor) { s.selectWalls(ctx, floorData, layer) })
 
 		return
 	}
@@ -351,7 +389,7 @@ func (s *State) pressThose(ctx *frame.Context, layer floor.Layer) {
 	case 0:
 		ctx.Frame.Refuse(layer.Name + " holds nothing in " + thoseCells(total) + " to narrow them by")
 	case 1:
-		s.viewFloor(ctx.Docs, func(floorData *floor.Floor) { s.narrowCells(ctx, floorData, layer, choices[0]) })
+		s.onShown(ctx, func(floorData *floor.Floor) { s.narrowCells(ctx, floorData, layer, choices[0]) })
 	default:
 		s.openCardMenu(cardThose, layer, s.thoseItems(layer, held, choices))
 	}
@@ -408,8 +446,8 @@ func (s *State) narrowCells(ctx *frame.Context, floorData *floor.Floor, layer fl
 			within[cell] = true
 		}
 		s.cells = &cellSel{
-			box: sel.box, only: kept, in: within, by: layer.ID, kind: kind, serial: sel.serial,
-			narrowings: sel.narrowings + 1,
+			box: sel.box, only: kept, in: within, serial: sel.serial, edges: nil,
+			narrowed: append(slices.Clone(sel.narrowed), narrowing{by: layer.ID, kind: kind}),
 		}
 		ctx.Frame.Status("Narrowed to the " + cellsCounted(len(kept)) + " where " + holds)
 	}

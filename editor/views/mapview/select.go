@@ -227,8 +227,10 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 	if input.Pressed && onFloor {
 		s.pressSelect(input, ctx, floorData, cell)
 	}
-	if s.rect != nil && input.Down && onFloor {
-		s.rect.to = cell
+	if s.rect != nil && input.Down {
+		// The box follows the pointer and stops at the floor's edge, so
+		// that one dragged past the edge reaches it.
+		s.rect.to = nearestOn(floorData.Bounds(), cell)
 	}
 	if s.rect != nil && !input.Down {
 		s.selectBox(ctx, floorData, s.rect.from, s.rect.to)
@@ -238,6 +240,14 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 		drag := s.moving
 		s.moving = nil
 		s.releaseSelect(ctx, floorData, *drag, cell, onFloor)
+	}
+}
+
+// nearestOn is the cell of a floor nearest a cell: the cell itself where it
+// is on the floor.
+func nearestOn(bounds image.Rectangle, cell Cell) Cell {
+	return Cell{
+		X: min(max(cell.X, bounds.Min.X), bounds.Max.X-1), Y: min(max(cell.Y, bounds.Min.Y), bounds.Max.Y-1),
 	}
 }
 
@@ -258,7 +268,7 @@ func (s *State) selectBox(ctx *frame.Context, floorData *floor.Floor, from, unti
 	default:
 		s.clearSelection()
 		s.cellCount++
-		s.cells = &cellSel{box: box, only: nil, in: nil, by: "", kind: "", serial: s.cellCount, narrowings: 0}
+		s.cells = &cellSel{box: box, only: nil, in: nil, narrowed: nil, serial: s.cellCount, edges: nil}
 		ctx.Frame.Status("Selected " + cellsCounted(count))
 	}
 }

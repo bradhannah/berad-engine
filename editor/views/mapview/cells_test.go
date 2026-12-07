@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/protocol"
+	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
 	"github.com/bradhannah/berad-engine/editor/views/mapview"
@@ -224,6 +225,12 @@ func TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected(t *testing.T) {
 	f.frame(pointer(f.at("cell:10,9"), false, false, true))
 	if f.state.SelectedAnchor() != deskID || !f.has("cells=0") {
 		t.Fatal("a box whose press was asked about selects nothing once the question is answered")
+	}
+	f.frame(pointer(f.at("cell:9,8"), true, false, true))
+	f.click("ui:cancel")
+	f.keys()
+	if f.state.SelectedAnchor() != deskID || !f.has("cells=0") || f.state.Unsaved(f.ctx.Docs) != 1 {
+		t.Fatal("nor does a press let go in the frame it was made in, as an input script may send one")
 	}
 }
 
@@ -530,6 +537,14 @@ func TestTheCardsFitTheInspector(t *testing.T) {
 	}
 	layers.Layers = renamed
 	apart("with a name longer than a card", image.Pt(1200, 800))
+	f.click("eye:" + floor.SecondGround)
+	f.click("eye:" + floor.LayerThings)
+	if f.cards(); !f.has("card-hidden="+floor.SecondGround) || !f.has("card-hidden=things") {
+		t.Fatal("the two cards say their layers are hidden")
+	}
+	apart("with that layer and another hidden", image.Pt(1200, 800))
+	f.click("eye:" + floor.SecondGround)
+	f.click("eye:" + floor.LayerThings)
 	for range floor.MaxGroundLayers - 2 {
 		added, _, err := layers.Layers.Added(floor.LayerGround)
 		if err != nil {
@@ -793,7 +808,10 @@ func TestMoveToLiftsAGroundLayersCellsOntoAnother(t *testing.T) {
 // TestMoveToIsRefusedWhereTheOtherLayerHoldsSomething asks to move a ground
 // layer's cells onto a layer that already holds something in some of them:
 // nothing is moved, since what is there would be lost, and the refusal
-// says in how many cells. The cells stay selected.
+// says in how many of the cells to be moved, which are those the layer
+// itself holds something in. What the other layer holds in the rest of the
+// cells selected is in no one's way and is not counted. The cells stay
+// selected.
 func TestMoveToIsRefusedWhereTheOtherLayerHoldsSomething(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -809,13 +827,13 @@ func TestMoveToIsRefusedWhereTheOtherLayerHoldsSomething(t *testing.T) {
 	f.click("ui:move:ground")
 	f.click("menu:move:ground:ground-2")
 	if got := f.status(); len(f.requests.Commands) != 0 || !f.has("cells=16") ||
-		got != "Refused: Ground 1 cannot move to Ground 2: Ground 2 already holds something in 2 of those cells" {
+		got != "Refused: Ground 1 cannot move to Ground 2: Ground 2 already holds something in 2 of the 16 cells to be moved" {
 		t.Fatalf("the move is refused, and says where the other layer is taken: %q", got)
 	}
 	f.click("ui:move:ground-2")
 	f.click("menu:move:ground-2:ground")
 	if got := f.status(); len(f.requests.Commands) != 0 ||
-		got != "Refused: Ground 2 cannot move to Ground 1: Ground 1 already holds something in 2 of those cells" {
+		got != "Refused: Ground 2 cannot move to Ground 1: Ground 1 already holds something in all 2 cells to be moved" {
 		t.Fatalf("nor does the layer above move down onto what is under it: %q", got)
 	}
 	f.click("cell:9,8")
@@ -824,6 +842,32 @@ func TestMoveToIsRefusedWhereTheOtherLayerHoldsSomething(t *testing.T) {
 	if got := f.status(); len(f.requests.Commands) != 0 ||
 		got != "Refused: Ground 1 cannot move to Ground 2: Ground 2 already holds something in that cell" {
 		t.Fatalf("one cell says so of itself: %q", got)
+	}
+	f.apply(groundID, tilefloor.Paint{}, tilefloor.PaintArgs{Cells: []tilefloor.Cell{
+		{Col: 8, Row: 8, Layer: floor.LayerGround, Tile: ""}, {Col: 9, Row: 8, Layer: floor.LayerGround, Tile: ""},
+	}})
+	f.drag("cell:8,8", "cell:11,8")
+	if f.cards(); !f.has("cells-hold=ground-2:Floor in 2") || !f.has("cells-hold=ground:Grass in 1, Water in 1") {
+		t.Fatalf("each layer holds something in two of the four cells, and both in one: %q", f.cards())
+	}
+	f.click("ui:move:ground")
+	f.click("menu:move:ground:ground-2")
+	if got := f.status(); len(f.requests.Commands) != 0 ||
+		got != "Refused: Ground 1 cannot move to Ground 2: Ground 2 already holds something in 1 of the 2 cells to be moved" {
+		t.Fatalf("the count is of the cells to be moved, not of all the other layer holds something in: %q", got)
+	}
+	f.click("ui:move:ground-2")
+	f.click("menu:move:ground-2:ground")
+	if got := f.status(); len(f.requests.Commands) != 0 ||
+		got != "Refused: Ground 2 cannot move to Ground 1: Ground 1 already holds something in 1 of the 2 cells to be moved" {
+		t.Fatalf("and so it is the other way: %q", got)
+	}
+	f.drag("cell:9,8", "cell:10,8")
+	f.click("ui:move:ground")
+	f.click("menu:move:ground:ground-2")
+	if got := f.status(); len(f.requests.Commands) != 0 ||
+		got != "Refused: Ground 1 cannot move to Ground 2: Ground 2 already holds something in the cell to be moved" {
+		t.Fatalf("where one cell of several is to be moved it says so: %q", got)
 	}
 	f.drag("cell:8,6", "cell:11,7")
 	f.click("ui:move:ground")
@@ -863,14 +907,20 @@ func TestSelectThoseNarrowsTheCells(t *testing.T) {
 	if got := f.cards(); !slices.Equal(got, want) || !f.has("cells-narrowed=Ground 2") || f.has("cells-narrowed=none") {
 		t.Fatalf("the cards count the cells left, and a layer that holds one kind in all of them narrows no more:\n%q", got)
 	}
+	if got := f.state.Narrowed(); got != "Narrowed to the cells where Ground 2 held Water." {
+		t.Fatalf("the inspector says what the cells were narrowed by: %q", got)
+	}
 	f.click("ui:those:things")
 	if count, by := f.state.Cells(); count != 1 || by != "things:+npc" || !f.has("selected:cells:9,8") ||
 		f.status() != "Narrowed to the 1 cell where Things holds an NPC" {
 		t.Fatalf("a narrowed selection narrows again, to the cell an NPC stands on: %d by %q, %q", count, by, f.status())
 	}
+	if f.cards(); f.state.Narrowed() != "Narrowed to the cells where Ground 2 held Water and Things held an NPC." {
+		t.Fatalf("narrowed twice, the inspector names both, the first first: %q", f.state.Narrowed())
+	}
 	f.drag("cell:0,0", "cell:11,9")
-	if !f.has("cells=120") || !f.has("cells-narrowed=none") {
-		t.Fatal("a new box is not narrowed")
+	if f.cards(); !f.has("cells=120") || !f.has("cells-narrowed=none") || f.state.Narrowed() != "" {
+		t.Fatalf("a new box is not narrowed: %q", f.state.Narrowed())
 	}
 	f.click("ui:those:things")
 	if got := f.menu(); got != "those:things:+anchor, those:things:+npc, those:things:pickup.small, "+
@@ -898,6 +948,15 @@ func TestSelectThoseNarrowsTheCells(t *testing.T) {
 	f.click("menu:those:ground:road")
 	if got := f.cards(); !f.has("cells=2") || got[4] != "Ground 1: Road in 2 [fill,clear,move]" {
 		t.Fatalf("narrowed to the road: %q", got)
+	}
+	f.drag("cell:0,0", "cell:11,9")
+	f.click("ui:those:ground")
+	f.click("menu:those:ground:grass")
+	f.click("ui:those:ground-2")
+	f.click("ui:those:things")
+	if f.cards(); !f.has("cells=1") || !f.has("selected:cells:9,8") || f.state.Narrowed() !=
+		"Narrowed to the cells where Ground 1 held Grass, Ground 2 held Water and Things held an NPC." {
+		t.Fatalf("narrowed three times, the inspector names all three: %q", f.state.Narrowed())
 	}
 	if got := len(f.requests.Commands); got != 0 {
 		t.Fatalf("narrowing changed the project: %d commands", got)
@@ -1111,6 +1170,21 @@ func TestACardsMenuIsAskedAgainWhenItIsChosen(t *testing.T) {
 	f.click("menu:fill:ground:water")
 	refused("a paint that has left the project is not filled with", "That is no longer one of the paints of Ground 1")
 	made = f.withOwn(water)
+	if !f.state.ChooseCard(f.ctx, "fill:ground:", "fill:ground") {
+		t.Fatal("a choice that starts as the card's menu does is the card's")
+	}
+	refused("no paint at all is not filled with, which would be Clear under another name",
+		"That is no longer one of the paints of Ground 1")
+
+	f.click("ui:fill:ground")
+	held := oldPond(t)
+	f.docs.Remove(groundID)
+	f.click("menu:fill:ground:grass")
+	refused("a choice made while the window does not hold the floor says so", "The floor has not loaded yet. Try again in a moment")
+	f.docs.Put(groundID, "Ground", held)
+	if got := f.cards(); !f.has("cells=16") || got[4] != "Ground 1: Water in 9, Grass in 7 [fill,clear,move,those]" {
+		t.Fatalf("the cells are still selected once the floor is back: %q", got)
+	}
 
 	f.click("ui:move:ground")
 	f.apply(groundID, tilefloor.Paint{}, tilefloor.PaintArgs{Cells: []tilefloor.Cell{
@@ -1263,6 +1337,13 @@ func TestABigPressIsSentInPartsAsOneStep(t *testing.T) {
 	}
 	move[0].Succeed(ids.ULID{})
 	move[1].Done(refusal, client.ErrRejected)
+	said := []string{f.status()}
+	for _, line := range f.ctx.Frame.Log() {
+		said = append(said, line.Text)
+	}
+	if got := strings.Join(said, " / "); strings.Contains(got, "Only part") || strings.Contains(got, "no longer in the project") {
+		t.Fatalf("nothing is said of a press, nor of a part refused, until every part of it is answered: %q", got)
+	}
 	f.click("ui:fill:things")
 	if got := f.status(); got != "Refused: Still carrying out the last change" {
 		t.Fatalf("until every part is answered the press is still being carried out: %q", got)
@@ -1271,5 +1352,306 @@ func TestABigPressIsSentInPartsAsOneStep(t *testing.T) {
 	if got := f.status(); got != "Refused: Only part of that was carried out; the rest was refused: Ground 2 is no "+
 		"longer in the project. Undo takes back the part that was carried out" {
 		t.Fatalf("a press carried out in part says so: %q", got)
+	}
+}
+
+// holding is a frame with the main button held at a place, and the keys
+// pressed in it.
+func (f *fixture) holding(name string, keys ...string) {
+	f.t.Helper()
+	input := pointer(f.at(name), false, true, false)
+	for _, key := range keys {
+		input.Presses = append(input.Presses, ui.ParsePress(key))
+	}
+	f.frame(input)
+}
+
+// TestADragBrokenOffSelectsNothing begins a box with Select and breaks it
+// off before the button is let go, each way that can be done: Escape, the
+// key of a tool or of a layer, another floor, the key that starts a
+// preview, a right-click and the sheet of keys. No cell is selected, then or
+// once what broke it off is over; and a thing being dragged to another cell
+// is not moved. Nothing of it changes the project.
+func TestADragBrokenOffSelectsNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	begin := func() {
+		t.Helper()
+		f.frame(pointer(f.at("cell:8,7"), true, true, false))
+		f.holding("cell:10,9")
+	}
+	// The button is let go, then what broke the drag off is ended, and a
+	// frame more goes by.
+	none := func(why string, after ...string) {
+		t.Helper()
+		f.frame(pointer(f.at("cell:10,9"), false, false, true))
+		f.keys(after...)
+		f.keys()
+		if got := f.status(); !f.has("cells=0") || !f.has("selected:none") || strings.HasPrefix(got, "Selected") {
+			t.Fatalf("%s: %q", why, got)
+		}
+	}
+	begin()
+	f.holding("cell:10,9", "Escape")
+	none("Escape in the middle of a box ends it")
+	begin()
+	f.holding("cell:10,9", "S")
+	none("the key of the tool in hand ends it")
+	begin()
+	f.holding("cell:10,9", "E")
+	none("the key of another tool ends it, and it does not come back with Select", "S")
+	begin()
+	f.holding("cell:10,9", "]")
+	none("the key that steps the layer in hand ends it", "S")
+	begin()
+	f.holding("cell:10,9", "PageUp")
+	if none("another floor ends it"); f.state.Floor() != upperID {
+		t.Fatal("PageUp went to the upper floor")
+	}
+	f.keys("PageDown")
+
+	begin()
+	f.holding("cell:10,9", "P")
+	if none("the start of a preview ends it, and Escape from that selects nothing", "Escape"); f.status() != "Preview cancelled" {
+		t.Fatalf("the preview's start was cancelled: %q", f.status())
+	}
+	begin()
+	menu := pointer(f.at("cell:10,9"), false, true, false)
+	menu.Secondary = true
+	f.frame(menu)
+	if f.state.MenuItems() == nil {
+		t.Fatal("a right-click in the middle of a box opens the menu of its cell")
+	}
+	none("a right-click ends it, and closing the menu selects nothing", "Escape")
+	begin()
+	f.holding("cell:10,9", "Shift+Slash")
+	if !f.has("keys") {
+		t.Fatal("? opens the sheet of keys")
+	}
+	none("the sheet of keys ends it, and closing the sheet selects nothing", "Escape")
+	if f.has("keys") {
+		t.Fatal("Escape closed the sheet")
+	}
+
+	f.frame(pointer(f.at("cell:4,4"), true, true, false))
+	f.holding("cell:9,8", "P")
+	f.frame(pointer(f.at("cell:9,8"), false, false, true))
+	leave := pointer(f.at("cell:9,8"), false, false, false)
+	leave.Presses = append(leave.Presses, ui.ParsePress("Escape"))
+	f.frame(leave)
+	f.frame(pointer(f.at("cell:9,8"), false, false, false))
+	if got := len(f.requests.Commands); got != 0 || f.state.SelectedAnchor() != deskID {
+		t.Fatalf("a move broken off moves nothing, and nothing of this changed the project: %d commands", got)
+	}
+	f.drag("cell:4,4", "cell:9,8")
+	if moved := f.requests.Of(tilefloor.UpdateAnchorEdit); len(moved) != 1 {
+		t.Fatalf("a drag that is not broken off still moves the anchor: %d", len(moved))
+	}
+}
+
+// TestABoxFollowsThePointerToTheFloorsEdge drags a box past the edge of the
+// floor, and on over the left panel: the box follows the pointer and stops
+// at the floor's edge, so the cells out to the edge are selected, though the
+// pointer was never seen over the last of them. A floor made smaller while
+// the box is dragged, as another window may make it, cuts the box to the
+// cells it still has.
+func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	beyond := f.at("cell:11,9").Add(image.Pt(2*f.cellSize(), 2*f.cellSize()))
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.frame(pointer(beyond, false, true, false))
+	if _, outside := f.state.Outside(); !outside {
+		t.Fatalf("the pointer is on the map, beyond the floor: %v", beyond)
+	}
+	f.frame(pointer(beyond, false, false, true))
+	if got := f.status(); !f.has("cells-box=8,7:11,9") || got != "Selected 12 cells" {
+		t.Fatalf("a box dragged past the floor's corner reaches the corner: %q", got)
+	}
+	panel := image.Pt(2, f.at("cell:8,7").Y)
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.frame(pointer(panel, false, true, false))
+	f.frame(pointer(panel, false, false, true))
+	if got := f.status(); !f.has("cells-box=0,7:8,7") || got != "Selected 9 cells" {
+		t.Fatalf("a box dragged on over the left panel reaches the floor's left edge: %q", got)
+	}
+	smaller := oldPond(t)
+	if _, err := smaller.Floor.Resize(image.Rect(0, 0, 10, 10), ""); err != nil {
+		t.Fatal(err)
+	}
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:11,9")
+	f.docs.Put(groundID, "Ground", smaller)
+	f.frame(pointer(f.at("cell:9,9"), false, false, true))
+	if got := f.status(); !f.has("cells-box=8,7:9,9") || got != "Selected 6 cells" {
+		t.Fatalf("a floor made smaller under a box cuts the box to the cells it has: %q", got)
+	}
+}
+
+// TestANarrowedSelectionIsOutlinedByItsShape narrows cells and reads the
+// outline the map draws round them: every side of a cell selected that no
+// cell selected lies beyond, with the sides that follow one another joined
+// into one line, also where they are the sides of two cells that touch at a
+// corner. A box has no outline of this kind. When cells leave the selection
+// the outline is of those that are left.
+func TestANarrowedSelectionIsOutlinedByItsShape(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ground := oldPond(t)
+	for _, cell := range []image.Point{{0, 1}, {1, 0}} {
+		if _, err := ground.Floor.SetOn(floor.LayerGround, cell.X, cell.Y, "road"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.shows(ground)
+	f.keys("S")
+	f.drag("cell:0,0", "cell:11,9")
+	if f.draw(); f.state.Outline() != nil {
+		t.Fatalf("a box is outlined by its edge alone: %q", f.state.Outline())
+	}
+	f.click("ui:those:ground")
+	f.click("menu:those:ground:road")
+	f.draw()
+	want := []string{"1,0-2,0", "0,1-2,1", "0,2-1,2", "0,1-0,2", "1,0-1,2", "2,0-2,1"}
+	if got := f.state.Outline(); !f.has("cells=2") || !slices.Equal(got, want) {
+		t.Fatalf("two cells that touch at a corner are outlined each by its sides, joined where they follow on:\n%q\nwant\n%q",
+			got, want)
+	}
+	f.drag("cell:0,0", "cell:11,9")
+	f.click("ui:those:ground")
+	f.click("menu:those:ground:water")
+	f.draw()
+	want = []string{"8,7-11,7", "8,10-11,10", "8,7-8,10", "11,7-11,10"}
+	if got := f.state.Outline(); !f.has("cells=9") || !slices.Equal(got, want) {
+		t.Fatalf("the pond is outlined by its four sides, each one line:\n%q\nwant\n%q", got, want)
+	}
+	smaller := oldPond(t)
+	if _, err := smaller.Floor.Resize(image.Rect(0, 0, 10, 10), ""); err != nil {
+		t.Fatal(err)
+	}
+	f.shows(smaller)
+	f.cards()
+	want = []string{"8,7-10,7", "8,10-10,10", "8,7-8,10", "10,7-10,10"}
+	if got := f.state.Outline(); !f.has("cells=6") || !slices.Equal(got, want) {
+		t.Fatalf("when cells leave the selection the outline is of those left:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestSelectThoseIsAskedAgainWhenItIsChosen changes the floor while the
+// menu of Select those… is open, as another window may: the kind chosen is
+// looked for again as the choice is carried out. Where the cells no longer
+// hold it, where they now all hold it, and where the layer holds nothing in
+// them any more, the choice says so and the cells stay as they were.
+func TestSelectThoseIsAskedAgainWhenItIsChosen(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.shows(oldPond(t))
+	f.keys("S")
+	f.drag("cell:8,6", "cell:11,9")
+	all := func(tile string) *tilefloor.Document {
+		t.Helper()
+		ground := oldPond(t)
+		for col := 8; col <= 11; col++ {
+			for row := 6; row <= 9; row++ {
+				if _, err := ground.Floor.SetOn(floor.LayerGround, col, row, tile); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+
+		return ground
+	}
+	refused := func(why, want string) {
+		t.Helper()
+		if got := f.status(); got != "Refused: "+want || !f.has("cells=16") || !f.has("cells-narrowed=none") ||
+			len(f.requests.Commands) != 0 {
+			t.Fatalf("%s: %q", why, got)
+		}
+	}
+	f.click("ui:those:ground")
+	f.docs.Put(groundID, "Ground", all("grass"))
+	f.click("menu:those:ground:water")
+	refused("a kind the cells no longer hold is not narrowed to",
+		"Ground 1 holds nothing of that kind in those cells, so there is nothing to select")
+	f.shows(oldPond(t))
+	f.click("ui:those:ground")
+	f.docs.Put(groundID, "Ground", all("water"))
+	f.click("menu:those:ground:water")
+	refused("a kind every cell now holds narrows nothing",
+		"Ground 1 holds Water in all of those cells, so there is nothing to narrow")
+
+	f.shows(everything(t, f))
+	f.drag("cell:8,1", "cell:11,3")
+	f.click("ui:those:things")
+	if got := f.menu(); got != "those:things:+anchor, those:things:pickup.medium, those:things:pickup.small, those:things:" {
+		t.Fatalf("Things asks which kind, those in as many cells by name, and anything at all last: %s", got)
+	}
+	bare, err := tilefloor.NewDocument(12, 10, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.docs.Put(groundID, "Ground", bare)
+	f.click("menu:those:things:")
+	if got := f.status(); got != "Refused: Things holds nothing in those cells, so there is nothing to select" ||
+		!f.has("cells=12") || !f.has("cells-narrowed=none") {
+		t.Fatalf("where the layer holds nothing in the cells any more, anything at all says so: %q", got)
+	}
+}
+
+// TestACardCutsAWordWiderThanItself gives the project a ground whose name
+// is one word wider than a card, and selects cells that hold it: what the
+// layer holds goes under its name, and the line the word is on is cut with
+// an ellipsis, so that it lies inside the card and clear of its buttons.
+func TestACardCutsAWordWiderThanItself(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	long := strings.Repeat("Marshland", 9)
+	f.withOwn(own{long, "marsh", tiles.KindGround, ""})
+	ground := groundFloor(t)
+	for _, col := range []int{9, 10} {
+		if _, err := ground.Floor.SetOn(floor.LayerGround, col, 8, "marsh"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.shows(ground)
+	f.keys("S")
+	f.drag("cell:8,8", "cell:11,8")
+	if got := f.cards(); got[4] != "Ground 1: Grass in 2, "+long+" in 2 [fill,clear,move,those…]" &&
+		got[4] != "Ground 1: Grass in 2, "+long+" in 2 [fill,clear,move,those]" {
+		t.Fatalf("the card counts the long ground: %q", got)
+	}
+	lines := f.state.CardText("ground")
+	cut := slices.IndexFunc(lines, func(line string) bool { return strings.HasSuffix(line, "…") })
+	if len(lines) < 2 || cut < 0 || !strings.HasPrefix(long, strings.TrimSuffix(lines[cut], "…")) {
+		t.Fatalf("the word wider than the card is on a line of its own, cut with an ellipsis: %q", lines)
+	}
+	cards, inside := f.state.CardParts()
+	for place, card := range cards {
+		if wrong := frametest.Apart(card.Rect, inside[place]...); wrong != "" {
+			t.Fatalf("in the card of %s: %s", card.Name, wrong)
+		}
+	}
+}
+
+// TestAPanLeavesABoxBeingDragged holds the space bar in the middle of a box
+// dragged with Select, which moves the map about and hands the frame to no
+// other tool: the box is still being dragged when the space bar is let go,
+// and its cells are selected when the button is.
+func TestAPanLeavesABoxBeingDragged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:10,9")
+	pan := pointer(f.at("cell:10,9"), false, true, false)
+	pan.Space = true
+	f.frame(pan)
+	f.frame(pan)
+	f.holding("cell:10,9")
+	f.frame(pointer(f.at("cell:10,9"), false, false, true))
+	if got := f.status(); !f.has("cells-box=8,7:10,9") || got != "Selected 9 cells" {
+		t.Fatalf("a box is still dragged after the map is moved about in the middle of it: %q", got)
 	}
 }

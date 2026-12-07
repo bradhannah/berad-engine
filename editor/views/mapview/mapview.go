@@ -238,7 +238,11 @@ type State struct {
 	// selected, the anchor, the NPC placement, the ambient sound, the
 	// portal, or the player start when startPicked. moving is a press with
 	// Select that may become a drag of the selected thing.
-	moving   *thingDrag
+	moving *thingDrag
+	// dragHeld says that Select had this frame of input, or that it went
+	// to moving the map about: a box or a move begun with Select lasts
+	// only while that is so (endFrame).
+	dragHeld bool
 	selected []Cell
 	// cells is the cells selected (increment 82), never together with a
 	// thing or with walls; cellCount numbers each selection made, and
@@ -358,7 +362,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
 		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
-		rect:    nil, moving: nil, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
+		rect:    nil, moving: nil, dragHeld: false, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
 		cells: nil, cellCount: 0, cards: newCellCards(),
 		sound: ids.ULID{}, portal: ids.ULID{}, startPicked: false,
 		names: project.NewIndex(nil), resizeAsked: nil, placedNPC: ids.ULID{}, zoneNPCs: map[ids.ULID]int{},
@@ -838,7 +842,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layoutWidgets(ctx.Docs)
 	// The status bar names what is in hand once the frame has moved it.
-	defer func() { ctx.Frame.SetHand(s.handLine(ctx.Docs)) }()
+	defer s.endFrame(ctx)
 	if s.updateOver(input, ctx) {
 		return
 	}
@@ -894,6 +898,21 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	}
 	s.finishResize(ctx)
 	s.guardAnchor()
+}
+
+// endFrame ends a frame of input. A box or a move begun with Select is
+// let go unless Select had this frame of it: whatever else took the frame
+// broke the drag off, a menu, the sheet of keys, the start of a preview, a
+// pick for another window or another tool. What is broken off selects
+// nothing and moves nothing, so that nothing is done long after by a drag
+// its author had left (increment 82). The status bar then names what is in
+// hand.
+func (s *State) endFrame(ctx *frame.Context) {
+	if !s.dragHeld {
+		s.rect, s.moving = nil, nil
+	}
+	s.dragHeld = false
+	ctx.Frame.SetHand(s.handLine(ctx.Docs))
 }
 
 // updateOver gives a frame of input to whatever lies over the window: the
@@ -1164,7 +1183,14 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	cell, inGrid := s.camera.cellAt(onStage(input.Cursor), s.stage())
 	onFloor := inGrid && floorData.In(cell.X, cell.Y)
 	s.hover, s.hovering, s.outside = cell, onFloor, inGrid && !onFloor && !s.zoom.contains(input.Cursor)
-	if s.panning || input.Space || s.updateGridMode(input, ctx, floorData, cell, inGrid) {
+	if s.panning || input.Space {
+		// Moving the map about in the middle of a drag leaves the drag as
+		// it is.
+		s.dragHeld = true
+
+		return
+	}
+	if s.updateGridMode(input, ctx, floorData, cell, inGrid) {
 		return
 	}
 	switch s.tool {
@@ -1175,6 +1201,7 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 			s.updatePaint(input, ctx, floorData, cell, onFloor)
 		}
 	case ToolSelect:
+		s.dragHeld = true
 		s.updateSelect(input, ctx, floorData, cell, onFloor)
 	case ToolResize:
 		s.updateResize(input, ctx, floorData)
@@ -1469,8 +1496,10 @@ func (s *State) guardAnchor() {
 	}
 	wanted := s.anchor
 	s.anchor = s.named
-	// A box being dragged goes too, so the press that was asked about
-	// does not select its cell once the question is answered.
+	// What the press that is asked about selected or began goes too: the
+	// walls, a move, a box being dragged, so that it does not select its
+	// cell once the question is answered, and the cells of a press let go
+	// in the frame it was made in, as an input script may send one.
 	s.selected, s.moving, s.cells, s.rect = nil, nil, nil, nil
 	s.focus.Set(nil)
 	s.guard.Ask(1, s.nameField.Field.Saved(), func() { s.anchor = wanted })

@@ -302,6 +302,106 @@ Not in a pull request yet.
   water on Ground 2 over grass on Ground 1. The whole real-window suite
   has not been run: it waits for its author's word.
 
+## Put right after a review of the build
+
+The build was reviewed on 2026-12-06, before its author had tried it. Four
+readers each took a part of it, a second reader tried to refute what each
+had found, and a last one looked for what the four had left unread. They
+found no fault in what a press does to a floor. They found a drag that
+could be carried out long after it was left, sentences that were untrue
+in some case, tests that would have passed with their fault put back, and
+two slips in the documents. Where these differ from what is said above,
+these hold.
+
+- **A drag that is broken off selects nothing and moves nothing.** With a
+  box half dragged, P began the start of a preview and left the box
+  waiting. Escape from the preview then selected its cells and said
+  "Selected 6 cells", of a box its author had left. A right-click and
+  the sheet of keys did the same, and a thing half dragged was moved to
+  where the pointer was by then. This was so of the box for walls from
+  the Map's first build, and of a move since
+  [increment 65](0065-select-then-inspect.md); increment 82 made the box
+  select cells and say so. A box or a move now lasts only while Select
+  has every frame of it. Moving the map about with the space bar in the
+  middle of one is no break: the drag is as it was when the bar is let
+  go.
+- **A box follows the pointer and stops at the floor's edge.** A box
+  ended at the last cell of the floor the pointer was seen over, so one
+  dragged quickly past the edge fell short of it. It now reaches the
+  edge, also when the pointer goes on over a panel. This was chosen while
+  the findings were put right, for its author to check.
+- **Move to… counts the cells that are in the way.** Its refusal said
+  "Ground 2 already holds something in 2 of those cells" and counted the
+  cells both layers hold something in, so it could name fewer cells than
+  Ground 2 holds something in. It now says what it counts: "Ground 2
+  already holds something in 2 of the 16 cells to be moved"; "in all 9
+  cells to be moved"; "in the cell to be moved"; and of one cell
+  selected, "in that cell". The cells to be moved are those the layer
+  itself holds something in. What the other layer holds in the rest of
+  the cells selected is in no one's way.
+- **The inspector names every narrowing,** the first first: "Narrowed to
+  the cells where Ground 2 held Water and Things held an NPC." It named
+  the last alone, as though that had made the selection.
+- **A choice made while the window does not hold the floor says so:**
+  "The floor has not loaded yet. Try again in a moment". It did nothing
+  and said nothing.
+- **A word wider than a card is cut,** with an ellipsis. A ground whose
+  name is one long word ran out over the card's edge.
+- **The outline of narrowed cells is worked out once,** and again when
+  cells leave the selection, with the sides that follow one another
+  joined into one line. It was worked out cell by cell on every frame,
+  which for tens of thousands of scattered cells took longer than a frame
+  should. Measured on 32,768 cells that touch only at their corners, a
+  frame now takes what it takes with a plain box.
+- **A move is sent in parts above 2048 cells,** not 4096 as is said
+  above: it makes two changes for each cell, and a part holds 4096
+  changes.
+- **The record of [increment 80](0080-other-layers-full-subdued-or-hidden.md)**
+  still listed `selectBox` among what does not act on a hidden layer. It
+  is corrected there.
+- **In the code:** `dragHeld` and `endFrame` in
+  `editor/views/mapview/mapview.go`, set in `updateGrid`; `nearestOn` and
+  `updateSelect` in `select.go`; `takenSaid`, `onShown`, `viewFloor` and
+  `fillCells` in `cells_edit.go`; `narrowing`, `narrowedSaid`, `listSaid`,
+  `placeText`, `outline` and `joinSides` in `cells.go`, where a card's
+  lines and its tag are now laid out before they are drawn, so that a
+  test reads where they are.
+- **Verified by** `TestADragBrokenOffSelectsNothing`, which also breaks a
+  box off by Escape, by a tool's key and by another floor, none of which
+  had a test; `TestAPanLeavesABoxBeingDragged`;
+  `TestABoxFollowsThePointerToTheFloorsEdge`, with a floor made smaller
+  under a box; `TestMoveToIsRefusedWhereTheOtherLayerHoldsSomething`,
+  where the two counts now differ; `TestSelectThoseNarrowsTheCells`,
+  narrowed twice and three times;
+  `TestSelectThoseIsAskedAgainWhenItIsChosen`, for a kind the cells no
+  longer hold, hold everywhere, or hold nothing of, which had no test;
+  `TestACardsMenuIsAskedAgainWhenItIsChosen`, for the floor that is away
+  and for a fill with no paint, which is refused and never taken for
+  Clear; `TestABigPressIsSentInPartsAsOneStep`, which now sees that
+  nothing is said of a press until its every part is answered;
+  `TestTheCardsFitTheInspector`, which now reads where each line of a
+  card and the tag of a hidden layer are drawn, and would not have
+  noticed a card's text laid over its buttons;
+  `TestACardCutsAWordWiderThanItself`;
+  `TestANarrowedSelectionIsOutlinedByItsShape`; and a press let go in the
+  frame it was made in, in
+  `TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected`. Each test of a
+  fault was seen to fail with its fix taken out. The walk of the pond
+  passes with the new words.
+- **Found and left as it is, for its author to say:** where a menu has
+  nothing to offer it shows one line that cannot be chosen, "No other
+  ground layer" under Move to… and "Nothing to fill Things with yet"
+  under Fill…. Each says what is missing and not where it is added.
+- **Found and left as it is:** a press of more cells than one part holds
+  is one step of undo because its parts share a gesture, as the commands
+  of a stroke do ([increment 51](0051-views-say-their-changes.md)). A
+  change from another view of the same map that reached the project
+  between two parts would split it into two steps, as it would split a
+  stroke. And where the project refuses a part, the status bar says that
+  only part was carried out, but History and the name of the step to
+  undo keep the sentence of the whole press. Neither was made to happen:
+  the parts leave a window together, in one frame.
+
 ## Not in this increment
 
 - Narrowing the cells by what Walls and doors holds, as to its doors

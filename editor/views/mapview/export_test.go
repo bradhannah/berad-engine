@@ -2,6 +2,7 @@ package mapview
 
 import (
 	"image"
+	"strconv"
 	"strings"
 
 	"github.com/bradhannah/berad-engine/editor/client"
@@ -194,16 +195,43 @@ func (s *State) LayerNames() []string {
 }
 
 // Cells returns how many cells are selected, none for 0, and what narrowed
-// them, as "ground:water", or "".
+// them last, as "ground:water", or "".
 func (s *State) Cells() (int, string) {
 	if s.cells == nil {
 		return 0, ""
 	}
-	if s.cells.only == nil {
+	last, narrowed := s.cells.last()
+	if !narrowed {
 		return s.cells.count(), ""
 	}
 
-	return s.cells.count(), s.cells.by + ":" + s.cells.kind
+	return s.cells.count(), last.by + ":" + last.kind
+}
+
+// Narrowed returns what the inspector says the cells selected were narrowed
+// by, its lines joined, or "" where it says nothing of it.
+func (s *State) Narrowed() string { return strings.Join(s.cards.narrowed, " ") }
+
+// Outline returns the outline of a narrowed selection, each straight part
+// of it as "8,8-12,8", from corner to corner: those across first, row by
+// row, and then those down, column by column.
+func (s *State) Outline() []string {
+	if s.cells == nil || s.cells.only == nil {
+		return nil
+	}
+	edges := make([]string, 0, len(s.cells.outline()))
+	for _, edge := range s.cells.outline() {
+		edges = append(edges, strconv.Itoa(edge.from.X)+","+strconv.Itoa(edge.from.Y)+"-"+
+			strconv.Itoa(edge.to.X)+","+strconv.Itoa(edge.to.Y))
+	}
+
+	return edges
+}
+
+// ChooseCard carries out a choice as the open menu of a card's button
+// would hand it over: for a choice that no item of a menu makes.
+func (s *State) ChooseCard(ctx *frame.Context, chosen, card string) bool {
+	return s.chooseCard(ctx, chosen, card)
 }
 
 // CardLines returns the inspector's title for the cells selected and then
@@ -226,13 +254,21 @@ func (s *State) CardLines() []string {
 }
 
 // CardParts returns each card of the cells selected, top first, and for
-// each the parts laid out inside it: its layer's name and its buttons.
+// each the parts laid out inside it, where they are drawn: its layer's
+// name, the tag that says the layer is hidden, each line of what the layer
+// holds, and its buttons.
 func (s *State) CardParts() ([]frametest.Part, [][]frametest.Part) {
 	cards := make([]frametest.Part, 0, len(s.cards.shown))
 	inside := make([][]frametest.Part, 0, len(s.cards.shown))
 	for _, card := range s.cards.shown {
 		cards = append(cards, frametest.Part{Name: card.layer.Name, Rect: card.rect})
-		parts := []frametest.Part{{Name: "the name of " + card.layer.Name, Rect: card.name.Inset(cardNamePad)}}
+		parts := []frametest.Part{
+			{Name: "the name of " + card.layer.Name, Rect: card.name.Inset(cardNamePad)},
+			{Name: "the tag of " + card.layer.Name, Rect: card.tag},
+		}
+		for place, line := range card.texts {
+			parts = append(parts, frametest.Part{Name: "line " + strconv.Itoa(place+1) + " of what it holds", Rect: line})
+		}
 		for _, button := range card.buttons {
 			parts = append(parts, frametest.Part{Name: button.ID, Rect: button.Rect})
 		}
@@ -240,6 +276,14 @@ func (s *State) CardParts() ([]frametest.Part, [][]frametest.Part) {
 	}
 
 	return cards, inside
+}
+
+// CardText returns the lines a layer's card says what it holds on, as they
+// are drawn.
+func (s *State) CardText(layer string) []string {
+	card, _ := s.cardOf(layer)
+
+	return card.lines
 }
 
 // CardsEnd returns where the inspector's part for the cells selected ends,

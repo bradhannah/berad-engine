@@ -148,6 +148,9 @@ Not in a pull request yet.
   `cellmenu.go`; `takeTop` in `layers.go`; `refusesHidden` and
   `pressesHidden` in `others.go`. Verified by
   `TestWhatIsHiddenIsNotThereToActOn` and `TestAnEyeHidesItsLayer`.
+  (Changed in [increment 82](0082-what-the-cells-hold.md): `selectBox` is
+  no longer one of these. A box selects cells whatever is hidden, and it
+  is the buttons of a hidden layer's card that refuse, in `cardReady`.)
 - **What the Map says:** `othersParts` in `others.go`, joined to the
   status bar's line in `hand.go`; `heldLines` and `saysLayer` in
   `layers.go`; `keyRows` in `draw.go`. Verified by

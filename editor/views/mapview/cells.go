@@ -78,6 +78,15 @@ const (
 	selectHintText = "Click a cell, or drag a box round several."
 )
 
+// narrowing is one narrowing of the cells selected: the layer they were
+// narrowed by, and what it held in the cells kept, "" for anything.
+type narrowing struct{ by, kind string }
+
+// cellEdge is a straight part of the outline of the cells selected, from
+// the top-left corner of one cell to that of another along a row or down a
+// column.
+type cellEdge struct{ from, to Cell }
+
 // cellSel is the cells selected: every cell of a box, or those of them a
 // layer narrowed the selection to.
 type cellSel struct {
@@ -91,12 +100,82 @@ type cellSel struct {
 	// after, so a layer emptied in them by Move to can then be filled.
 	only []Cell
 	in   map[Cell]bool
-	// by is the layer that narrowed the selection last, and kind what it
-	// held in the cells kept, "" for anything.
-	by, kind string
-	// serial numbers the selection, and narrowings counts how often it has
-	// been narrowed.
-	serial, narrowings int
+	// narrowed is every narrowing that made the selection what it is, the
+	// first first: each cell kept held, when it was kept, what every one
+	// of them names.
+	narrowed []narrowing
+	// serial numbers the selection.
+	serial int
+	// edges is the outline of a narrowed selection, kept from the first
+	// time it is drawn until a cell leaves the selection (outline).
+	edges []cellEdge
+}
+
+// last is the narrowing that made the selection what it is, and whether it
+// was narrowed at all.
+func (c *cellSel) last() (narrowing, bool) {
+	if len(c.narrowed) == 0 {
+		return narrowing{by: "", kind: ""}, false
+	}
+
+	return c.narrowed[len(c.narrowed)-1], true
+}
+
+// outline is the outline of a narrowed selection: every side of a cell
+// selected that no cell selected lies beyond, with the sides that follow
+// one another along a line joined into one. It is worked out once and kept,
+// since the map draws it every frame and it changes only when a cell leaves
+// the selection.
+func (c *cellSel) outline() []cellEdge {
+	if c.edges != nil {
+		return c.edges
+	}
+	// Each side is one cell long and is known by the corner it starts at.
+	// No two start at one corner: a side lies between a cell that is
+	// selected and one that is not.
+	var across, down []Cell
+	for _, cell := range c.only {
+		below, right := cell.Add(image.Pt(0, 1)), cell.Add(image.Pt(1, 0))
+		if !c.in[cell.Add(image.Pt(0, -1))] {
+			across = append(across, cell)
+		}
+		if !c.in[below] {
+			across = append(across, below)
+		}
+		if !c.in[cell.Add(image.Pt(-1, 0))] {
+			down = append(down, cell)
+		}
+		if !c.in[right] {
+			down = append(down, right)
+		}
+	}
+	c.edges = append(joinSides(across, image.Pt(1, 0)), joinSides(down, image.Pt(0, 1))...)
+
+	return c.edges
+}
+
+// joinSides makes edges of sides one cell long that all run the way step
+// does, each given by the corner it starts at, and joins those that follow
+// one another along a line.
+func joinSides(starts []Cell, step image.Point) []cellEdge {
+	// A side across lies on the line of its row and one down on that of
+	// its column; along is how far down the line it starts.
+	line := func(at Cell) int { return at.X*step.Y + at.Y*step.X }
+	along := func(at Cell) int { return at.X*step.X + at.Y*step.Y }
+	slices.SortFunc(starts, func(one, other Cell) int {
+		return cmp.Or(cmp.Compare(line(one), line(other)), cmp.Compare(along(one), along(other)))
+	})
+	edges := make([]cellEdge, 0, len(starts))
+	for _, start := range starts {
+		if last := len(edges) - 1; last >= 0 && edges[last].to == start {
+			edges[last].to = start.Add(step)
+
+			continue
+		}
+		edges = append(edges, cellEdge{from: start, to: start.Add(step)})
+	}
+
+	return edges
 }
 
 // count is how many cells are selected.
@@ -173,6 +252,8 @@ func (s *State) syncCells(floorData *floor.Floor) {
 	if sel.only != nil {
 		sel.only = slices.DeleteFunc(sel.only, func(cell Cell) bool { return !cell.In(bounds) })
 		maps.DeleteFunc(sel.in, func(cell Cell, _ bool) bool { return !cell.In(bounds) })
+		// The outline is of the cells that are left.
+		sel.edges = nil
 	}
 	if sel.count() == 0 {
 		s.cells = nil
@@ -202,13 +283,15 @@ type counted struct {
 type cellCard struct {
 	layer  floor.Layer
 	hidden bool
-	// text is what the layer holds in the cells, and lines the lines it
-	// is drawn on: beside the layer's name where it fits there, and
-	// otherwise under it.
-	text   string
-	lines  []string
-	beside bool
-	rect   image.Rectangle
+	// text is what the layer holds in the cells, lines the lines it is
+	// drawn on and texts where each of them is: beside the layer's name
+	// where it fits there, and otherwise under it. tag is where a hidden
+	// layer's card says so, after the name.
+	text  string
+	lines []string
+	texts []image.Rectangle
+	tag   image.Rectangle
+	rect  image.Rectangle
 	// name is the part a click on the layer's name takes.
 	name    image.Rectangle
 	buttons []*ui.Button
@@ -284,7 +367,7 @@ func (s *State) countCells(floorData *floor.Floor, revision uint64) {
 		listed = append(listed, each.ID)
 	}
 	tally := counted{
-		floor: s.floor, revision: revision, serial: sel.serial, narrowings: sel.narrowings, box: sel.box,
+		floor: s.floor, revision: revision, serial: sel.serial, narrowings: len(sel.narrowed), box: sel.box,
 		layers: strings.Join(listed, "\n"),
 	}
 	if tally == parts.tally {
@@ -348,8 +431,7 @@ func (s *State) placeCards(floorData *floor.Floor) {
 	parts.heading = plural(total, "IN IT, TOP FIRST", "IN THEM, TOP FIRST")
 	parts.narrowed = nil
 	if sel.only != nil {
-		narrowed := "Narrowed to the cells where " + s.layerName(sel.by) + " held " + s.kindSaid(sel.kind) + "."
-		parts.narrowed = s.theme.Wrap(narrowed, width)
+		parts.narrowed = s.theme.Wrap(s.narrowedSaid(sel), width)
 	}
 	top := parts.top + (1+len(parts.narrowed))*ui.LineHeight + ui.LineHeight/ui.Half + ui.LineHeight
 	for _, layer := range s.layers.Listed {
@@ -361,6 +443,29 @@ func (s *State) placeCards(floorData *floor.Floor) {
 	parts.bottom = top + ui.Gap + len(parts.notes)*ui.LineHeight
 }
 
+// narrowedSaid says how the cells selected were narrowed: by each layer in
+// turn and what it held in the cells kept, as "Narrowed to the cells where
+// Ground 2 held Water and Things held an NPC."
+func (s *State) narrowedSaid(sel *cellSel) string {
+	held := make([]string, 0, len(sel.narrowed))
+	for _, each := range sel.narrowed {
+		held = append(held, s.layerName(each.by)+" held "+s.kindSaid(each.kind))
+	}
+
+	return "Narrowed to the cells where " + listSaid(held) + "."
+}
+
+// listSaid says a list in a sentence, as "one", "one and two" and "one, two
+// and three".
+func listSaid(listed []string) string {
+	if len(listed) <= 1 {
+		return strings.Join(listed, "")
+	}
+	last := len(listed) - 1
+
+	return strings.Join(listed[:last], ", ") + " and " + listed[last]
+}
+
 // placeCard lays out one layer's card from where it starts: the layer's
 // name, with what it holds in the cells beside it where that fits and
 // under it where it does not, then its buttons, on as many lines as they
@@ -369,20 +474,16 @@ func (s *State) placeCard(floorData *floor.Floor, layer floor.Layer, from image.
 	held := s.cards.holds[layer.ID]
 	left, right, top := from.Min.X+cardPadX, from.Max.X-cardPadX, from.Min.Y+cardPadY
 	card := cellCard{
-		layer: layer, hidden: !s.drawn(layer.ID), text: s.holdsText(floorData, layer, held), lines: nil, beside: true,
-		rect: from, name: ui.Zero(), buttons: s.cardButtons(layer, held, s.cells.count()),
+		layer: layer, hidden: !s.drawn(layer.ID), text: s.holdsText(floorData, layer, held), lines: nil, texts: nil,
+		tag: ui.Zero(), rect: from, name: ui.Zero(), buttons: s.cardButtons(layer, held, s.cells.count()),
 	}
 	named := s.theme.StrongWidth(s.cardName(card, right-left))
 	card.name = image.Rect(left-cardNamePad, top, left+named+cardNamePad, top+ui.LineHeight)
 	if card.hidden {
-		named += s.theme.TextWidth(hiddenTag)
+		card.tag = image.Rect(left+named, top, left+named+s.theme.TextWidth(hiddenTag), top+ui.LineHeight)
+		named += card.tag.Dx()
 	}
-	card.lines = []string{card.text}
-	top += ui.LineHeight
-	if named+ui.Inset+s.theme.TextWidth(card.text) > right-left {
-		card.beside, card.lines = false, s.theme.Wrap(card.text, right-left)
-		top += len(card.lines) * ui.LineHeight
-	}
+	top = s.placeText(&card, image.Rect(left, top, right, top+ui.LineHeight), named)
 	widths := make([]int, 0, len(card.buttons))
 	for _, button := range card.buttons {
 		widths = append(widths, s.theme.TextWidth(button.Label)+ui.Half*ui.Inset)
@@ -394,6 +495,30 @@ func (s *State) placeCard(floorData *floor.Floor, layer floor.Layer, from image.
 	card.rect.Max.Y = bottom + cardPadY
 
 	return card
+}
+
+// placeText lays out what a card's layer holds, from the line of the
+// layer's name, of which named is taken: beside the name, against the
+// card's right edge, where it fits there, and otherwise under the name, on
+// as many lines as it needs, a line cut where one word is wider than the
+// card. It returns where the card's next part starts.
+func (s *State) placeText(card *cellCard, line image.Rectangle, named int) int {
+	width, top := s.theme.TextWidth(card.text), line.Max.Y
+	if named+ui.Inset+width <= line.Dx() {
+		card.lines = []string{card.text}
+		card.texts = []image.Rectangle{image.Rect(line.Max.X-width, line.Min.Y, line.Max.X, top)}
+
+		return top
+	}
+	for _, wrapped := range s.theme.Wrap(card.text, line.Dx()) {
+		fitted := s.theme.FitText(wrapped, line.Dx())
+		card.lines = append(card.lines, fitted)
+		card.texts = append(card.texts,
+			image.Rect(line.Min.X, top, line.Min.X+s.theme.TextWidth(fitted), top+ui.LineHeight))
+		top += ui.LineHeight
+	}
+
+	return top
 }
 
 // cardName is a card's layer's name as it is drawn: cut where it would
@@ -581,18 +706,12 @@ func (s *State) drawCard(screen *ebiten.Image, card cellCard) {
 	if card.layer.ID == s.cards.over {
 		ui.FillRound(screen, card.name, cardRadius, ui.ColorHover())
 	}
-	name := s.cardName(card, right-left)
-	s.theme.DrawStrong(screen, name, left, top, ui.ColorInk())
+	s.theme.DrawStrong(screen, s.cardName(card, right-left), left, top, ui.ColorInk())
 	if card.hidden {
-		s.theme.DrawText(screen, hiddenTag, left+s.theme.StrongWidth(name), top, ui.ColorSubdued())
+		s.theme.DrawText(screen, hiddenTag, card.tag.Min.X, card.tag.Min.Y, ui.ColorSubdued())
 	}
 	for place, line := range card.lines {
-		if card.beside {
-			s.theme.DrawText(screen, line, right-s.theme.TextWidth(line), top, ui.ColorMuted())
-
-			continue
-		}
-		s.theme.DrawText(screen, line, left, top+(place+1)*ui.LineHeight, ui.ColorMuted())
+		s.theme.DrawText(screen, line, card.texts[place].Min.X, card.texts[place].Min.Y, ui.ColorMuted())
 	}
 	for _, button := range card.buttons {
 		button.Draw(screen, s.theme)
@@ -601,7 +720,8 @@ func (s *State) drawCard(screen *ebiten.Image, card cellCard) {
 
 // drawCellsSelected outlines the cells selected on the map: a box by its
 // edge, and a narrowed selection by the edge of its shape, wherever a cell
-// selected has a neighbour that is not.
+// selected has a neighbour that is not. Each edge of the shape is drawn a
+// little past its ends, so that two meet at a corner.
 func (s *State) drawCellsSelected(area *ebiten.Image, grid image.Rectangle) {
 	sel := s.cells
 	if sel == nil {
@@ -614,29 +734,16 @@ func (s *State) drawCellsSelected(area *ebiten.Image, grid image.Rectangle) {
 
 		return
 	}
-	for _, cell := range sel.only {
-		if rect := s.camera.cellRect(cell, grid); rect.Overlaps(grid) {
-			drawCellEdges(area, sel, cell, rect)
-		}
-	}
-}
-
-// drawCellEdges draws the sides of a selected cell that no selected cell
-// lies beyond, each a little past its ends so that two meet at a corner.
-func drawCellEdges(area *ebiten.Image, sel *cellSel, cell Cell, rect image.Rectangle) {
 	reach := ui.Outline / ui.Half
-	sides := [...]struct {
-		beside   image.Point
-		from, to image.Point
-	}{
-		{image.Pt(0, -1), image.Pt(rect.Min.X-reach, rect.Min.Y), image.Pt(rect.Max.X+reach, rect.Min.Y)},
-		{image.Pt(1, 0), image.Pt(rect.Max.X, rect.Min.Y-reach), image.Pt(rect.Max.X, rect.Max.Y+reach)},
-		{image.Pt(0, 1), image.Pt(rect.Min.X-reach, rect.Max.Y), image.Pt(rect.Max.X+reach, rect.Max.Y)},
-		{image.Pt(-1, 0), image.Pt(rect.Min.X, rect.Min.Y-reach), image.Pt(rect.Min.X, rect.Max.Y+reach)},
-	}
-	for _, side := range sides {
-		if !sel.in[cell.Add(side.beside)] {
-			ui.Line(area, side.from, side.to, ui.Outline, ui.ColorSelect())
+	for _, edge := range sel.outline() {
+		begin, end := s.camera.cellRect(edge.from, grid).Min, s.camera.cellRect(edge.to, grid).Min
+		past := image.Pt(reach, 0)
+		if edge.from.X == edge.to.X {
+			past = image.Pt(0, reach)
+		}
+		begin, end = begin.Sub(past), end.Add(past)
+		if (image.Rectangle{Min: begin, Max: end}).Inset(-ui.Outline).Overlaps(grid) {
+			ui.Line(area, begin, end, ui.Outline, ui.ColorSelect())
 		}
 	}
 }
@@ -651,8 +758,8 @@ func (s *State) cardOf(layer string) (cellCard, bool) {
 	}
 
 	return cellCard{
-		layer: floor.Layer{ID: "", Name: "", Holds: floor.HoldsGrounds}, hidden: false, text: "", lines: nil, beside: false,
-		rect: ui.Zero(), name: ui.Zero(), buttons: nil,
+		layer: floor.Layer{ID: "", Name: "", Holds: floor.HoldsGrounds}, hidden: false, text: "", lines: nil, texts: nil,
+		tag: ui.Zero(), rect: ui.Zero(), name: ui.Zero(), buttons: nil,
 	}, false
 }
 
@@ -709,11 +816,15 @@ func (s *State) cellsSay(state string) (bool, bool) {
 	case "cells-box":
 		return sel != nil && boxSaid(sel.box) == want, true
 	case "cells-narrowed":
-		if sel == nil || sel.only == nil {
+		if sel == nil {
+			return want == stateNone, true
+		}
+		last, narrowed := sel.last()
+		if !narrowed {
 			return want == stateNone, true
 		}
 
-		return sel.by == want || s.layerName(sel.by) == want, true
+		return last.by == want || s.layerName(last.by) == want, true
 	}
 
 	return s.cardSays(key, want)

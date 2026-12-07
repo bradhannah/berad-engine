@@ -56,7 +56,7 @@ func TestThePondIsMendedInAWindow(t *testing.T) {
 		must("state:cells-hold=ground:Grass in 9", 120), wait(10), shoot(mendedShot),
 		click("ui:move:ground-2"), must("menu:move:ground-2:ground", 120), click("menu:move:ground-2:ground"),
 		must("state:refused", 120),
-		must("state:said:Ground 2 cannot move to Ground 1: Ground 1 already holds something in 9 of those cells", 60),
+		must("state:said:Ground 2 cannot move to Ground 1: Ground 1 already holds something in all 9 cells to be moved", 60),
 		must("state:on:ground-2@9,0=water", 60),
 		keys("Cmd+Z"), must("state:on:ground@9,0=", 600), must("state:on:ground@10,1=", 60),
 		must("state:on:ground-2@9,0=water", 60), must("state:cells-hold=ground:nothing", 120),

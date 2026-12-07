@@ -578,7 +578,11 @@ under consideration), **open** (undecided).
   and its buttons say how to show it. That Select those narrows by kind,
   Select walls, Fill… on every card, the limit of 65,536 cells, what a
   card and each press say, and that the drawing's note about Alt-click is
-  left out were chosen while building, for its author to check. See
+  left out were chosen while building, for its author to check. A box
+  follows the pointer and stops at the floor's edge; and a box or a move
+  that is broken off before the button is let go, by Escape, the key of
+  a tool, another floor, a menu, the sheet of keys or the start of a
+  preview, selects nothing and moves nothing. See
   [increment 82](increments/0082-what-the-cells-hold.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
