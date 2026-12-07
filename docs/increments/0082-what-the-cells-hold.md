@@ -492,12 +492,16 @@ the sentences above that were untrue are corrected where they stand.
 - **Found and left as it is, for its author to say:** some parts of the
   window keep the pointer for themselves while it is over them: the bar
   of tabs, the inspector's heading and its foot, where Clock, Watch and
-  Keys are, and the strip of an inspector that is folded away. The Map
-  then sees the button as let go. A box dragged on over one of them is
-  selected there and then, as it was, a stroke ends, and an edge of the
-  floor is resized to where it had been dragged. Each ends early and
-  does nothing its author had not begun. This was so of every drag in
-  the Map before this increment.
+  Keys are, the strip of an inspector that is folded away, and the
+  clock's panel while it is open. And a Map is given no pointer at all
+  once a key has brought another tab, or quick open, in front of it in
+  the middle of a drag. The Map then sees the button as let go. A box
+  dragged on over one of them is selected there and then, as it was, a
+  stroke ends, a thing being moved stays where it was, and an edge of
+  the floor is resized to where it had been dragged, which after a key
+  for another tab is in a tab its author has just left. Each ends early
+  and does nothing its author had not begun. This was so of every drag
+  in the Map before this increment.
 - **Found and left as it is:** "The floor has not loaded yet. Try again
   in a moment" is said whatever the reason the window does not hold the
   floor, also of a floor that was deleted. And of the four presses that
@@ -627,9 +631,9 @@ above that were untrue are corrected where they stand.
 - **Found and left as it is:** Escape, and going to another floor, let go
   of an anchor whose name is typed and not saved without asking about
   it, and what was typed is lost. The question about an unsaved name is
-  asked where a press on the map, or a line in History, selects something
-  else, and where the Map's tab is closed. This is so before these
-  increments.
+  asked where something else comes to be selected, as by a press on the
+  map, a choice from a cell's menu or a line in History, and where the
+  Map's tab is closed. This is so before these increments.
 
 ## Put right after a fourth review
 
@@ -639,7 +643,7 @@ each, and one more for what they had left unread. They found no fault in
 how a drag ends. They found one thing a narrowing says that is out of
 date, tests that would have passed with a fault put back, and sentences
 that were untrue. Nothing an author meets is changed by what follows:
-tests, three comments and these documents are. Where these differ from
+tests, three comments and this document are. Where these differ from
 what is said above, these hold, and the sentences above that were untrue
 are corrected where they stand.
 
@@ -649,36 +653,43 @@ are corrected where they stand.
   delete is undone and the layer is then renamed, the inspector goes on
   saying "Narrowed to the cells where Ground 2 held Water." of a layer
   that is now called something else. That is the layer's own name as it
-  was when the cells were narrowed, and not another layer's. The Map
-  knows a layer by its ID alone, and a layer that came back by an undo
-  and one made anew with the ID that was free look the same to it, so to
-  follow the one would be to take the name of the other again, which is
-  what the third review found. The layer's eye and its paint do as the
-  narrowing does: they start anew when a layer comes back.
+  was last called before it left, and not another layer's. The Map goes
+  by a layer's ID, and reads the list as it stands, not how it came to
+  be so. A layer that came back by an undo and one made anew in its
+  place have the same ID, and may have the same name too: in a project
+  of two ground layers, Ground 2 deleted and a ground layer added is
+  Ground 2 again. So to follow the one would be to take the name of the
+  other again, which is what the third review found. The layer's eye and
+  its paint do as the narrowing does: they start anew when a layer comes
+  back.
 - **Tests that now fail with their fault put back.** The tests of a drag
   that the map is moved about in the middle of never moved the map: the
   pointer stayed where it was, and that moves nothing. They now move it
-  two cells across and one down, see that it has gone, and end each drag
-  on the cell the pointer has brought along, where a place worked out
-  before the map moved would be two cells off; in one, the middle button
-  moves the map in the very frame the main button is let go in. Nothing
-  noticed a frame with the button up and nothing being dragged no longer
-  going to moving the map about: a right-click with the space bar or the
-  middle button held opens no menu, and has a test now, as has the space
-  bar alone, which moves no map. A box whose first cell has left the
-  floor was always let go, in its test, by a frame with the button still
-  held, and never in the frame the button is let go in. Nothing noticed
-  the key of another tool no longer ending the move of a thing. Nothing
-  looked at how much of a layer's long name its card keeps, so a name
-  that ran three points past its room, or a hidden layer's name cut the
-  width of its tag too short, passed; the test now cuts the name itself
-  to what fits before an ellipsis and compares, and measures the tag and
-  what the card holds in the face they are drawn in. And the question
-  about an unsaved name was only ever brought, in a test, by a press of
-  Select's: it now comes where the tab is closed in the middle of a
-  stroke and of the drag of an edge, and nothing is being dragged under
-  it. With the end of the frame not letting go there, the edge was still
-  being dragged under the question until it was closed.
+  two cells across and one down, see that it has gone, and see that each
+  drag ends on the cell it was over, which the pointer has brought
+  along. The middle button also moves the map in the very frame the main
+  button is let go in: a stroke ends in such a frame, and a thing is
+  moved to the cell under the pointer, where a place worked out before
+  the map moved would be two cells across and one down off. For a box in
+  such a frame, and for what the other cases can show, see the fifth
+  review, below. Nothing noticed a frame with the button up and nothing
+  being dragged no longer going to moving the map about: a right-click
+  with the space bar or the middle button held opens no menu, and has a
+  test now, as has the space bar alone, which moves no map. A box whose
+  first cell has left the floor was always let go, in its test, by a frame
+  with the button still held, and never in the frame the button is let go
+  in. Nothing noticed the key of another tool no longer ending the move of
+  a thing. Nothing looked at how much of a layer's long name its card
+  keeps, so a name that ran three points past its room, or a hidden
+  layer's name cut the width of its tag too short, passed; the test now
+  cuts the name itself to what fits before an ellipsis and compares, and
+  measures the tag and what the card holds in the face they are drawn in.
+  And the question about an unsaved name was only ever brought, in a test,
+  by a press of Select's: it now comes where the tab is closed in the
+  middle of a stroke and of the drag of an edge, and nothing is being
+  dragged under it. With the end of the frame not letting go there, the
+  stroke and the edge were still being dragged under the question until it
+  was closed.
 - **Sentences corrected above.** A Map whose tab is behind another lays
   itself out on every frame as one in front does, so that is not when a
   layer can be deleted and another made unseen. The question about an
@@ -711,6 +722,107 @@ are corrected where they stand.
   back in the code in turn, the 61 of the review before among them, and a
   test failed with each. One change still leaves every test passing: a
   pick not ending a stroke itself, since the end of the frame does.
+
+## Put right after a fifth review
+
+The fixes of the fourth review were reviewed on 2026-12-07, still before
+their author had tried them, and the whole increment with them: a reader
+for the new tests, one for the words, one who drove with tests what the
+review before had listed as tried by nobody, and one who tried the
+increment against this document sentence by sentence, as its author
+will; a second reader to refute what each had found, and one more for
+what they had left unread. They found no fault in what the increment
+does. One of them pressed Fill…, Clear and Move to… at random on 150
+floors made at random and compared every cell of the two ground layers
+with a second working out of the same presses, in a test that was not
+kept. They found sentences that said more than was so, two tests that
+reach less far than was said of them, and things older than this
+increment, which are left.
+Nothing an author meets is changed by what follows: tests, comments and
+these documents are. Where these differ from what is said above, these
+hold, and the sentences above that were untrue are corrected where they
+stand.
+
+- **A box let go in a frame that moves the map.** The tests of a drag
+  that the map is moved about in the middle of were said to end each
+  drag on the cell the pointer has brought along, "where a place worked
+  out before the map moved would be two cells off". The map follows the
+  pointer, so the cell under the pointer is the same before and after,
+  and a test tells the two apart in a frame that both moves the map and
+  is the tool's, as the one is that the main button is let go in while
+  the middle button still moves the map. A thing was let go in such a
+  frame. A box now is too, and reaches to the cell under the pointer,
+  where a place worked out before the map moved gives twelve cells for
+  six. A stroke and an edge are not placed by that frame: they end where
+  the pointer was last seen with the button held.
+- **Moving the map about begins over the map.** From before this
+  increment, and with no test, though the tests of a drag lean on it:
+  moving the map about does not begin while the pointer is over the left
+  panel; it begins where the pointer comes onto the map, and the map is
+  not thrown across by the way the pointer came; and once begun over the
+  map it goes on while the pointer is over the left panel. The middle
+  button and the space bar with the main button are each tried.
+- **What the test of a tab closed in the middle of a drag sees.** With
+  the end of the frame not letting go while the question about an
+  unsaved name is up, the stroke and the edge were still being dragged
+  under the question, and the frame that closed it let go of them. So
+  the test fails with that fault by what is being dragged under the
+  question, and its last two checks, that nothing more is painted and
+  the floor is not resized, do not: they would fail with a drag that
+  outlived the question. Its comment now says so.
+- **Sentences corrected above.** A narrowing whose layer has left names
+  it as it was last called before it left, which is the name it had when
+  the cells were narrowed only where it was not renamed between. The Map
+  is given a layer's name and what it holds as well as its ID, and goes
+  by the ID: it reads the list as it stands and does not look at how it
+  came to be so, and a layer made anew in the place of one deleted may
+  have its name as well as its ID. The question about an unsaved name is
+  asked where something else comes to be selected: a press on the map and
+  a line in History were two ways of that and not the only ones, and a
+  choice from a cell's menu is a third. The parts of the window that take
+  the pointer from a drag were not all listed: the clock's panel does
+  while it is open, and a key that brings another tab or quick open in
+  front takes the pointer from the Map altogether. That was read from the
+  window's code and tried on a Map given a frame with no pointer in it;
+  no window was opened for it. The entry in [the editor
+  features](../EDITOR_FEATURES.md) is corrected too. The fourth review's
+  fixes changed one document, not several. In the code, the comments on
+  `clearSelection` and `syncAnchorField` named a press and a line in
+  History as though they were the only ways.
+- **Found and left as it is, for its author to say:** with a thing held
+  in the middle of its move, H pressed twice takes Other layers from Full
+  to Hidden, and where the layer in hand is not Things the thing is then
+  not drawn. Letting go still moves it. A press could no longer select
+  it, since what is not drawn is not there to act on ([increment
+  80](0080-other-layers-full-subdued-or-hidden.md)); this move was begun
+  while it was drawn.
+- **Found and left as it is,** each from before this increment. Undo
+  pressed in the middle of a stroke, with the button held, takes back
+  the cells painted so far, and the rest of the stroke is then a step of
+  its own whose line in History counts the cells taken back as well:
+  "Painted 4 cells" where two were painted. Nothing is painted twice or
+  lost. With an anchor's name typed and not saved, a click on an NPC, a
+  portal, an ambient sound or the player's start brings the question,
+  and Cancel then leaves that thing selected beside the anchor, where
+  one thing is selected at a time
+  ([increment 65](0065-select-then-inspect.md)); cells are let go
+  there, by this increment. And a line in History that shows an anchor
+  on another floor goes to that floor first: the question still comes,
+  but what was typed is lost by then, and Cancel leaves nothing
+  selected.
+- **In the code:** comments alone, on `clearSelection` in
+  `editor/views/mapview/select.go` and on `syncAnchorField` in
+  `mapview.go`.
+- **Verified by**
+  `TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag`, now also with
+  a box let go in a frame that moves the map; and
+  `TestMovingTheMapAboutBeginsOverTheMap`. Six faults were put back in
+  the code in turn and a test failed with each: the cell worked out
+  before the map is moved, which now fails for the box and for the
+  thing; moving the map about begun wherever the pointer is, stopped
+  where the pointer leaves the map, thrown across as the pointer comes
+  onto the map, and never begun; and the end of the frame not letting go
+  under the question.
 
 ## Not in this increment
 

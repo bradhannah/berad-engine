@@ -1492,8 +1492,9 @@ func (s *State) selectAnchor(anchorID ids.ULID) {
 
 // syncAnchorField keeps the name field showing the selected anchor, and drops
 // the selection if the anchor is gone. The guard has already asked about an
-// unsaved name where a press or a line in History moved the selection; what
-// Escape or another floor let go of comes here unasked (clearSelection).
+// unsaved name where a press, a choice from a cell's menu or a line in
+// History moved the selection; what Escape or another floor let go of comes
+// here unasked (clearSelection).
 func (s *State) syncAnchorField(floorData *floor.Floor) {
 	if s.anchor != s.named {
 		s.nameField.Field.Revert()

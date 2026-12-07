@@ -146,12 +146,13 @@ func (s *State) portalNamed(portalID ids.ULID) string {
 	return leads.anchor
 }
 
-// clearSelection selects nothing. Where a press on the map does it, or a
-// line in History that shows something else, an unsaved anchor name is
-// asked about before the inspector leaves it, as when another anchor is
-// selected (guardAnchor). Escape is not asked about, and nor is another
-// floor, which lets go of what is selected itself: the name typed is then
-// lost, which increment 82 found and left as it is.
+// clearSelection selects nothing: alone, or before something else is
+// selected. Where a press on the map, a choice from a cell's menu or a
+// line in History has it called, an unsaved anchor name is asked about
+// before the inspector leaves it (guardAnchor). Where Escape has, it is
+// not; nor is it asked about by another floor, which lets go of what is
+// selected itself. The name typed is then lost, which increment 82 found
+// and left as it is.
 func (s *State) clearSelection() {
 	s.selected, s.anchor, s.placement = nil, ids.ULID{}, ids.ULID{}
 	s.sound, s.portal, s.startPicked, s.cells = ids.ULID{}, ids.ULID{}, false, nil

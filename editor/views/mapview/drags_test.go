@@ -216,8 +216,12 @@ func TestAStrokeEndsWithItsButton(t *testing.T) {
 // it does with the map still. A stroke is over, a box is selected, a thing
 // is moved to the cell it was let go over and an edge resizes the floor.
 // The map really moves, two cells across and one down, and the pointer
-// with it, so that each drag ends on the cell the pointer has brought
-// along and not on the one that was under that place before. Nothing of
+// with it, so each drag ends on the cell it was over, which the pointer
+// has brought along. Where the middle button moves the map in the very
+// frame the main button is let go in, the place of the pointer and the
+// place of the map are both new in that frame: a box and a thing are let
+// go in such a frame, and end on the cell under the pointer and not on the
+// one that was under that place before the map moved. Nothing of
 // the drag is left for the next press to carry on: a press with the map
 // still being moved about, then the bar let go with the button held and
 // the pointer moved on, paints nothing, selects nothing more and resizes
@@ -305,6 +309,23 @@ func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	if got := f.status(); got != "Selected 4 cells" || f.state.Drag() != "" {
 		t.Fatalf("the button seen to be up while the map is moved about selects the box: %q, %q", got, f.state.Drag())
 	}
+	// The middle button moves the map in the very frame the main button is
+	// let go in: the box reaches to the cell the pointer has brought along,
+	// and not two cells further across and one further down, to the cell
+	// that was under that place before the map moved.
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:9,9")
+	lifted := pointer(f.at("cell:9,9"), false, true, false)
+	lifted.PanDown = true
+	f.frame(lifted)
+	lifted.Cursor = lifted.Cursor.Add(by)
+	lifted.Down, lifted.Released = false, true
+	f.frame(lifted)
+	if got := f.status(); !f.has("cells-box=8,7:9,9") || got != "Selected 6 cells" || f.at("cell:9,9") != lifted.Cursor {
+		t.Errorf("the button let go in a frame that moves the map selects the box up to the cell it is over: %q, %v",
+			got, f.has("cells-box=8,7:9,9"))
+	}
+	f.frame(pointer(lifted.Cursor, false, false, false))
 
 	moves := func() []floor.Anchor {
 		t.Helper()
@@ -545,9 +566,12 @@ func TestAQuestionEndsTheDragOfAnEdge(t *testing.T) {
 // of paint, and an edge of the floor. The tab is asked to close in the
 // middle of the drag, as its key asks it with the button held, and the
 // question about the name comes. The drag ends there: nothing is being
-// dragged under the question, and once it is closed by its key and the
-// pointer has moved on, nothing more is painted and the floor is not
-// resized.
+// dragged under the question. That is the check that fails where the end
+// of the frame does not let go while the question is up, since the frame
+// that closes the question lets go in any case. Once the question is
+// closed by its key and the pointer has moved on, nothing more is painted
+// and the floor is not resized, as a drag that outlived the question
+// would paint or resize.
 func TestClosingInTheMiddleOfADragAsksAndEndsIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
