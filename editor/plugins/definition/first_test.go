@@ -237,3 +237,22 @@ func TestPickupsMoveToTheLayerOfThings(t *testing.T) {
 		t.Fatalf("a second run changes nothing: %+v", again)
 	}
 }
+
+// TestPickupsMoveByTheBuiltInsWithNoDefinitions settles a project that has
+// no definitions at all, which a game and the editor's views read by the
+// built-in stand-ins: its pickup moves by those too, so the editor and a
+// game hold the same floor.
+func TestPickupsMoveByTheBuiltInsWithNoDefinitions(t *testing.T) {
+	t.Parallel()
+	project := before(t)
+	if settled := settle(t, project); len(settled.Change) != 1 {
+		t.Fatalf("the floor changes: %+v", settled)
+	}
+	level := project[id(1)].(*tilefloor.Document).Floor
+	top, _ := level.Top(2, 1)       //nolint:errcheck // On the floor.
+	pickup, _ := level.Pickup(2, 1) //nolint:errcheck // On the floor.
+	wall, _ := level.Top(1, 1)      //nolint:errcheck // On the floor.
+	if top != "" || pickup != "pickup.small" || wall != "wall" {
+		t.Fatalf("the pickup moved and the wall stayed: top %q, pickup %q, wall %q", top, pickup, wall)
+	}
+}

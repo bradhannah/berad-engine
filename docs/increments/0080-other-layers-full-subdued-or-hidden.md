@@ -74,7 +74,8 @@ Chosen while building, for its author to check:
   The press is refused: "Ground 1 is hidden. Open its eye in the list of
   layers to change it".
 - **What is selected stays selected when its layer is then hidden,** and
-  its outline is still drawn.
+  its outline is still drawn. Its keys and the buttons of its inspector
+  still act on it, since the outline shows what they act on.
 - **Every layer is shown in a Preview, while the Map follows a game, and
   while a place is picked on it for a workflow,** and the Map is as it was
   set when that ends.
@@ -162,6 +163,41 @@ Not in a pull request yet.
   stops, and a launched game shows the grass. The walks that take a layer
   in hand by a click pass with the line it now says. The whole real-window
   suite has not been run: it waits for its author's word.
+
+## Put right after a review of the build
+
+Increments 78 to 81 were reviewed together on 2026-12-06, once the four
+were built and before their author had tried them: see
+[increment 78](0078-a-floors-cells-in-layers.md). Two faults were this
+increment's. Where these differ from what is said above, these hold.
+
+- **What the Map remembers of a layer goes with the layer.** An eye that
+  is shut and a layer's paint are kept by the layer's ID, and a layer
+  added later takes the first free ID
+  ([increment 81](0081-layers-a-place-in-the-project-window.md)). So a
+  layer deleted with its eye shut left the next layer made hidden from
+  the start, with the paint of the one before. Both now go when the layer
+  leaves the project's list.
+- **The switch says when it waits.** In a Preview, while the Map follows
+  a preview in another view and while a place is picked on it, every
+  layer is drawn in full whatever the switch says. H and the switch's
+  buttons said then that the others were drawn pale or left out, which
+  they were not. They now say, as: "Other layers: Subdued. Every layer is
+  drawn in full until the Preview ends; then all but Ground 1 are drawn
+  pale", and for Hidden "…; then Ground 1 is drawn alone". The other two
+  waits read "until the preview in another view ends" and "until picking
+  ends". Full says what it always did.
+- **In the code:** `useLayers` in `editor/views/mapview/layers.go`;
+  `everythingUntil` and `setOthers` in `others.go`.
+- **Verified by** `TestWhatTheMapKeepsOfALayerGoesWithIt` and
+  `TestTheSwitchSaysWhenItWaits`, each seen to fail with its fix taken
+  out.
+- **Found and left as it is, for its author to say:** a thing or a wall
+  that stays selected when its layer is hidden can still be deleted,
+  moved and changed, as chosen above. The review asked whether a layer
+  that is not drawn should refuse those too. And a press on the layer in
+  hand whose eye is shut is not refused during a Preview, when every
+  layer is drawn; that follows from the rule and has no test of its own.
 
 ## Not in this increment
 

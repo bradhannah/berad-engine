@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
@@ -93,15 +95,18 @@ func (s *State) layerName(layer string) string {
 	return layer
 }
 
-// isNPC reports whether a paint of the layer of things is an NPC: an ID
-// that no definition has.
+// isNPC reports whether a paint of the layer of things is an NPC: the ID
+// of one the project lists. A pickup of its author's own is known by its
+// document's ID too, so an ID alone does not say; and one that was deleted
+// is neither, so the layer is given another paint (keepPaint).
 func (s *State) isNPC(chosen string) bool {
-	if _, err := ids.Parse(chosen); err != nil {
+	npcID, err := ids.Parse(chosen)
+	if err != nil {
 		return false
 	}
-	_, defined := s.kinds.Lookup(chosen)
+	entry, listed := s.names.Entry(npcID)
 
-	return !defined
+	return listed && entry.Format == npc.FormatName
 }
 
 // brush returns what a press on the map does now.
@@ -153,11 +158,37 @@ func (s *State) onThings() bool {
 	return s.tool == ToolPaint && s.holds(s.layer) == floor.HoldsThings
 }
 
+// useLayers takes the project's list of layers. While the window cannot
+// read it, the Map keeps the list it had, so a layer in hand is not
+// dropped for a gap of a moment. What the Map remembers of a layer goes
+// when the layer does: a layer made later may be given the ID a deleted
+// one had, and it starts with its eye open and no paint of the other's.
+func (s *State) useLayers(docs frame.Docs) {
+	layers, held := kinds.LayersHeld(docs)
+	if !held && s.layersHeld {
+		return
+	}
+	s.layers, s.layersHeld = layers, held
+	s.keepLayer()
+	if !held {
+		return
+	}
+	gone := func(layer string) bool {
+		_, _, found := layers.Find(layer)
+
+		return !found
+	}
+	maps.DeleteFunc(s.paints, func(layer, _ string) bool { return gone(layer) })
+	maps.DeleteFunc(s.unseen, func(layer string, _ bool) bool { return gone(layer) })
+}
+
 // keepLayer keeps a layer the project lists in hand: the first ground layer
-// when the one in hand is gone.
+// when the one in hand is gone. A stroke in progress ends there, so it is
+// not carried on to a layer its author did not take.
 func (s *State) keepLayer() {
 	if _, _, found := s.layers.Find(s.layer); !found {
 		s.layer = floor.LayerGround
+		s.stroke.active = false
 	}
 }
 

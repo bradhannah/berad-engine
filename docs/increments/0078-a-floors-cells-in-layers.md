@@ -138,7 +138,8 @@ Found while building:
   window arrives with the Map's tools.
 - **An edit journalled by an editor built before, and not yet saved, that
   put a pickup where walls stand** replays after the step that moves
-  pickups, so that pickup is moved at the next open and not this one.
+  pickups, so that pickup is moved at the next open and not this one. Put
+  right after a review of the build: see below.
 
 ## Steps
 
@@ -181,7 +182,7 @@ Not in a pull request yet.
 - **Walking:** `Standable` in `engine/play/play.go`. Verified by
   `TestTheGroundOnTopIsTheOneWalkedOn`.
 - **Pickups move:** `settlePickups` in
-  `editor/plugins/definition/pickups.go`, and `load.layers` in
+  `editor/plugins/definition/pickups.go`, and the loader's `layers` in
   `engine/gameload/gameload.go` for a game. Verified by
   `TestPickupsMoveToTheLayerOfThings` and `TestLoadReadsTheProjectsLayers`.
 - **Both painters:** `drawCell`, `drawGround` and `drawEdged` in
@@ -226,6 +227,58 @@ Not in a pull request yet.
   deadline; it passed three times alone and in the next whole run. This may
   be the failure increment 77 could not name. The whole real-window suite
   has not been run: it waits for its author's word.
+
+## Put right after a review of the build
+
+Increments 78 to 81 were reviewed together on 2026-12-06, once the four
+were built and before their author had tried them: the code was read
+against these documents, and each fault found was confirmed before it was
+put right. Three were this increment's. Where these differ from what is
+said above, these hold.
+
+- **An older journal is replayed as its editor meant it.** A project that
+  an editor from before layers left without saving keeps its edits in the
+  journal, and that editor kept a pickup where walls stand. Replayed as
+  they were, after the step that had already moved the pickups away, a
+  pickup rubbed out or a wall painted over one left the pickup lying
+  there, and a pickup painted then stayed where walls stand until the
+  next open. Now each entry of the journal says which editor wrote it:
+  this build writes version 2. A paint of version 1 that puts something
+  where walls stand clears the cell's pickup first, as it did then, and
+  the step that moves pickups runs again once the older entries are
+  replayed and before any newer one. So what claim 5 says of edits
+  journalled before holds for a pickup too.
+- **An editor from before this increment refuses a journal this one
+  wrote,** as it cannot read a floor this one saved. The builds of
+  increments 78 to 80 wrote version 1 for the few hours before this, and
+  were handed to no one: a journal one of them left unsaved is read as
+  from before layers, and would lose a pickup from a cell where a wall, a
+  door or stairs was painted after it.
+- **A project with no definitions has its pickups told by the built-in
+  stand-ins,** in the step that moves them, as a game and the editor's
+  views tell them. The step knew of no pickup in such a project, so the
+  editor left its pickups where walls stand while a game moved them.
+- **A list that may not take one more layer is handed back as it was,**
+  with why. It had been handed back with the new layer in it.
+- **In the code:** `journalVersion` in `editor/orchestrator/journal.go`;
+  `settleOlder` and the upgrade in `replayOne` in `orchestrator.go`;
+  `Upgrader` in `editor/model/model.go`; `Upgrade`, `journalledPaint` and
+  `singled` in `editor/plugins/tilefloor/tilefloor.go`; `settlePickups` in
+  `editor/plugins/definition/pickups.go`; `Added` in
+  `engine/tilefloor/layeredits.go`.
+- **Verified by** `TestAnOlderJournalIsReplayedAsItsEditorMeant`,
+  `TestAPaintFromBeforeLayersTakesThePickup`,
+  `TestPickupsMoveByTheBuiltInsWithNoDefinitions` and
+  `TestAGroundLayerIsAddedAboveAnother`. The first three were each seen to
+  fail with their fix taken out.
+- **Found and left as it is:** a floor's file edited by hand may name more
+  ground layers than a project may have, or a layer by an ID longer than
+  64 bytes, and is still read; nothing breaks, and painting on one layer
+  more of such a floor is refused. The line under the pointer says
+  whether what shows in a cell can be walked on, so a pickup that can be,
+  lying on water, reads as passable though the cell is not. And both
+  painters ask which neighbours are more of the same for every ground on
+  every frame, one drawn flat too, which makes no use of the answer.
 
 ## Not in this increment
 

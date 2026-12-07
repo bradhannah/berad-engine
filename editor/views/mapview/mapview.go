@@ -124,8 +124,8 @@ func toolListRows() []ui.Row {
 // them: what is a wall, what walls join, where stairs lead, and which
 // ground lies over which.
 func (s *State) useKinds(docs frame.Docs) {
-	s.kinds, s.layers = kinds.Of(docs), kinds.Layers(docs)
-	s.keepLayer()
+	s.kinds = kinds.Of(docs)
+	s.useLayers(docs)
 	grounds := s.layers.Grounds()
 	for _, floorID := range s.floors {
 		docs.View(floorID, func(document client.Document) {
@@ -289,8 +289,11 @@ type State struct {
 	// 71). It is taken from the window's documents each frame.
 	kinds *tiles.Set
 	// layers is the project's layers, top first, which the zone's floors
-	// are drawn by (increment 78).
-	layers floor.Layers
+	// are drawn by (increment 78). layersHeld says the list is the
+	// project's own, not the layers every project starts with, which
+	// stand in until the project's have come.
+	layers     floor.Layers
+	layersHeld bool
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
 	left int
@@ -353,7 +356,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
 		toolList: ui.NewList("tools", ""), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
-		layers:    floor.StartingLayers(),
+		layers: floor.StartingLayers(), layersHeld: false,
 		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
@@ -1205,7 +1208,8 @@ func (s *State) panAndZoom(input *ui.Input, grid image.Rectangle) {
 // and otherwise a press paints the layer's cells, adds an anchor or places
 // an NPC, as the layer's paint says.
 func (s *State) updateBrush(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
-	if s.takes(input, ctx, floorData, cell, onFloor) || s.pressesHidden(input, ctx, onFloor) {
+	if s.takes(input, ctx, floorData, cell, onFloor) || s.pressesHidden(input, ctx, onFloor) ||
+		s.pressesUnpainted(input, ctx, onFloor) {
 		return
 	}
 	switch s.brush() {
@@ -1266,7 +1270,9 @@ func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) 
 		}
 		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
 		painted++
-		if grounds && !floorData.ShowsOwnGround(cell.X, cell.Y) {
+		// A ground painted under a wall shows nowhere; one rubbed out
+		// there is not hidden, it is gone.
+		if grounds && tile != "" && !floorData.ShowsOwnGround(cell.X, cell.Y) {
 			s.stroke.under++
 		}
 	}

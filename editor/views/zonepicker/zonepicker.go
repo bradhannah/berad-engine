@@ -244,7 +244,7 @@ func (p *Picker) pick() (Zone, bool) {
 
 	return Zone{
 		ID: ids.ULID{}, Name: "", Folder: "", Tags: nil, Floors: nil, Size: image.Pt(0, 0), Living: nil, Places: nil,
-		Notes: "", Ground: nil, Drawn: 0, Refused: "",
+		Notes: "", Ground: nil, Drawn: 0, Grounds: "", Refused: "",
 	}, false
 }
 

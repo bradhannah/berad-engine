@@ -33,13 +33,14 @@ const (
 )
 
 // looks keeps each zone's ground floor drawn a pixel a cell, until the
-// floor changes.
+// floor changes or the order of the project's ground layers does.
 type looks struct {
 	drawn map[ids.ULID]drawnFloor
 }
 
 type drawnFloor struct {
 	revision uint64
+	grounds  string
 	image    *ebiten.Image
 }
 
@@ -51,7 +52,7 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 	if each.Ground == nil {
 		return nil
 	}
-	if kept, ok := l.drawn[each.ID]; ok && kept.revision == each.Drawn {
+	if kept, ok := l.drawn[each.ID]; ok && kept.revision == each.Drawn && kept.grounds == each.Grounds {
 		return kept.image
 	}
 	bounds := each.Ground.Bounds()
@@ -71,7 +72,7 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 	if kept, ok := l.drawn[each.ID]; ok {
 		kept.image.Deallocate()
 	}
-	l.drawn[each.ID] = drawnFloor{revision: each.Drawn, image: drawn}
+	l.drawn[each.ID] = drawnFloor{revision: each.Drawn, grounds: each.Grounds, image: drawn}
 
 	return drawn
 }

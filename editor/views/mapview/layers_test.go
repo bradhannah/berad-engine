@@ -2,12 +2,18 @@ package mapview_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/bradhannah/berad-engine/editor/client"
+	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
+	"github.com/bradhannah/berad-engine/editor/ui"
+	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
+	"github.com/bradhannah/berad-engine/editor/views/mapview"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
 // groundTwo is the ID of the second ground layer a project starts with.
@@ -246,5 +252,156 @@ func TestTheMapFollowsTheProjectsLayers(t *testing.T) {
 	set(layers.Layers.Without(floor.SecondGround))
 	if !f.has("layer=ground") || len(f.state.LayerNames()) != 4 {
 		t.Fatalf("with the layer in hand deleted the first ground layer is in hand: %q", f.state.LayerNames())
+	}
+}
+
+// TestWhatTheMapKeepsOfALayerGoesWithIt deletes a ground layer the Map
+// had a paint and a shut eye for, and adds a ground layer after, which is
+// given the ID the deleted one had: the new layer starts with its eye open
+// and the first paint of its list, not what the Map kept of the other.
+// While the window cannot read the project's layers, the Map keeps the
+// list it had, with the layer in hand.
+func TestWhatTheMapKeepsOfALayerGoesWithIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	set := func(next floor.Layers, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers.Layers = next
+		f.draw()
+	}
+	added, made, err := layers.Layers.Added(floor.SecondGround)
+	set(added, err)
+	f.press("layer:"+made.ID, false)
+	f.keys("3")
+	f.click("eye:" + made.ID)
+	if !f.has("paint-of="+made.ID+":Road") || !f.has("drawn="+made.ID+":hidden") || !f.has("layer="+made.ID) {
+		t.Fatal("the new layer is in hand with Road, its eye shut")
+	}
+	f.docs.Remove(floor.LayersID())
+	f.draw()
+	if !f.has("layer="+made.ID) || len(f.state.LayerNames()) != 5 {
+		t.Fatalf("while the layers cannot be read the Map keeps the list it had: %q", f.state.LayerNames())
+	}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	set(layers.Layers.Without(made.ID))
+	again, remade, err := layers.Layers.Added(floor.SecondGround)
+	set(again, err)
+	if remade.ID != made.ID {
+		t.Fatalf("the layer made after is given the ID the deleted one had: %q, want %q", remade.ID, made.ID)
+	}
+	if !f.has("drawn="+made.ID+":full") || !f.has("paint-of="+made.ID+":Grass") {
+		t.Fatal("it starts with its eye open and the first paint of its list")
+	}
+}
+
+// TestAStrokeEndsWhenItsLayerIsDeleted deletes the layer in hand, as
+// another window may, while a stroke is being drawn on it: the stroke ends
+// there, and nothing is painted on the layer the hand moves to.
+func TestAStrokeEndsWhenItsLayerIsDeleted(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	added, made, err := layers.Layers.Added(floor.SecondGround)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers.Layers = added
+	f.draw()
+	f.keys("3")
+	f.press("layer:"+made.ID, false)
+	f.keys("4")
+	if !f.has("paint-of=ground:Road") || !f.has("paint-of="+made.ID+":Water") {
+		t.Fatal("the first ground layer has road for its paint, and the new layer water")
+	}
+	f.press("cell:8,8", false)
+	if cells := paints(t, f.requests); len(cells) != 1 || cells[0].Layer != made.ID {
+		t.Fatalf("the stroke starts on the layer in hand: %+v", cells)
+	}
+	layers.Layers = floor.StartingLayers()
+	f.draw()
+	f.hold("cell:11,8")
+	f.release("cell:11,8")
+	if cells := paints(t, f.requests); len(cells) != 1 || !f.has("layer=ground") {
+		t.Fatalf("the stroke is not carried on to another layer: %+v", cells)
+	}
+}
+
+// TestAPressWithNoPaintIsRefused presses on the floor with a layer in hand
+// that has nothing to paint with: its definitions are listed by the
+// project and have not come to the window yet. Painting with nothing would
+// rub the cell out, so the press is refused and says why. No ground at all
+// is a paint a ground layer may have, and paints.
+func TestAPressWithNoPaintIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.docs.Put(project.IndexID(), "Project", project.NewIndex([]project.Entry{
+		{ID: zoneID, Name: "Town", Format: "zone"}, {ID: groundID, Name: "Ground", Format: floor.FormatName},
+		{ID: upperID, Name: "Upper", Format: floor.FormatName},
+		{ID: frametest.ID(70), Name: "Moss", Format: tiles.FormatName},
+	}))
+	theme, err := ui.NewTheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(theme.Close)
+	f.state = mapview.New(frametest.ID(98), zoneID, theme)
+	f.state.Start(f.ctx)
+	snapshot := zoneID
+	f.state.Changed(client.Update{Snapshot: &snapshot}, f.ctx)
+	f.keys()
+	f.press("layer:"+groundTwo, false)
+	f.click("cell:9,8")
+	if cells := paints(t, f.requests); len(cells) != 0 ||
+		f.status() != "Refused: Ground 2 has nothing to paint with yet. "+
+			"Choose a paint on the left, or make one with + New…" {
+		t.Fatalf("a press with no paint is refused: %+v %q", cells, f.status())
+	}
+
+	settled := newFixture(t)
+	withWaterOnGroundTwo(t, settled)
+	settled.press("layer:"+groundTwo, false)
+	_, names := settled.state.TileChips()
+	settled.keys(strconv.Itoa(slices.Index(names, "Unassigned") + 1))
+	settled.click("cell:8,8")
+	want := tilefloor.Cell{Col: 8, Row: 8, Layer: groundTwo, Tile: ""}
+	if cells := paints(t, settled.requests); len(cells) != 1 || cells[0] != want {
+		t.Fatalf("no ground at all is a paint, and paints: %+v", cells)
+	}
+}
+
+// TestAThingThatIsDeletedLeavesTheHand deletes the NPC the layer of
+// things has in hand, as another window may: the layer is given the first
+// of its pickups instead, so a click paints that and does not ask for an
+// NPC that will never load. So it is for a pickup of the project's own,
+// which floors know by its document's ID as they do an NPC.
+func TestAThingThatIsDeletedLeavesTheHand(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withClerk(f)
+	f.press("layer:things", false)
+	f.click("npc:Ada Clerk")
+	if !f.has("paint-of=things:Ada Clerk") {
+		t.Fatal("the clerk is in hand")
+	}
+	f.docs.Remove(clerkID)
+	f.docs.Put(project.IndexID(), "Project", project.NewIndex([]project.Entry{
+		{ID: zoneID, Name: "Town", Format: "zone"}, {ID: groundID, Name: "Ground", Format: floor.FormatName},
+		{ID: upperID, Name: "Upper", Format: floor.FormatName},
+	}))
+	f.keys()
+	if !f.has("paint-of=things:Small pickup") {
+		t.Fatal("with the NPC deleted, the layer of things has its first pickup in hand")
+	}
+	f.click("cell:9,8")
+	want := tilefloor.Cell{Col: 9, Row: 8, Layer: tilefloor.LayerThings, Tile: "pickup.small"}
+	if cells := paints(t, f.requests); len(cells) != 1 || cells[0] != want ||
+		strings.Contains(f.status(), "has not loaded") {
+		t.Fatalf("a click paints the pickup in hand: %+v %q", cells, f.status())
 	}
 }

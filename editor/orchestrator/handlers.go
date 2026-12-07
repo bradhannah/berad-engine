@@ -188,10 +188,8 @@ func (o *Orchestrator) applyEdit(
 	if err != nil {
 		return appliedEdit{}, fmt.Errorf("%s refused: %w", editName, err)
 	}
-	if remover, ok := kind.(model.Remover); ok {
-		if err := o.checkRemoval(documentID, entry.document, remover, args); err != nil {
-			return appliedEdit{}, fmt.Errorf("%s refused: %w", editName, err)
-		}
+	if err := o.refuses(documentID, entry.document, kind, args); err != nil {
+		return appliedEdit{}, fmt.Errorf("%s refused: %w", editName, err)
 	}
 	applied, err := kind.Apply(entry.document, args)
 	if err != nil {
@@ -294,7 +292,7 @@ func (o *Orchestrator) undo(from *window, request uint64) {
 
 		return
 	}
-	if err := o.refusedRemoval(candidate.actions, true); err != nil {
+	if err := o.refusedStep(candidate.actions, true); err != nil {
 		o.history.pushUndo(from.group, candidate)
 		o.reply(from, request, err.Error())
 
@@ -335,7 +333,7 @@ func (o *Orchestrator) redo(from *window, request uint64) {
 
 		return
 	}
-	if err := o.refusedRemoval(candidate.actions, false); err != nil {
+	if err := o.refusedStep(candidate.actions, false); err != nil {
 		o.history.pushRedo(from.group, candidate)
 		o.reply(from, request, err.Error())
 

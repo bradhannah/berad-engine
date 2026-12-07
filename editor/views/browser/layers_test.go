@@ -2,6 +2,7 @@ package browser_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -250,5 +251,151 @@ func TestTheMapAsksForTheLayersPlace(t *testing.T) {
 	}
 	if got := f.status(); got != "The project's layers. A change here is on every floor" {
 		t.Fatalf("the status bar says where this is: %q", got)
+	}
+}
+
+// TestALayersChangeNamesTheListItWasMadeFrom sets the list of layers from
+// the list this window holds, and says so in the edit, so the project can
+// refuse a change made from a list another window has since changed. That
+// refusal is said in plain words, and the name typed is kept to try again.
+func TestALayersChangeNamesTheListItWasMadeFrom(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withLayers(f)
+	held := floor.StartingLayers().Listed
+	f.click("row:Ground 2", false)
+	f.click("ui:name", false)
+	f.keys("Cmd+A")
+	f.typeText("Water")
+	f.keys("Enter")
+	sent := f.requests.Of(tilefloor.LayersEdit)
+	var args tilefloor.LayersArgs
+	if len(sent) != 1 || sent[0].Decode(&args) != nil || !slices.Equal(args.Was, held) || args.Listed[2].Name != "Water" {
+		t.Fatalf("the change names the list it was made from: %+v", args)
+	}
+	sent[0].Done(protocol.Result{
+		OK: false, Reason: "floor-layer.set refused: invalid arguments: " + tilefloor.ErrLayersChanged.Error(),
+		Revision: 0, Created: ids.ULID{}, Item: "", Said: "", Touched: protocol.Untouched(),
+	}, client.ErrRejected)
+	want := "Refused: The layers were changed in another window meanwhile, so nothing was done. Try again"
+	if got := f.status(); got != want || f.state.Unsaved(f.ctx.Docs) != 1 {
+		t.Fatalf("a change from a list since changed says so and keeps what was typed: %q", got)
+	}
+	f.click("ui:layer-up", false)
+	f.click("ui:layer-add", false)
+	for _, each := range f.requests.Of(tilefloor.LayersEdit)[1:] {
+		if each.Decode(&args) != nil || !slices.Equal(args.Was, held) {
+			t.Fatalf("a move and an add name the list they were made from too: %+v", args)
+		}
+	}
+}
+
+// TestALayersNameIsRefusedInItsOwnWords refuses a name for what is wrong
+// with it: one another layer has, whatever the case of its letters, and
+// one too long to keep.
+func TestALayersNameIsRefusedInItsOwnWords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withLayers(f)
+	f.click("row:Ground 2", false)
+	for typed, want := range map[string]string{
+		"GROUND 1":               "Refused: Another layer is already called “GROUND 1”",
+		strings.Repeat("é", 150): "Refused: That name is too long for a layer. Shorten it and save again",
+	} {
+		f.click("ui:name", false)
+		f.keys("Cmd+A")
+		f.typeText(typed)
+		f.keys("Enter")
+		if got := f.status(); got != want || len(f.requests.Of(tilefloor.LayersEdit)) != 0 {
+			t.Fatalf("%q is refused with %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// TestADeleteThatAnswersLateLeavesTheSelection deletes a layer whose name
+// was typed and not saved, and selects another row before the project
+// answers. The typed name went with the unsaved-changes question when the
+// selection moved; the delete then goes through without moving the
+// selection again. A second press answered after the layer is gone does
+// and says nothing.
+func TestADeleteThatAnswersLateLeavesTheSelection(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := withLayers(f)
+	f.click("row:Ground 2", false)
+	f.click("ui:delete", false)
+	f.click("ui:delete", false)
+	first, second := len(f.requests.Uses)-2, len(f.requests.Uses)-1
+	f.click("row:Things", false)
+	f.requests.Uses[first](nil, nil)
+	layersSet(f, layers)
+	if row, selected := f.state.SelectedRow(f.ctx.Docs); !selected || row.Label != "Things" {
+		t.Fatalf("a delete answered late leaves the selection where its author put it: %+v", row)
+	}
+	said := f.status()
+	f.requests.Uses[second](nil, nil)
+	if got := f.status(); got != said || len(f.requests.Of(tilefloor.LayersEdit)) != 1 {
+		t.Fatalf("a second press answered once the layer is gone does nothing: %q", got)
+	}
+}
+
+// TestANameTypedForADeletedLayerGoesWithIt types a layer's name and
+// deletes the layer without saving: the name goes with the layer, so
+// nothing is left to ask about. A layer deleted in another window while
+// its name was typed says so when the name is saved, and drops it.
+func TestANameTypedForADeletedLayerGoesWithIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := withLayers(f)
+	f.click("row:Ground 2", false)
+	f.click("ui:name", false)
+	f.keys("Cmd+A")
+	f.typeText("Water")
+	f.click("ui:delete", false)
+	f.requests.Uses[len(f.requests.Uses)-1](nil, nil)
+	layersSet(f, layers)
+	f.keys()
+	if f.state.Unsaved(f.ctx.Docs) != 0 || f.state.DialogLines() != nil || !f.has("place=Layers") {
+		t.Fatalf("the typed name goes with the layer, and nothing is asked: %v", f.state.DialogLines())
+	}
+
+	layers.Layers = floor.StartingLayers()
+	f.click("row:Ground 2", false)
+	f.click("ui:name", false)
+	f.keys("Cmd+A")
+	f.typeText("Water")
+	without, err := layers.Layers.Without(floor.SecondGround)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers.Layers = without
+	f.keys("Enter")
+	if got := f.status(); got != "Refused: That layer was deleted, so its name was not saved" ||
+		f.state.Unsaved(f.ctx.Docs) != 0 || len(f.requests.Of(tilefloor.LayersEdit)) != 1 {
+		t.Fatalf("a name for a layer deleted elsewhere says so and is dropped: %q", got)
+	}
+}
+
+// TestAFloorsSmallMapFollowsTheLayersOrder draws a floor's card, which
+// shows in each cell the ground that counts there: when the order of the
+// project's ground layers changes, the small map is drawn again though the
+// floor itself has not changed, and is kept while neither has.
+func TestAFloorsSmallMapFollowsTheLayersOrder(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs().Put(floor.LayersID(), floor.LayersName, layers)
+	first, drawn := f.state.FloorMap(f.ctx.Docs, floorID)
+	again, _ := f.state.FloorMap(f.ctx.Docs, floorID)
+	if !drawn || first != again {
+		t.Fatal("a floor's small map is kept while nothing changes")
+	}
+	moved, err := layers.Layers.Moved(floor.LayerGround, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers.Layers = moved
+	if redrawn, _ := f.state.FloorMap(f.ctx.Docs, floorID); redrawn == first {
+		t.Fatal("with the ground layers in another order the small map is drawn again")
 	}
 }

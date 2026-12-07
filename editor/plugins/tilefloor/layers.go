@@ -2,6 +2,7 @@ package tilefloor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -36,6 +37,14 @@ func (d *LayersDocument) Clone() model.Document {
 	return &LayersDocument{Layers: floor.Layers{Listed: slices.Clone(d.Layers.Listed)}}
 }
 
+// Holds reports whether the list has a layer with an ID, as a floor's
+// cells name it.
+func (d *LayersDocument) Holds(item string) bool {
+	_, _, found := d.Layers.Find(item)
+
+	return found
+}
+
 // DecodeLayers reads a saved list of layers.
 //
 //nolint:ireturn // Decoders return the polymorphic model.Document.
@@ -60,9 +69,19 @@ const LayerItemPrefix = "layer:"
 // layersItem is what an edit to the list touches.
 const layersItem = "layers"
 
+// ErrLayersChanged reports a change made from a list of layers that is no
+// longer the project's.
+var ErrLayersChanged = errors.New("the layers were changed meanwhile, so nothing was done; try again")
+
 // LayersArgs is the whole list of layers, top first.
 type LayersArgs struct {
 	Listed []floor.Layer `json:"listed"`
+	// Was is the list the change was made from. Where it is given, the
+	// edit is refused if the project's list is no longer that one, so a
+	// change made from a list another window has since changed does not
+	// write over that window's. An undo leaves it out: a step that another
+	// window has written over is refused before it is tried.
+	Was []floor.Layer `json:"was,omitempty"`
 }
 
 // SetLayers is the edit kind that sets a project's list of layers.
@@ -109,11 +128,14 @@ func (SetLayers) Apply(document model.Document, args json.RawMessage) (model.App
 	if err != nil {
 		return none, err
 	}
+	if set.Was != nil && !slices.Equal(set.Was, target.Layers.Listed) {
+		return none, fmt.Errorf("%w: %w", model.ErrArgs, ErrLayersChanged)
+	}
 	next := floor.Layers{Listed: slices.Clone(set.Listed)}
 	if err := next.Validate(); err != nil {
 		return none, fmt.Errorf("%w: %w", model.ErrArgs, err)
 	}
-	inverse, err := encodeArgs(LayersArgs{Listed: slices.Clone(target.Layers.Listed)})
+	inverse, err := encodeArgs(LayersArgs{Listed: slices.Clone(target.Layers.Listed), Was: nil})
 	if err != nil {
 		return none, err
 	}

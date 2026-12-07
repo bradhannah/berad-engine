@@ -3,6 +3,7 @@ package browser
 import (
 	"encoding/json"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -297,9 +298,12 @@ func (s *State) updateLayers(input *ui.Input, ctx *frame.Context) {
 }
 
 // setLayers sends the whole list as one step, said in its own words; done
-// runs once it is set and failed when it is refused.
-func (s *State) setLayers(ctx *frame.Context, next floor.Layers, says string, done, failed func()) {
-	data, err := json.Marshal(tilefloor.LayersArgs{Listed: next.Listed})
+// runs once it is set and failed when it is refused. The step names the
+// list it was made from, the one this window holds: where another window
+// has changed the layers meanwhile it is refused, and says so, so one
+// window's change is never written over by another's.
+func (s *State) setLayers(ctx *frame.Context, was, next floor.Layers, says string, done, failed func()) {
+	data, err := json.Marshal(tilefloor.LayersArgs{Listed: next.Listed, Was: was.Listed})
 	if err != nil {
 		ctx.Frame.Status(err.Error())
 
@@ -309,16 +313,20 @@ func (s *State) setLayers(ctx *frame.Context, next floor.Layers, says string, do
 		Document: floor.LayersID(), Edit: tilefloor.LayersEdit, Gesture: "", Args: data, Says: says,
 	}
 	ctx.Requests.Command(command, func(result protocol.Result, err error) {
-		if err != nil {
-			ctx.Frame.Report("")(result, err)
-			if failed != nil {
-				failed()
-			}
+		switch {
+		case err == nil:
+			s.layers.since = layersAsked
+			done()
 
 			return
+		case strings.Contains(result.Reason, tilefloor.ErrLayersChanged.Error()):
+			ctx.Frame.Refuse("The layers were changed in another window meanwhile, so nothing was done. Try again")
+		default:
+			ctx.Frame.Report("")(result, err)
 		}
-		s.layers.since = layersAsked
-		done()
+		if failed != nil {
+			failed()
+		}
 	})
 }
 
@@ -334,7 +342,7 @@ func (s *State) addLayer(ctx *frame.Context, layers floor.Layers, selected floor
 	}
 	_, place, _ := next.Find(made.ID)
 	under := next.Listed[place+1].Name
-	s.setLayers(ctx, next, "Added the layer "+made.Name, func() {
+	s.setLayers(ctx, layers, next, "Added the layer "+made.Name, func() {
 		s.list.Selected = layerRowPrefix + made.ID
 		ctx.Frame.Status("Added " + made.Name + " above " + under + ", on every floor")
 	}, nil)
@@ -352,9 +360,28 @@ func (s *State) moveLayer(ctx *frame.Context, layers floor.Layers, layer floor.L
 	if places > 0 {
 		says, now, beside = "Moved the layer "+layer.Name+" down", layer.Name+" is now below ", place-1
 	}
-	s.setLayers(ctx, next, says, func() {
+	s.setLayers(ctx, layers, next, says, func() {
 		ctx.Frame.Status(now + next.Listed[beside].Name + ", on every floor")
 	}, nil)
+}
+
+// whyNotNamed says why a layer may not have a name: it is empty, another
+// layer has it, whatever the case of its letters, or it is too long. For
+// anything else the refusal speaks for itself.
+func whyNotNamed(layers floor.Layers, layer floor.Layer, name string, refusal error) string {
+	taken := slices.ContainsFunc(layers.Listed, func(other floor.Layer) bool {
+		return other.ID != layer.ID && strings.EqualFold(other.Name, name)
+	})
+	switch {
+	case name == "":
+		return "A layer needs a name"
+	case taken:
+		return "Another layer is already called “" + name + "”"
+	case len(name) > floor.MaxNameLength:
+		return "That name is too long for a layer. Shorten it and save again"
+	}
+
+	return "That name cannot be used: " + refusal.Error()
 }
 
 // renameLayer saves a layer's typed name.
@@ -363,15 +390,11 @@ func (s *State) renameLayer(ctx *frame.Context, layer floor.Layer, name string) 
 	next, err := layers.Renamed(layer.ID, name)
 	if err != nil {
 		s.name.Field.Failed()
-		why := "Another layer is already called “" + name + "”"
-		if name == "" {
-			why = "A layer needs a name"
-		}
-		ctx.Frame.Refuse(why)
+		ctx.Frame.Refuse(whyNotNamed(layers, layer, name, err))
 
 		return
 	}
-	s.setLayers(ctx, next, "Renamed the layer "+layer.Name+" to "+name, func() {
+	s.setLayers(ctx, layers, next, "Renamed the layer "+layer.Name+" to "+name, func() {
 		s.focus.Set(nil)
 		ctx.Frame.Status("Renamed to “" + name + "”, on every floor")
 	}, func() { s.name.Field.Failed() })
@@ -395,6 +418,11 @@ func (s *State) deleteLayer(ctx *frame.Context, layer floor.Layer) {
 	}
 	ctx.Requests.WhereUsed(floor.LayersID(), layer.ID, func(uses []protocol.Use, err error) {
 		layers, _ := s.projectLayers(ctx.Docs)
+		if _, _, there := layers.Find(layer.ID); !there {
+			// Gone before the answer came: a second press, or another
+			// window's delete. There is nothing left to do or to say.
+			return
+		}
 		next, gone := layers.Without(layer.ID)
 		use := countLayerUses(uses)[layer.ID]
 		switch {
@@ -405,8 +433,14 @@ func (s *State) deleteLayer(ctx *frame.Context, layer floor.Layer) {
 			ctx.Frame.Refuse(layer.Name + " has " + strings.ToLower(held.usedWords(layer)) +
 				". Clear them in a map before deleting it")
 		default:
-			s.setLayers(ctx, next, "Deleted the layer "+layer.Name, func() {
-				s.list.Selected = sectionLayers
+			s.setLayers(ctx, layers, next, "Deleted the layer "+layer.Name, func() {
+				// The answer comes later than the press: the selection
+				// moves only if it is still on the layer deleted, and a
+				// name typed for that layer goes with it.
+				if row := layerRowPrefix + layer.ID; s.list.Selected == row {
+					s.name.Field.Revert()
+					s.list.Selected = sectionLayers
+				}
 				ctx.Frame.Status("Deleted the layer " + layer.Name + ". Undo brings it back")
 			}, nil)
 		}

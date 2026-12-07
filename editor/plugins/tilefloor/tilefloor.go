@@ -156,6 +156,22 @@ type PaintArgs struct {
 	Cells []Cell `json:"cells"`
 }
 
+// journalledPaint is a paint as the journal may hold it. A window sends
+// the cells alone.
+type journalledPaint struct {
+	PaintArgs
+
+	// Single marks a paint journalled by an editor from before layers
+	// (increment 78), when a cell held one thing where walls stand, a
+	// pickup among them: each cell it paints where walls stand loses the
+	// pickup it holds, as it did then. Only Upgrade sets it.
+	Single bool `json:"single,omitempty"`
+}
+
+// journalBeforeLayers is the last version of the journal's entries written
+// by an editor from before layers.
+const journalBeforeLayers = 1
+
 // Paint is the paint edit kind.
 type Paint struct{}
 
@@ -171,7 +187,7 @@ func (Paint) Apply(document model.Document, args json.RawMessage) (model.Applied
 	if err != nil {
 		return model.Applied{}, err
 	}
-	paint, err := decodeArgs[PaintArgs](args)
+	paint, err := decodeArgs[journalledPaint](args)
 	if err != nil {
 		return model.Applied{}, err
 	}
@@ -183,13 +199,17 @@ func (Paint) Apply(document model.Document, args json.RawMessage) (model.Applied
 			return model.Applied{}, fmt.Errorf("%w: (%d, %d) is outside the floor", model.ErrArgs, cell.Col, cell.Row)
 		}
 	}
-	if err := checkLayers(floorDoc.Floor, paint.Cells); err != nil {
+	cells := paint.Cells
+	if paint.Single {
+		cells = singled(paint.Cells)
+	}
+	if err := checkLayers(floorDoc.Floor, cells); err != nil {
 		return model.Applied{}, err
 	}
 
-	inverse := make([]Cell, 0, len(paint.Cells))
-	touched := make([]string, 0, len(paint.Cells))
-	for _, cell := range paint.Cells {
+	inverse := make([]Cell, 0, len(cells))
+	touched := make([]string, 0, len(cells))
+	for _, cell := range cells {
 		previous, err := floorDoc.Floor.SetOn(cell.Layer, cell.Col, cell.Row, cell.Tile)
 		if err != nil {
 			return model.Applied{}, fmt.Errorf("paint after validation: %w", err)
@@ -204,6 +224,69 @@ func (Paint) Apply(document model.Document, args json.RawMessage) (model.Applied
 	}
 
 	return model.Applied{Inverse: inverseArgs, InverseEdit: "", Touched: touched, Covers: nil}, nil
+}
+
+// singled returns a paint's cells as an editor from before layers meant
+// them: before each cell painted where walls stand its pickup is cleared,
+// since the two were one thing then.
+func singled(cells []Cell) []Cell {
+	meant := make([]Cell, 0, len(cells))
+	for _, cell := range cells {
+		if cell.Layer == LayerTop {
+			meant = append(meant, Cell{Col: cell.Col, Row: cell.Row, Layer: LayerThings, Tile: ""})
+		}
+		meant = append(meant, cell)
+	}
+
+	return meant
+}
+
+// Upgrade marks a paint journalled by an editor from before layers, so
+// that replaying it leaves the floor as that editor left it.
+func (Paint) Upgrade(args json.RawMessage, journal int) (json.RawMessage, error) {
+	if journal > journalBeforeLayers {
+		return args, nil
+	}
+	paint, err := decodeArgs[PaintArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	upgraded, err := json.Marshal(journalledPaint{PaintArgs: paint, Single: true})
+	if err != nil {
+		return nil, fmt.Errorf("upgrade paint: %w", err)
+	}
+
+	return upgraded, nil
+}
+
+// Needs names the ground layers a paint puts something on, so that
+// nothing is painted, by the edit, by an undo or by a redo, on a layer the
+// project no longer lists. A cell that is cleared needs no layer.
+func (Paint) Needs(_ model.Document, args json.RawMessage) ([]model.Reference, error) {
+	paint, err := decodeArgs[PaintArgs](args)
+	if err != nil {
+		return nil, err
+	}
+
+	return layersNeeded(paint.Cells), nil
+}
+
+// layersNeeded names, once each, the ground layers that cells put
+// something on, as a floor's references name them.
+func layersNeeded(cells []Cell) []model.Reference {
+	var needed []model.Reference
+	seen := map[string]bool{}
+	for _, cell := range cells {
+		if cell.Tile == "" || !floor.IsGroundLayer(cell.Layer) || seen[cell.Layer] {
+			continue
+		}
+		seen[cell.Layer] = true
+		needed = append(needed, model.Reference{
+			Document: floor.LayersID(), Item: cell.Layer, Label: "the layer " + cell.Layer,
+		})
+	}
+
+	return needed
 }
 
 // checkLayers reports cells a floor cannot take: one on a layer whose ID no
@@ -313,6 +396,18 @@ func (Resize) Apply(document model.Document, args json.RawMessage) (model.Applie
 		Inverse: inverseArgs, InverseEdit: "", Touched: resizeTouched(old, next, working.Rows(), inverse, resize),
 		Covers: nil,
 	}, nil
+}
+
+// Needs names the ground layers a resize puts cells back on, as an undo
+// of one that removed them does, so that nothing comes back on a layer the
+// project no longer lists.
+func (Resize) Needs(_ model.Document, args json.RawMessage) ([]model.Reference, error) {
+	resize, err := decodeArgs[ResizeArgs](args)
+	if err != nil {
+		return nil, err
+	}
+
+	return layersNeeded(resize.Cells), nil
 }
 
 // restore puts back the anchors, placements, sounds and portals a resize

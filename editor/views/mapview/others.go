@@ -115,13 +115,39 @@ func (s *State) drawnAs(layer string) string {
 	return "subdued"
 }
 
-// setOthers sets the switch and says so.
+// everythingUntil says what the Map is doing that has it show every layer,
+// as the end of a sentence, or nothing when it follows its switch.
+func (s *State) everythingUntil() string {
+	switch {
+	case s.preview != nil:
+		return "the Preview ends"
+	case s.remote != nil:
+		return "the preview in another view ends"
+	case s.pick != nil:
+		return "picking ends"
+	}
+
+	return ""
+}
+
+// setOthers sets the switch and says so. While the Map shows every layer
+// whatever the switch says, it says the setting waits for that to end.
 func (s *State) setOthers(setting showing, ctx *frame.Context) {
 	s.others = setting
 	says := [showings]string{
 		"Other layers: Full. Every layer is drawn as a game shows it",
 		"Other layers: Subdued. All but " + s.layerName(s.layer) + " are drawn pale",
 		"Other layers: Hidden. " + s.layerName(s.layer) + " is drawn alone",
+	}
+	if until := s.everythingUntil(); until != "" && setting != showFull {
+		waits := [showings]string{
+			"",
+			"Other layers: Subdued. Every layer is drawn in full until " + until +
+				"; then all but " + s.layerName(s.layer) + " are drawn pale",
+			"Other layers: Hidden. Every layer is drawn in full until " + until +
+				"; then " + s.layerName(s.layer) + " is drawn alone",
+		}
+		says = waits
 	}
 	ctx.Frame.Status(says[setting])
 }
@@ -154,6 +180,20 @@ func (s *State) refusesHidden(ctx *frame.Context) bool {
 // hand while it is not drawn, and reports whether it did.
 func (s *State) pressesHidden(input *ui.Input, ctx *frame.Context, onFloor bool) bool {
 	return input.Pressed && onFloor && s.refusesHidden(ctx)
+}
+
+// pressesUnpainted refuses a press that would paint with a layer that has
+// no paint: its definitions have not come yet, or the project has none for
+// it. Painting with nothing would rub the cell out, which is Erase's work.
+// No ground at all is a paint a ground layer may have, and is not refused.
+func (s *State) pressesUnpainted(input *ui.Input, ctx *frame.Context, onFloor bool) bool {
+	if _, chosen := s.paints[s.layer]; chosen || !input.Pressed || !onFloor {
+		return false
+	}
+	ctx.Frame.Refuse(s.layerName(s.layer) +
+		" has nothing to paint with yet. Choose a paint on the left, or make one with + New…")
+
+	return true
 }
 
 // othersParts is what the status bar adds while the Map does not show every

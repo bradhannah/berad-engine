@@ -314,9 +314,12 @@ func (o *Orchestrator) replay() (int, int, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	skipped := 0
+	skipped, older := 0, false
 	for _, entry := range entries {
 		o.seq = max(o.seq, entry.Seq)
+		if err := o.settleOlder(&older, entry.Version); err != nil {
+			return len(entries), skipped, err
+		}
 		if isIndex(entry.Document) {
 			if err := o.replayLifecycle(entry); err != nil {
 				return len(entries), skipped, err
@@ -335,11 +338,34 @@ func (o *Orchestrator) replay() (int, int, error) {
 			return len(entries), skipped, err
 		}
 	}
+	if err := o.settleOlder(&older, journalVersion); err != nil {
+		return len(entries), skipped, err
+	}
 	if len(entries) > 0 {
 		o.cfg.Logger.Info("recovered edits from the journal", "entries", len(entries))
 	}
 
 	return len(entries), skipped, nil
+}
+
+// settleOlder runs the starters again once the entries an editor from
+// before wrote have been replayed, and before any that this program wrote:
+// they settle what those entries left, as they settled what the files
+// held, such as a pickup painted where walls stand (increment 78). older
+// says whether such entries have been replayed and are still to be settled;
+// version is that of the entry about to be replayed.
+func (o *Orchestrator) settleOlder(older *bool, version int) error {
+	if version < journalVersion {
+		*older = true
+
+		return nil
+	}
+	if !*older {
+		return nil
+	}
+	*older = false
+
+	return o.runStarters()
 }
 
 // replayOne applies one journal entry to its document, unless the document
@@ -355,7 +381,15 @@ func (o *Orchestrator) replayOne(target *documentEntry, entry journalEntry) erro
 	if !ok {
 		return fmt.Errorf("replay: %w: %s", ErrUnknownEdit, entry.Edit)
 	}
-	if _, err := kind.Apply(target.document, entry.Args); err != nil {
+	args := entry.Args
+	if upgrader, ok := kind.(model.Upgrader); ok && entry.Version < journalVersion {
+		upgraded, err := upgrader.Upgrade(entry.Args, entry.Version)
+		if err != nil {
+			return fmt.Errorf("replay %s on %s: %w", entry.Edit, target.info.Name, err)
+		}
+		args = upgraded
+	}
+	if _, err := kind.Apply(target.document, args); err != nil {
 		return fmt.Errorf("replay %s on %s: %w", entry.Edit, target.info.Name, err)
 	}
 	target.info.Revision, target.info.Changed = entry.Revision, o.cfg.Clock()

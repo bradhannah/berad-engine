@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"image"
 	"slices"
+	"strings"
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
@@ -22,7 +23,9 @@ import (
 // "Coast/Caves", and its tags; its floors' names from the bottom up, the
 // size of its largest floor in tiles, the NPCs that live in it and its
 // places, each by name; its notes; and its ground floor, drawn small, with
-// that floor's revision. Refused, when set, says why it cannot be chosen.
+// what it is drawn from: that floor's revision, and the project's ground
+// layers in order, which say which ground shows in a cell (increment 78).
+// Refused, when set, says why it cannot be chosen.
 type Zone struct {
 	ID      ids.ULID
 	Name    string
@@ -35,6 +38,7 @@ type Zone struct {
 	Notes   string
 	Ground  *floor.Floor
 	Drawn   uint64
+	Grounds string
 	Refused string
 }
 
@@ -70,7 +74,7 @@ func Gather(docs frame.Docs, subscribe func(ids.ULID)) []Zone {
 		subscribe(entry.ID)
 		gathered := Zone{
 			ID: entry.ID, Name: entry.Name, Folder: entry.Folder, Tags: entry.Tags, Floors: nil, Size: image.Pt(0, 0),
-			Living: living[entry.ID], Places: nil, Notes: "", Ground: nil, Drawn: 0, Refused: "",
+			Living: living[entry.ID], Places: nil, Notes: "", Ground: nil, Drawn: 0, Grounds: "", Refused: "",
 		}
 		var floors []ids.ULID
 		docs.View(entry.ID, func(document client.Document) {
@@ -108,6 +112,7 @@ func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone)
 			floorDoc.Floor.Use(defined)
 			floorDoc.Floor.UseLayers(grounds)
 			gathered.Ground, gathered.Drawn = floorDoc.Floor, document.Revision
+			gathered.Grounds = strings.Join(grounds, " ")
 		}
 	})
 }

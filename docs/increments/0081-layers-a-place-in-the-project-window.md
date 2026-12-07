@@ -19,8 +19,10 @@ the same strict checks as [increment 1](0001-foundation.md).
    floor and every Map follows.
 2. **A project can have as many ground layers as its floors need,** in the
    order its author puts them.
-3. **No layer a floor holds something on is ever taken out,** by Delete,
-   by Undo or by Redo.
+3. **A layer and what is on it never part.** No layer a floor holds
+   something on is taken out, by Delete layer, by Undo or by Redo; and
+   nothing is put on a layer that is gone. The second half was put right
+   after a review of the build: see below.
 4. **One list serves every floor.** A change is made once and is on all of
    them.
 
@@ -36,7 +38,7 @@ Agreed by its author on 2026-12-06, before building:
 - **Its list shows the layers top first,** each with what it holds and how
   much is on it, as "12 cells on 1 floor".
 - **The inspector for the layer selected has its name, which waits for
-  Save; Move up and Move down, which act at once; and Delete.**
+  Save; Move up and Move down, which act at once; and Delete layer.**
 - **+ Ground layer adds one above the layer selected.**
 - **Every change sets the whole list as one edit,** undone by the list
   before.
@@ -44,8 +46,9 @@ Agreed by its author on 2026-12-06, before building:
 - **Only ground layers are added, moved and deleted.** Things and Walls
   and doors keep their places above the grounds. Any layer can be renamed.
   One ground layer must remain.
-- **Delete is always offered and says why when it is refused,** as a
-  definition's is. A layer a floor holds something on is not deleted.
+- **Delete layer is always offered and says why when it is refused,** as
+  a definition's Delete is. A layer a floor holds something on is not
+  deleted.
 - **"Show where" is not built.**
 
 Chosen while building, for its author to check:
@@ -55,7 +58,11 @@ Chosen while building, for its author to check:
 - **A row says what the layer holds and how much:** "Holds grounds · 885
   cells on 2 floors", "Holds grounds · nothing on it yet". Things counts
   its pickups alone, "2 pickups on 1 floor", since NPCs and anchors are
-  not kept by layer.
+  not kept by layer. The Map's line for the layer in hand counts a
+  floor's pickups, NPCs and anchors together
+  ([increment 79](0079-the-layers-are-the-maps-tools.md)), so the two
+  give different numbers for Things; it is for its author to say whether
+  they should agree.
 - **The counts are asked of the project** when the place is shown, after
   each change to the list, and about once a second while it shows, so
   cells painted in a Map beside it are counted without a click.
@@ -74,8 +81,8 @@ Chosen while building, for its author to check:
   “Water”, on every floor". A name another layer has is refused, whatever
   its capitals: "Another layer is already called “Water”". An empty one:
   "A layer needs a name".
-- **Delete says why it does nothing:** "Every project has Things, so it
-  cannot be deleted"; "Ground 1 is the first ground layer, which every
+- **Delete layer says why it does nothing:** "Every project has Things,
+  so it cannot be deleted"; "Ground 1 is the first ground layer, which every
   project keeps. It can be renamed and moved"; "Water has 3 cells on 1
   floor. Clear them in a map before deleting it". The project is asked at
   the press, so the count is true then. A layer with nothing on it goes
@@ -122,7 +129,7 @@ Found while building:
 | 1. The list's changes | In the engine, a list with a ground layer added, renamed, moved or taken out | Tests of each, and of each refusal | Built |
 | 2. The edit | One edit that sets the whole list, undone by the list before, refused while a floor uses a layer it leaves out | Tests of the edit, its undo and redo, and of a delete and an undo refused | Built |
 | 3. The place | Layers beside Settings, its rows and their counts | A view test of the place, its rows and what they say | Built |
-| 4. The inspector | The name, Move up and Move down, + Ground layer, Delete | View tests of each, of the name waiting for Save, and of each refusal | Built |
+| 4. The inspector | The name, Move up and Move down, + Ground layer, Delete layer | View tests of each, of the name waiting for Save, and of each refusal | Built |
 | 5. Edit layers… | The Map's button, the place opened on the layer in hand, and the Map following the list | View tests in the Map and in the Project window | Built |
 | 6. The words | The features entry and the vocabulary | Read against the code | Built |
 | 7. Checks | `make check`, and the real-window walks it touches | All pass | Built |
@@ -166,11 +173,101 @@ Not in a pull request yet.
   ground layer above Ground 2, names it Water and moves it down. The Map
   beside it lists the layers in the new order; Water is taken in hand
   there and three cells are painted on it. The Project window then says
-  "Holds grounds · 3 cells on 1 floor" of it, Delete leaves the list as it
-  was, and Move up puts it back above Ground 2. Edit layers… in the Map
+  "Holds grounds · 3 cells on 1 floor" of it, Delete layer leaves the list
+  as it was, and Move up puts it back above Ground 2. Edit layers… in the Map
   brings the place forward. The saved list holds the five layers in that
   order, and the floor's cells are on the new layer's ID. The whole
   real-window suite has not been run: it waits for its author's word.
+
+## Put right after a review of the build
+
+Increments 78 to 81 were reviewed together on 2026-12-06, once the four
+were built and before their author had tried them: see
+[increment 78](0078-a-floors-cells-in-layers.md). Seven faults were this
+increment's, and the button this document called Delete is Delete layer.
+Where these differ from what is said above, these hold.
+
+- **Nothing is put on a layer that is gone.** A layer was kept while a
+  floor held something on it, but nothing kept cells from coming back
+  once it was deleted: paint on Ground 3, undo the stroke, delete Ground
+  3, and Redo put the floor's cells on a layer the project no longer
+  listed. So could the undo of a stroke that rubbed its cells out, the
+  undo of a resize that had cut them off, and a stroke that another
+  window's delete overtook. Each is now refused, and the step stays where
+  it was, to be tried again once the layer is back: "no longer there: the
+  layer ground-3 of Layers". A cell that is cleared needs no layer, so
+  what a layer still holds can always be rubbed out.
+- **The same holds for a layer no list has.** A floor's file edited by
+  hand may hold cells on a layer the project does not list. Its cells are
+  drawn, and are cleared as any are, but the undo of clearing them is
+  refused, since it would put them back on a layer that is not there.
+- **A change names the list it was made from.** Two windows, or two quick
+  presses in one, each sent the whole list as they last saw it, and the
+  second wrote over the first. A change made from a list that is no
+  longer the project's is now refused, and its window says: "The layers
+  were changed in another window meanwhile, so nothing was done. Try
+  again". An undo names no list: one that another window has written over
+  was refused already.
+- **A name that is refused says why in its own words.** Any refusal but
+  an empty name was said as "Another layer is already called …". One too
+  long now says: "That name is too long for a layer. Shorten it and save
+  again", and anything else: "That name cannot be used:" and why.
+- **A delete that answers late leaves the selection where it is.** The
+  project is asked what the layer holds before it is deleted, and both
+  answers come after the press. The selection is moved to Layers only if
+  it is still on the layer deleted, a second press on a layer already
+  gone says nothing, and a name typed for that layer goes with it. A name
+  saved for a layer that another window deleted meanwhile is refused:
+  "That layer was deleted, so its name was not saved".
+- **The small pictures of a floor follow the order of the grounds.** A
+  zone's card in the Project window and its look in the zone picker show
+  the ground that counts in each cell, and were drawn again only when the
+  floor changed. Moving a ground layer above another left them as they
+  were. They are now drawn again when that order changes too.
+- **A Map keeps the list it had while it cannot read the project's.** For
+  the moment a window reads its documents again the Map took the four
+  layers every project starts with, and a layer in hand that was none of
+  them was dropped for Ground 1 and did not come back.
+- **A stroke ends when its layer is deleted.** A drag begun on a layer
+  that another window then deleted carried on, on the first ground layer
+  and with that layer's paint.
+- **What a Map remembers of a layer goes with it,** its shut eye and its
+  paint: see [increment 80](0080-other-layers-full-subdued-or-hidden.md).
+- **In the code:** `Needer` and `Holder` in `editor/model/model.go`;
+  `checkNeeds`, `refuses` and `refusedStep` in
+  `editor/orchestrator/required.go`; `Needs` of `Paint` and of `Resize`
+  in `editor/plugins/tilefloor/tilefloor.go`, and `Holds`, `Was` and
+  `ErrLayersChanged` in its `layers.go`; `setLayers`, `whyNotNamed` and
+  `deleteLayer` in `editor/views/browser/layers.go`, `commitName` in its
+  `inspector.go` and `floorMap` in its `cards.go`; `Grounds` of a `Zone`
+  in `editor/views/zonepicker/zones.go` and `look.go`; `LayersHeld` in
+  `editor/views/kinds/kinds.go`; `useLayers` and `keepLayer` in
+  `editor/views/mapview/layers.go`.
+- **Verified by** `TestNothingIsPutOnALayerThatIsGone`,
+  `TestAResizeUndoneNeverRestoresALayerThatIsGone`,
+  `TestRedoNeverTakesOutALayerInUse`, which the build had left untested,
+  `TestLayersChangedFromAStaleListAreRefused`,
+  `TestPaintAndResizeNameTheLayersTheyNeed`,
+  `TestTheListOfLayersSaysWhatItHolds`,
+  `TestLayersSetFromAStaleListAreRefused`,
+  `TestALayersChangeNamesTheListItWasMadeFrom`,
+  `TestALayersNameIsRefusedInItsOwnWords`,
+  `TestADeleteThatAnswersLateLeavesTheSelection`,
+  `TestANameTypedForADeletedLayerGoesWithIt`,
+  `TestAFloorsSmallMapFollowsTheLayersOrder`,
+  `TestTheLookFollowsTheLayersOrder`,
+  `TestWhatTheMapKeepsOfALayerGoesWithIt` and
+  `TestAStrokeEndsWhenItsLayerIsDeleted`. Each test of a fault was seen
+  to fail with its fix taken out.
+- **Found and left as it is:** a folder's Delete also sets the selection
+  when its answer comes, whatever was selected since, and leaves a name
+  typed for the folder. The small pictures of a floor are not drawn again
+  when a definition's colour changes, only when the floor or the order of
+  the grounds does. And Edit layers… arriving while a name is half typed
+  in the Project window asks about the name as Show in Project does, and
+  if that is cancelled the middle shows Layers beside the inspector of
+  what was selected. The first two were so before layers, and the third
+  is as Show in Project has been.
 
 ## Not in this increment
 

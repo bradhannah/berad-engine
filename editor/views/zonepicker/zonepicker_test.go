@@ -233,3 +233,45 @@ func TestTheChooseButtonHoldsItsName(t *testing.T) {
 		t.Fatalf("the choose button grows to hold Choose Smugglers' cave: %d, %d apart", short, long)
 	}
 }
+
+// TestTheLookFollowsTheLayersOrder draws a zone's ground floor small,
+// which shows in each cell the ground that counts there: it is kept while
+// neither the floor nor the order of the project's ground layers changes,
+// and drawn again when that order does, though the floor is as it was.
+func TestTheLookFollowsTheLayersOrder(t *testing.T) {
+	t.Parallel()
+	theme, err := ui.NewTheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(theme.Close)
+	docs, made := town(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	docs.Put(floor.LayersID(), floor.LayersName, layers)
+	harbour := func() zonepicker.Zone {
+		for _, each := range zonepicker.Gather(docs, func(ids.ULID) {}) {
+			if each.ID == made["Harbour"] {
+				return each
+			}
+		}
+		t.Fatal("no Harbour")
+
+		return zonepicker.Zone{}
+	}
+	picker := zonepicker.New(
+		zonepicker.Config{For: "", Now: ids.ULID{}, Recent: nil, NoZone: false, GoesOn: false}, theme)
+	before := harbour()
+	first := picker.Look(before)
+	if first == nil || picker.Look(harbour()) != first {
+		t.Fatal("the look is kept while nothing changes")
+	}
+	moved, err := layers.Layers.Moved(floor.LayerGround, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers.Layers = moved
+	after := harbour()
+	if after.Drawn != before.Drawn || after.Grounds == before.Grounds || picker.Look(after) == first {
+		t.Fatalf("with the ground layers in another order the look is drawn again: %q then %q", before.Grounds, after.Grounds)
+	}
+}

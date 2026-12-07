@@ -383,6 +383,14 @@ func (s *State) commitName(ctx *frame.Context) {
 
 		return
 	}
+	if strings.HasPrefix(s.named, layerRowPrefix) {
+		// The layer was deleted, in another window, while its name was
+		// typed: there is nothing to give the name to.
+		s.name.Field.Revert()
+		ctx.Frame.Refuse("That layer was deleted, so its name was not saved")
+
+		return
+	}
 	if folder, ok := parseFolderRow(s.named); ok {
 		s.renameFolder(ctx, folder, name)
 

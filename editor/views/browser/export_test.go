@@ -4,11 +4,18 @@ import (
 	"image"
 	"strings"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
+
+// FloorMap returns a floor's small map as the cards draw it, for tests.
+func (s *State) FloorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
+	return s.floorMap(docs, floorID)
+}
 
 // Rows returns the main pane's rows, for tests.
 func (s *State) Rows(docs frame.Docs) []ui.Row {

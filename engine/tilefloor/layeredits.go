@@ -44,7 +44,8 @@ func (l Layers) holds(asked func(Layer) bool) bool { return slices.ContainsFunc(
 
 // Added returns the list with a new ground layer above the layer named, or
 // as the highest ground layer where that one is not a ground layer, and
-// the layer made.
+// the layer made. A list that may not take one more is returned as it was,
+// with why.
 func (l Layers) Added(above string) (Layers, Layer, error) {
 	if len(l.Listed) >= MaxLayers {
 		return l, Layer{ID: "", Name: "", Holds: ""}, fmt.Errorf("%w: a project has at most %d layers", ErrLayers, MaxLayers)
@@ -54,8 +55,11 @@ func (l Layers) Added(above string) (Layers, Layer, error) {
 		place = at
 	}
 	next := Layers{Listed: slices.Insert(slices.Clone(l.Listed), place, made)}
+	if err := next.Validate(); err != nil {
+		return l, Layer{ID: "", Name: "", Holds: ""}, err
+	}
 
-	return next, made, next.Validate()
+	return next, made, nil
 }
 
 // Renamed returns the list with a layer called something else.

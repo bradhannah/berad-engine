@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
+	"github.com/bradhannah/berad-engine/editor/protocol"
 )
 
 // TestOtherLayersFullSubduedOrHidden steps the switch at the head of the
@@ -184,5 +186,37 @@ func TestAPreviewShowsEveryLayer(t *testing.T) {
 	f.keys("P")
 	if got := f.state.Strengths(); f.has("previewing") || got != hidden {
 		t.Fatalf("after the Preview the Map is as it was set: %q", got)
+	}
+}
+
+// TestTheSwitchSaysWhenItWaits sets the switch while the Map shows every
+// layer whatever it says: in a Preview, and while another view's preview
+// runs in the zone. It says the setting waits, and for what, since nothing
+// on the Map changes yet; once that ends the Map draws as it was set.
+func TestTheSwitchSaysWhenItWaits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.startPreview("cell:3,3")
+	f.click("ui:others-subdued")
+	want := "Other layers: Subdued. Every layer is drawn in full until the Preview ends; " +
+		"then all but Ground 1 are drawn pale"
+	if got := f.status(); got != want || f.state.Strengths() != "things=full top=full ground-2=full ground=full" {
+		t.Fatalf("in a Preview the switch says it waits: %q", got)
+	}
+	f.click("ui:others-full")
+	if got := f.status(); got != "Other layers: Full. Every layer is drawn as a game shows it" {
+		t.Fatalf("Full is true as it stands: %q", got)
+	}
+	f.keys("P")
+	f.state.Changed(client.Update{PreviewStart: &protocol.PreviewStart{Zone: zoneID, Run: runID, Window: upperID}}, f.ctx)
+	f.click("ui:others-hidden")
+	want = "Other layers: Hidden. Every layer is drawn in full until the preview in another view ends; " +
+		"then Ground 1 is drawn alone"
+	if got := f.status(); got != want {
+		t.Fatalf("while another view's preview runs the switch says it waits: %q", got)
+	}
+	f.state.Changed(client.Update{PreviewStop: &protocol.PreviewStop{Run: runID, Reason: "stopped"}}, f.ctx)
+	if got := f.state.Strengths(); got != "things=hidden top=hidden ground-2=hidden ground=full" {
+		t.Fatalf("once it ends the Map draws as it was set: %q", got)
 	}
 }

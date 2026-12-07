@@ -323,7 +323,10 @@ under consideration), **open** (undecided).
   doorway is a cell), not cell edges.
 - **Agreed:** a cell has its **ground** and at most **one thing on top** (a
   wall, a door, stairs or a pickup stand-in). Objects and placements come
-  later.
+  later. (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): a cell
+  holds a ground on each ground layer, what stands on it, and a pickup,
+  each apart.)
 - **Agreed (2026-11-29):** **behind a wall, each quarter of its cell shows
   the ground of the cell beside it**: the open cell above or below that
   quarter; failing that, the one beside it; failing that, the one at its
@@ -474,9 +477,10 @@ under consideration), **open** (undecided).
   ground is still worked out, and a door now follows the same rule, so a
   room's floor stops at its door. The Map, a Preview and a game draw it
   alike. A floor saved before is read as it was and its pickups are moved
-  when the project opens. The starting four, the IDs, the saved format, the
-  limits and what the Map's tools do until the layers replace them were
-  chosen while building, for its author to check. See
+  when the project opens; edits an editor from before left unsaved are
+  replayed as that editor meant them. The starting four, the IDs, the
+  saved format, the limits and what the Map's tools do until the layers
+  replace them were chosen while building, for its author to check. See
   [increment 78](increments/0078-a-floors-cells-in-layers.md).
 - **Agreed (2026-12-06):** **the layers are the Map's tools.** Shown five
   ways to lay layers out, its author said "I see more of a riff of 2 and
@@ -531,14 +535,17 @@ under consideration), **open** (undecided).
   it across every floor, as "Holds grounds · 12 cells on 1 floor". The
   layer selected has its name in the inspector, which waits for Save;
   Move up and Move down, which put a ground layer among the grounds at
-  once; and Delete. + Ground layer adds one above the ground layer
+  once; and Delete layer. + Ground layer adds one above the ground layer
   selected. Only ground layers are added, moved and deleted: Things and
   Walls and doors keep their places above the grounds, and any layer can
-  be renamed. Delete is always offered and says why it does nothing: a
-  layer a floor holds something on is cleared first, and every project
-  keeps Things, Walls and doors and its first ground layer. Each change
-  sets the whole list as one step of undo, on every floor at once, and an
-  undo or a redo that would take out a layer in use is refused too. Edit
+  be renamed. Delete layer is always offered and says why it does
+  nothing: a layer a floor holds something on is cleared first, and every
+  project keeps Things, Walls and doors and its first ground layer. Each
+  change sets the whole list as one step of undo, on every floor at once,
+  and an undo or a redo that would take out a layer in use is refused
+  too, as is a stroke, an undo or a redo that would put cells on a layer
+  that is gone. A change made from a list another window has since
+  changed is refused, and says so. Edit
   layers… under the Map's list opens the place with the layer in hand
   selected, and an open Map follows the list as it changes. That Layers
   is a place of its own, where + Ground layer is and what it calls the

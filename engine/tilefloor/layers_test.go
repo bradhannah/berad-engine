@@ -401,8 +401,9 @@ func TestAGroundLayerIsAddedAboveAnother(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := full.Added(""); !errors.Is(err, tilefloor.ErrLayers) {
-		t.Fatalf("one layer too many: %v", err)
+	kept, none, err := full.Added("")
+	if !errors.Is(err, tilefloor.ErrLayers) || none.ID != "" || !slices.Equal(kept.Listed, full.Listed) {
+		t.Fatalf("one layer too many is refused, and the list comes back as it was: %+v %v", none, err)
 	}
 }
 

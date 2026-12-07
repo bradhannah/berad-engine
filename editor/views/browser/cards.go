@@ -49,18 +49,25 @@ type cardText struct {
 	warn bool
 }
 
-// minimap is a floor drawn small, a pixel a cell, kept until it changes.
+// minimap is a floor drawn small, a pixel a cell, kept until it changes:
+// the floor itself, or the order of the project's ground layers, which
+// says which ground shows in a cell (increment 78).
 type minimap struct {
 	revision uint64
+	grounds  string
 	image    *ebiten.Image
 }
 
 // floorMap returns a floor drawn a pixel a cell, from its tiles' colours.
 func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
 	defined, grounds := kinds.Of(docs), kinds.Layers(docs).Grounds()
+	order := strings.Join(grounds, " ")
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloorplugin.Document)
-		if cached := s.maps[floorID]; !ok || cached != nil && cached.revision == document.Revision {
+		if !ok {
+			return
+		}
+		if cached := s.maps[floorID]; cached != nil && cached.revision == document.Revision && cached.grounds == order {
 			return
 		}
 		bounds := floorDoc.Floor.Bounds()
@@ -76,7 +83,7 @@ func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool
 		}
 		picture := ebiten.NewImage(bounds.Dx(), bounds.Dy())
 		picture.WritePixels(drawn.Pix)
-		s.maps[floorID] = &minimap{revision: document.Revision, image: picture}
+		s.maps[floorID] = &minimap{revision: document.Revision, grounds: order, image: picture}
 	})
 	cached := s.maps[floorID]
 	if cached == nil {

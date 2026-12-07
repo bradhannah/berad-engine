@@ -68,14 +68,24 @@ func Watched(docs frame.Docs) []ids.ULID {
 // Layers returns the project's layers (increment 78), or the layers every
 // project starts with until its own have arrived.
 func Layers(docs frame.Docs) floor.Layers {
-	layers := floor.StartingLayers()
+	layers, _ := LayersHeld(docs)
+
+	return layers
+}
+
+// LayersHeld returns the project's layers and whether the window holds
+// them: until they have arrived, and while they cannot be read, it gives
+// the layers every project starts with and says so, so a view can keep
+// the list it had.
+func LayersHeld(docs frame.Docs) (floor.Layers, bool) {
+	layers, arrived := floor.StartingLayers(), false
 	docs.View(floor.LayersID(), func(document client.Document) {
 		if held, ok := document.Model.(*tilefloor.LayersDocument); ok {
-			layers = held.Layers
+			layers, arrived = held.Layers, true
 		}
 	})
 
-	return layers
+	return layers, arrived
 }
 
 // order returns the place each definition has in the order its author

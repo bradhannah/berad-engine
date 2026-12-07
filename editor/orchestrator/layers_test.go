@@ -2,12 +2,16 @@ package orchestrator_test
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
+	"github.com/bradhannah/berad-engine/engine/content"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
@@ -48,6 +52,31 @@ func paintOn(t testing.TB, c *client.Client, h *harness, layer, tile string) {
 	})
 }
 
+// heldOn reads what one layer of the harness's floor holds in a cell, as
+// a client holds it.
+func heldOn(t testing.TB, c *client.Client, h *harness, layer string, col, row int) string {
+	t.Helper()
+	var tile string
+	if !c.View(h.floor, func(document client.Document) {
+		var err error
+		//nolint:forcetypeassert // The floor's own document.
+		if tile, err = document.Model.(*tilefloor.Document).Floor.On(layer, col, row); err != nil {
+			t.Error(err)
+		}
+	}) {
+		t.Fatal("the floor is not loaded")
+	}
+
+	return tile
+}
+
+// setLayers sets the project's list of layers from a client, whatever the
+// list was.
+func setLayers(t testing.TB, c *client.Client, listed []floor.Layer) {
+	t.Helper()
+	mustCommand(t, c, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{Listed: listed, Was: nil})
+}
+
 // TestTheListOfLayersIsSetWhole sets a project's layers as one edit
 // (increment 81): a ground layer is added, renamed and moved, each undone
 // to the list before; a list that is not allowed is refused whole; and a
@@ -62,7 +91,7 @@ func TestTheListOfLayersIsSetWhole(t *testing.T) {
 	watchLayers(t, view)
 	set := func(layers floor.Layers) {
 		t.Helper()
-		mustCommand(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{Listed: layers.Listed})
+		setLayers(t, view, layers.Listed)
 	}
 	start, _ := layersOf(t, view)
 	added, made, err := start.Added(floor.SecondGround)
@@ -99,10 +128,12 @@ func TestTheListOfLayersIsSetWhole(t *testing.T) {
 	}
 	twice := slices.Clone(moved.Listed)
 	twice[len(twice)-1].Name = "Water"
-	result, err := command(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{Listed: twice})
+	result, err := command(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{
+		Listed: twice, Was: nil,
+	})
 	refused(t, result, err, "another layer is already called")
 	result, err = command(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{
-		Listed: moved.Listed[:len(moved.Listed)-1],
+		Listed: moved.Listed[:len(moved.Listed)-1], Was: nil,
 	})
 	refused(t, result, err, "used by Floor 1")
 	paintOn(t, view, h, made.ID, "water")
@@ -110,7 +141,9 @@ func TestTheListOfLayersIsSetWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = command(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{Listed: without.Listed})
+	result, err = command(t, view, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{
+		Listed: without.Listed, Was: nil,
+	})
 	refused(t, result, err, "used by Floor 1")
 	paintOn(t, view, h, made.ID, "")
 	set(without)
@@ -136,7 +169,7 @@ func TestUndoNeverTakesOutALayerInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustCommand(t, lists, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{Listed: added.Listed})
+	setLayers(t, lists, added.Listed)
 	paintOn(t, painter, h, made.ID, "water")
 	result, err := undo(t, lists)
 	refused(t, result, err, "used by Floor 1")
@@ -149,4 +182,279 @@ func TestUndoNeverTakesOutALayerInUse(t *testing.T) {
 
 		return slices.Equal(held.Listed, start.Listed)
 	})
+}
+
+// TestNothingIsPutOnALayerThatIsGone paints on a ground layer that another
+// window then takes out of the project (increment 81). Nothing puts a
+// ground back on it: not a redo of the paint, not an undo of an erase, not
+// a paint from a window that has not heard yet. Each is refused with the
+// layer named and keeps its step, which goes through once the layer is
+// back. Clearing a cell is never refused.
+func TestNothingIsPutOnALayerThatIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	lists, painter := h.dial(t, "layers"), h.dial(t, "painter")
+	watchLayers(t, lists)
+	start, _ := layersOf(t, lists)
+	added, made, err := start.Added("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := "no longer there: the layer " + made.ID + " of Layers"
+	setLayers(t, lists, added.Listed)
+	paintOn(t, painter, h, made.ID, "water")
+	if _, err := undo(t, painter); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := undo(t, lists); err != nil {
+		t.Fatalf("a layer no floor holds cells on is taken out: %v", err)
+	}
+	result, err := redo(t, painter)
+	refused(t, result, err, gone)
+	if got := heldOn(t, painter, h, made.ID, 0, 0); got != "" {
+		t.Fatalf("a refused redo paints nothing: %q", got)
+	}
+	if _, err := redo(t, lists); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := redo(t, painter); err != nil {
+		t.Fatalf("the refused step is still there to redo once the layer is back: %v", err)
+	}
+	waitFor(t, "the water painted again", func() bool { return heldOn(t, painter, h, made.ID, 0, 0) == "water" })
+
+	paintOn(t, painter, h, made.ID, "")
+	setLayers(t, lists, start.Listed)
+	result, err = undo(t, painter)
+	refused(t, result, err, gone)
+	result, err = command(t, painter, h.floor, tilefloor.PaintEdit, "", tilefloor.PaintArgs{
+		Cells: []tilefloor.Cell{{Col: 1, Row: 1, Layer: made.ID, Tile: "water"}},
+	})
+	refused(t, result, err, gone)
+	if got := heldOn(t, painter, h, made.ID, 0, 0) + heldOn(t, painter, h, made.ID, 1, 1); got != "" {
+		t.Fatalf("nothing is put on a layer that is gone: %q", got)
+	}
+	mustCommand(t, painter, h.floor, tilefloor.PaintEdit, "", tilefloor.PaintArgs{
+		Cells: []tilefloor.Cell{{Col: 1, Row: 1, Layer: made.ID, Tile: ""}},
+	})
+}
+
+// TestAResizeUndoneNeverRestoresALayerThatIsGone cuts off the only cell a
+// floor holds on a ground layer, so the layer may be taken out. Undoing
+// the resize would put the cell back: it is refused while the layer is
+// gone, and goes through once it is back.
+func TestAResizeUndoneNeverRestoresALayerThatIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	lists, painter := h.dial(t, "layers"), h.dial(t, "painter")
+	watchLayers(t, lists)
+	start, _ := layersOf(t, lists)
+	added, made, err := start.Added("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setLayers(t, lists, added.Listed)
+	const edge, smaller = 15, 15
+	mustCommand(t, painter, h.floor, tilefloor.PaintEdit, "", tilefloor.PaintArgs{
+		Cells: []tilefloor.Cell{{Col: edge, Row: edge, Layer: made.ID, Tile: "water"}},
+	})
+	mustCommand(t, painter, h.floor, tilefloor.ResizeEdit, "", tilefloor.ResizeArgs{
+		Bounds: tilefloor.Bounds{Col: 0, Row: 0, Width: smaller, Height: smaller}, Ground: "grass",
+		Cells: nil, Anchors: nil, Placements: nil, Sounds: nil, Portals: nil,
+	})
+	setLayers(t, lists, start.Listed)
+	result, err := undo(t, painter)
+	refused(t, result, err, "no longer there: the layer "+made.ID+" of Layers")
+	if _, err := undo(t, lists); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := undo(t, painter); err != nil {
+		t.Fatalf("the refused step is still there to undo once the layer is back: %v", err)
+	}
+	waitFor(t, "the cell the resize cut off", func() bool {
+		return heldOn(t, painter, h, made.ID, edge, edge) == "water"
+	})
+}
+
+// TestRedoNeverTakesOutALayerInUse deletes a ground layer and undoes the
+// delete; another window then paints on the layer. Redoing the delete is
+// refused while the floor holds cells on it, and goes through once they
+// are cleared.
+func TestRedoNeverTakesOutALayerInUse(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	lists, painter := h.dial(t, "layers"), h.dial(t, "painter")
+	watchLayers(t, lists)
+	start, _ := layersOf(t, lists)
+	added, made, err := start.Added("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setLayers(t, lists, added.Listed)
+	setLayers(t, lists, start.Listed)
+	if _, err := undo(t, lists); err != nil {
+		t.Fatal(err)
+	}
+	paintOn(t, painter, h, made.ID, "water")
+	result, err := redo(t, lists)
+	refused(t, result, err, "used by Floor 1")
+	paintOn(t, painter, h, made.ID, "")
+	if _, err := redo(t, lists); err != nil {
+		t.Fatalf("the refused step is still there to redo once no floor uses the layer: %v", err)
+	}
+	waitFor(t, "the layer gone", func() bool {
+		held, _ := layersOf(t, lists)
+
+		return slices.Equal(held.Listed, start.Listed)
+	})
+}
+
+// TestLayersChangedFromAStaleListAreRefused changes the list of layers
+// from two windows that both hold the list as it was: the second change
+// names the list it was made from, which is no longer the project's, so it
+// is refused and the first window's change stands.
+func TestLayersChangedFromAStaleListAreRefused(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	one, other := h.dial(t, "one"), h.dial(t, "other")
+	watchLayers(t, one)
+	start, _ := layersOf(t, one)
+	renamed, err := start.Renamed(floor.SecondGround, "Water")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := start.Moved(floor.SecondGround, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustCommand(t, one, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{
+		Listed: renamed.Listed, Was: start.Listed,
+	})
+	result, err := command(t, other, floor.LayersID(), tilefloor.LayersEdit, "", tilefloor.LayersArgs{
+		Listed: moved.Listed, Was: start.Listed,
+	})
+	refused(t, result, err, "the layers were changed meanwhile")
+	waitFor(t, "the first window's change", func() bool {
+		held, _ := layersOf(t, one)
+
+		return slices.Equal(held.Listed, renamed.Listed)
+	})
+	if _, err := undo(t, one); err != nil {
+		t.Fatalf("a change that named its list is undone as any other: %v", err)
+	}
+	if _, err := redo(t, one); err != nil {
+		t.Fatalf("and redone: %v", err)
+	}
+}
+
+// saveBeforeLayers writes the harness's floor as an editor from before
+// layers saved it (increment 78): version 6, with whatever stands where
+// walls do, a pickup among them, in one row.
+func saveBeforeLayers(t *testing.T, dir string, document *tilefloor.Document) content.Envelope {
+	t.Helper()
+	const beforeLayers = 6
+	matches, err := filepath.Glob(filepath.Join(dir, "tilefloors", "*.json"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("floor files: %v %v", matches, err)
+	}
+	envelope := readFloorFile(t, dir)
+	envelope.Version, envelope.Data = beforeLayers, encodeDocument(t, document)
+	old, err := content.Encode(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(matches[0], old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return envelope
+}
+
+// journalOf writes a project's journal: one paint an entry, in order, each
+// with the version of the editor that journalled it.
+func journalOf(t *testing.T, dir string, saved content.Envelope, version int, cells ...tilefloor.Cell) {
+	t.Helper()
+	var journal []byte
+	for index, cell := range cells {
+		line, err := json.Marshal(map[string]any{
+			"v": version, "seq": index + 1, "document": saved.ID, "revision": saved.Revision + uint64(index) + 1,
+			"edit": tilefloor.PaintEdit, "args": json.RawMessage(paintArgs(t, cell)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal = append(append(journal, line...), '\n')
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".berad", "journal.log"), journal, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAnOlderJournalIsReplayedAsItsEditorMeant opens a project an editor
+// from before layers left with edits in its journal (increment 78). Then a
+// cell held one thing where walls stand, a pickup among them. Its floor's
+// pickups are moved to the layer of things before the journal is replayed,
+// so each entry is replayed as that editor meant it: a pickup it rubbed
+// out is gone, a wall it painted over a pickup stands alone, and a pickup
+// it painted is on the layer of things. An edit made since is replayed
+// after those, as it was made, when the project opens once more.
+func TestAnOlderJournalIsReplayedAsItsEditorMeant(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	floorID := createProject(t, dir)
+	document, err := tilefloor.NewDocument(16, 16, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for col := range 2 {
+		if _, err := document.Floor.SetTop(col, 0, "pickup.small"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const beforeLayers = 1
+	journalOf(t, dir, saveBeforeLayers(t, dir, document), beforeLayers,
+		tilefloor.Cell{Col: 0, Row: 0, Layer: tilefloor.LayerTop, Tile: ""},
+		tilefloor.Cell{Col: 1, Row: 0, Layer: tilefloor.LayerTop, Tile: "wall"},
+		tilefloor.Cell{Col: 2, Row: 0, Layer: tilefloor.LayerTop, Tile: "pickup.small"},
+	)
+	meant := func(h *harness, view *client.Client, door string) {
+		t.Helper()
+		since := [2]string{door, "pickup.small"}
+		if door == "" {
+			since = [2]string{"", ""}
+		}
+		for col, want := range [][2]string{{"", ""}, {"wall", ""}, {"", "pickup.small"}, since} {
+			top := heldOn(t, view, h, tilefloor.LayerTop, col, 0)
+			pickup := heldOn(t, view, h, tilefloor.LayerThings, col, 0)
+			if top != want[0] || pickup != want[1] {
+				t.Errorf("cell %d holds %q with pickup %q, want %q", col, top, pickup, want)
+			}
+		}
+	}
+	// With its first definitions made, the floor is not the project's
+	// first document by name, which is the one a harness takes.
+	h := start(t, dir, withDefinitions(t))
+	h.floor = floorID
+	view := h.dial(t, "")
+	meant(h, view, "")
+	mustCommand(t, view, h.floor, tilefloor.PaintEdit, "", tilefloor.PaintArgs{
+		Cells: []tilefloor.Cell{{Col: 3, Row: 0, Layer: tilefloor.LayerThings, Tile: "pickup.small"}},
+	})
+	mustCommand(t, view, h.floor, tilefloor.PaintEdit, "", tilefloor.PaintArgs{
+		Cells: []tilefloor.Cell{{Col: 3, Row: 0, Layer: tilefloor.LayerTop, Tile: "door"}},
+	})
+	meant(h, view, "door")
+
+	crashed := t.TempDir()
+	copyTree(t, dir, crashed)
+	again := start(t, crashed, withDefinitions(t))
+	again.floor = floorID
+	meant(again, again.dial(t, ""), "door")
 }

@@ -97,12 +97,16 @@ Chosen while building, for its author to check:
   first,** as "Ground 2: Water" and "Ground 1: Grass", and "nothing" where
   a layer holds nothing. Things names the cell's pickup, the NPC placed
   there and its anchor.
-- **The inspector shows LAYER IN HAND,** with the layer's name, what it
-  holds and, on a line of its own, how many cells of this floor are on it;
-  and under it PAINT IN HAND, as before. The sample drew the two as one
-  line, which is wider than the inspector for Things and for Walls and
-  doors. The line that says where layers are named and ordered waits for
-  that place.
+- **While a layer is the brush the inspector shows LAYER IN HAND,** with
+  the layer's name, what it holds and, on a line of its own, how many
+  cells of this floor are on it; and under it PAINT IN HAND, as before.
+  For Things that line counts the floor's pickups, NPCs and anchors
+  together and names none of them, as "4 on this floor". With a tool in
+  hand the inspector shows the tool in its place, and Erase's help line
+  and the status bar name the layer it rubs out. The sample drew the two
+  as one line, which is wider than the inspector for Things and for Walls
+  and doors. The line that says where layers are named and ordered waits
+  for that place.
 - **The folded panel's rail** shows the three tools and the two keys that
   step the layer.
 - **The right-click menu's Place NPC here** places the NPC last chosen on
@@ -198,6 +202,44 @@ Not in a pull request yet.
   the machine was busy with other work. Both passed alone and in the three
   whole runs after. The whole real-window suite has not been run: it waits
   for its author's word.
+
+## Put right after a review of the build
+
+Increments 78 to 81 were reviewed together on 2026-12-06, once the four
+were built and before their author had tried them: see
+[increment 78](0078-a-floors-cells-in-layers.md). Three faults were this
+increment's, and what is said above of LAYER IN HAND was loose and is
+said exactly now. Where these differ from what is said above, these
+hold.
+
+- **A pickup or an NPC that is deleted leaves the hand.** Things kept one
+  as its paint after it was deleted in the Project window and took it for
+  an NPC, so every click was refused with "has not loaded yet". An NPC is
+  now told by the project's own list of them, and a paint that is neither
+  on that list nor a definition gives way to the first of the layer's
+  list, as a layer not yet painted on starts.
+- **Ground rubbed out under a wall is not said to be hidden.** A stroke
+  that cleared a ground from cells with walls on them ended "hidden under
+  a wall", which is said of a ground painted there. What is rubbed out is
+  gone, and its sentence says that alone.
+- **A press on a layer that has no paint yet is refused.** In the moment
+  before a project's definitions come, Ground 2 and Things have no paint,
+  and a press there would have rubbed the cell out, which is Erase's
+  work. It says: "Ground 2 has nothing to paint with yet. Choose a paint
+  on the left, or make one with + New…". No ground at all, the last of a
+  ground layer's list, is still a paint.
+- **In the code:** `isNPC` in `editor/views/mapview/layers.go`, which
+  reads the project's list as `refreshNPCs` keeps it; `paint` and
+  `updateBrush` in `mapview.go`; `pressesUnpainted` in `others.go`.
+- **Verified by** `TestAThingThatIsDeletedLeavesTheHand`,
+  `TestGroundRubbedOutUnderAWallIsNotSaidToBeHidden` and
+  `TestAPressWithNoPaintIsRefused`, each seen to fail with its fix taken
+  out.
+- **Found and left as it is:** Erase with Things in hand says "Cleared 1
+  cell of Things" though it rubs out pickups alone, as chosen above. And
+  the Map's count for Things and the Project window's differ, as said
+  above and in [increment 81](0081-layers-a-place-in-the-project-window.md):
+  it is for its author to say whether they should agree.
 
 ## Not in this increment
 
