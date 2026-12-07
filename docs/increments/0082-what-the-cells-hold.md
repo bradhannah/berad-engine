@@ -492,16 +492,16 @@ the sentences above that were untrue are corrected where they stand.
 - **Found and left as it is, for its author to say:** some parts of the
   window keep the pointer for themselves while it is over them: the bar
   of tabs, the inspector's heading and its foot, where Clock, Watch and
-  Keys are, the strip of an inspector that is folded away, and the
-  clock's panel while it is open. And a Map is given no pointer at all
-  once a key has brought another tab, or quick open, in front of it in
-  the middle of a drag. The Map then sees the button as let go. A box
-  dragged on over one of them is selected there and then, as it was, a
-  stroke ends, a thing being moved stays where it was, and an edge of
-  the floor is resized to where it had been dragged, which after a key
-  for another tab is in a tab its author has just left. Each ends early
-  and does nothing its author had not begun. This was so of every drag
-  in the Map before this increment.
+  Keys are, and the strip of an inspector that is folded away. And a Map
+  is given no pointer at all from the frame after a key has brought
+  another tab, or quick open, in front of it in the middle of a drag.
+  The Map then sees the button as let go. A box dragged on over one of
+  them is selected there and then, as it was, a stroke ends, a thing
+  being moved stays where it was, and an edge of the floor is resized to
+  where it had been dragged, which after a key for another tab is in a
+  tab its author has just left. Each ends early and does nothing its
+  author had not begun. This was so of every drag in the Map before this
+  increment.
 - **Found and left as it is:** "The floor has not loaded yet. Try again
   in a moment" is said whatever the reason the window does not hold the
   floor, also of a floor that was deleted. And of the four presses that
@@ -727,17 +727,19 @@ are corrected where they stand.
 
 The fixes of the fourth review were reviewed on 2026-12-07, still before
 their author had tried them, and the whole increment with them: a reader
-for the new tests, one for the words, one who drove with tests what the
-review before had listed as tried by nobody, and one who tried the
-increment against this document sentence by sentence, as its author
-will; a second reader to refute what each had found, and one more for
-what they had left unread. They found no fault in what the increment
-does. One of them pressed Fill…, Clear and Move to… at random on 150
-floors made at random and compared every cell of the two ground layers
-with a second working out of the same presses, in a test that was not
-kept. They found sentences that said more than was so, two tests that
-reach less far than was said of them, and things older than this
-increment, which are left.
+for the new tests, one for the words, one who drove with tests what an
+author can do in the middle of a drag (carry the pointer out of the Map,
+undo and redo by key, change the zoom, press each key the Map takes, or
+have another window change the floor) and around a card's menu and a
+press still being carried out, and one who tried the increment against
+this document sentence by sentence, as its author will; a second reader
+to refute what each had found, and one more for what they had left
+unread. They found no fault in what the increment does. One of them
+pressed Fill…, Clear and Move to… at random on 150 floors made at random
+and compared every cell of the two ground layers with a second working
+out of the same presses, in a test that was not kept. They found
+sentences that said more than was so, two tests that reach less far than
+was said of them, and things older than this increment, which are left.
 Nothing an author meets is changed by what follows: tests, comments and
 these documents are. Where these differ from what is said above, these
 hold, and the sentences above that were untrue are corrected where they
@@ -780,15 +782,14 @@ stand.
   asked where something else comes to be selected: a press on the map and
   a line in History were two ways of that and not the only ones, and a
   choice from a cell's menu is a third. The parts of the window that take
-  the pointer from a drag were not all listed: the clock's panel does
-  while it is open, and a key that brings another tab or quick open in
-  front takes the pointer from the Map altogether. That was read from the
-  window's code and tried on a Map given a frame with no pointer in it;
-  no window was opened for it. The entry in [the editor
-  features](../EDITOR_FEATURES.md) is corrected too. The fourth review's
-  fixes changed one document, not several. In the code, the comments on
-  `clearSelection` and `syncAnchorField` named a press and a line in
-  History as though they were the only ways.
+  the pointer from a drag were not all listed: a key that brings another
+  tab or quick open in front takes the pointer from the Map altogether.
+  That was read from the window's code and tried on a Map given a frame
+  with no pointer in it; no window was opened for it. The entry in [the
+  editor features](../EDITOR_FEATURES.md) is corrected too. The fourth
+  review's fixes changed one document, not several. In the code, the
+  comments on `clearSelection` and `syncAnchorField` named a press and a
+  line in History as though they were the only ways.
 - **Found and left as it is, for its author to say:** with a thing held
   in the middle of its move, H pressed twice takes Other layers from Full
   to Hidden, and where the layer in hand is not Things the thing is then
@@ -823,6 +824,63 @@ stand.
   where the pointer leaves the map, thrown across as the pointer comes
   onto the map, and never begun; and the end of the frame not letting go
   under the question.
+
+## Put right after a sixth review
+
+The fixes of the fifth review were checked on 2026-12-07, still before
+their author had tried them, by three readers: one for the two tests,
+one for the words, and one who drove with tests each thing the section
+above says the editor does; a second reader tried to refute what was
+found. The tests held: each of the six faults put back failed its test
+again, and of twenty more that the reader put back a test noticed
+eighteen, the other two changing nothing an author could see. What the
+section above says the editor does was driven and is as said, but for
+its words about the clock's panel: in the Map's tests, in the
+orchestrator's too for an undo in the middle of a stroke, and for the
+keys that bring another tab or quick open in front with stand-ins for
+the views, by calling in turn what the window calls in a frame, no
+window being opened. Three things were found, none of them in what the
+increment does. Nothing an author meets is changed by what follows:
+these two documents alone are. Where these differ from what is said
+above, these hold, and the sentences above that were untrue are
+corrected where they stand.
+
+- **The clock's panel does not end a drag.** The fifth review's fixes
+  had added it to the parts of the window that take the pointer from a
+  drag. The reader found those words looser than the code: the panel
+  keeps the pointer that is over it in a frame no key is pressed in, and
+  every frame while its time field has the keyboard. Read further, it is
+  not open in the middle of a drag at all. A press outside it and the
+  bar closes it, as the window's `TestKeysStayWithTheTabInFront` sees,
+  so the press that begins a drag on the map closes it; and it is opened
+  again by a press, on the bar's clock or on a Clock button, which a
+  hand holding the button down cannot make. It is taken out of that list
+  again: in the second review's section, in the section above and in
+  [the editor features](../EDITOR_FEATURES.md). That it cannot be open
+  then was read from the window's code and that test, and not driven.
+- **From which frame a key takes the pointer.** In the frame of the key
+  that brings another tab or quick open in front, the Map still has the
+  pointer, with the button held; it has none from the frame after. The
+  second review's section now says so. The key itself the window has
+  taken, and the Map does nothing with it.
+- **A sentence this record did not back.** The section above said that
+  its third reader "drove with tests what the review before had listed
+  as tried by nobody". No such list is in this record. The sentence now
+  says what was driven.
+- **Found and left as it is,** from before this increment: with a thing
+  held in the middle of its move, Backspace removes an NPC, an ambient
+  sound or a portal at once. Where the button is then let go before the
+  project's answer to that has reached the window, the Map asks for the
+  thing it has just removed to be moved. The project refuses, and
+  nothing is left wrong on the floor: the removal is one step of undo,
+  which puts the thing back where it was. That was driven in the
+  orchestrator's tests, for an NPC. By the code, the status bar then
+  shows the refusal in the project's own words, with the thing's ID
+  among them, which is no sentence for an author; that was read, and not
+  driven. An anchor is not removed until the project has said where it
+  is used, so it is moved first; its removal, which is asked about where
+  something leads to it, is then a step of its own.
+- **Verified by** reading: no test and no line of the code is changed.
 
 ## Not in this increment
 

@@ -580,10 +580,10 @@ under consideration), **open** (undecided).
   card and each press say, and that the drawing's note about Alt-click is
   left out were chosen while building, for its author to check. A box
   follows the pointer and stops at the floor's edge; over the bar of
-  tabs, the inspector's heading and foot, the strip of a folded inspector
-  and the clock's panel, which keep the pointer for themselves, and once
-  a key has brought another tab or quick open in front of the Map, it is
-  selected there and then as it was. What is being dragged with a tool, a
+  tabs, the inspector's heading and foot and the strip of a folded
+  inspector, which keep the pointer for themselves, and once a key has
+  brought another tab or quick open in front of the Map, it is selected
+  there and then as it was. What is being dragged with a tool, a
   box, a move, a stroke of paint or an edge of the floor, ends when the
   button is let go, also while the map is being moved about, and is let
   go where it is broken off before that, by the key of a tool, another
