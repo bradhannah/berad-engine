@@ -38,6 +38,21 @@ func spaced(at image.Point, down, released bool) ui.Input {
 	return input
 }
 
+// movedAbout moves the map about with the space bar and the main button
+// held, from a point and by a distance, and returns where the pointer then
+// is. The cell named is seen to have gone along with the pointer.
+func (f *fixture) movedAbout(from, by image.Point, cell string) image.Point {
+	f.t.Helper()
+	was := f.at(cell)
+	f.frame(spaced(from, true, false))
+	f.frame(spaced(from.Add(by), true, false))
+	if got := f.at(cell); got != was.Add(by) {
+		f.t.Fatalf("the map is moved about by %v: %s went from %v to %v", by, cell, was, got)
+	}
+
+	return from.Add(by)
+}
+
 // pickFor starts a pick for another tab, as the project sends one.
 func (f *fixture) pickFor() {
 	f.t.Helper()
@@ -139,10 +154,11 @@ func TestAStrokeBrokenOffIsNotCarriedOn(t *testing.T) {
 		t.Fatal("Escape cancelled the pick")
 	}
 
+	// The map goes two cells across and one down with the pointer, which
+	// is over the same cell after it as before.
+	by := image.Pt(2*f.cellSize(), f.cellSize())
 	painted = begin()
-	pan := spaced(f.at("cell:9,8"), true, false)
-	f.frame(pan)
-	f.frame(pan)
+	f.movedAbout(f.at("cell:9,8"), by, "cell:9,8")
 	if got := f.state.Drag(); got != "stroke 9,8" {
 		t.Fatalf("the map moved about in the middle of a stroke leaves it being painted: %q", got)
 	}
@@ -151,10 +167,9 @@ func TestAStrokeBrokenOffIsNotCarriedOn(t *testing.T) {
 	if got := len(paints(t, f.requests)); got != painted+2 {
 		t.Fatalf("a stroke is carried on after the map is moved about: %d cells more, want 2", got-painted)
 	}
-	begun := spaced(f.at("cell:9,8"), true, false)
-	begun.Presses = append(begun.Presses, ui.ParsePress("P"))
 	painted = begin()
-	f.frame(pan)
+	begun := spaced(f.movedAbout(f.at("cell:9,8"), by, "cell:9,8"), true, false)
+	begun.Presses = append(begun.Presses, ui.ParsePress("P"))
 	f.frame(begun)
 	left("the start of a preview ends a stroke though the space bar is held", painted, "Escape")
 }
@@ -200,22 +215,29 @@ func TestAStrokeEndsWithItsButton(t *testing.T) {
 // the space bar or the middle button held: the drag ends there and then, as
 // it does with the map still. A stroke is over, a box is selected, a thing
 // is moved to the cell it was let go over and an edge resizes the floor.
-// Nothing of the drag is left for the next press to carry on: a press with
-// the map still being moved about, then the bar let go with the button held
-// and the pointer moved on, paints nothing, selects nothing more and
-// resizes nothing more; and a thing is not moved to where the pointer has
-// gone to by the time the bar is let go.
+// The map really moves, two cells across and one down, and the pointer
+// with it, so that each drag ends on the cell the pointer has brought
+// along and not on the one that was under that place before. Nothing of
+// the drag is left for the next press to carry on: a press with the map
+// still being moved about, then the bar let go with the button held and
+// the pointer moved on, paints nothing, selects nothing more and resizes
+// nothing more; and a thing is not moved to where the pointer has gone to
+// by the time the bar is let go. With nothing being dragged, a frame with
+// the button up still goes to moving the map about, as it did before.
 func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	// The button is let go over a place with the space bar held, pressed
-	// again with it held, which moves the map about and is no press of the
-	// tool's, and is still held when the bar is let go.
-	letGo := func(at image.Point) {
+	by := image.Pt(2*f.cellSize(), f.cellSize())
+	// The map is moved about with the space bar held and the button let go
+	// where the pointer has got to. It is then pressed again with the bar
+	// held, which moves the map about and is no press of the tool's, and is
+	// still held when the bar is let go.
+	letGo := func(at image.Point) image.Point {
 		t.Helper()
-		f.frame(spaced(at, true, false))
-		f.frame(spaced(at, true, false))
-		f.frame(spaced(at, false, true))
+		to := f.movedAbout(at, by, "cell:0,0")
+		f.frame(spaced(to, false, true))
+
+		return to
 	}
 	again := func(at image.Point) {
 		t.Helper()
@@ -237,17 +259,20 @@ func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	if got := len(paints(t, f.requests)); got != painted {
 		t.Fatalf("a stroke whose button was let go is not carried on: %d cells more were painted", got-painted)
 	}
-	// The middle button moves the map about as the space bar does.
+	// The middle button moves the map about as the space bar does, also in
+	// the frame the main button is let go in.
 	f.press("cell:8,8", false)
 	f.hold("cell:9,8")
 	painted = len(paints(t, f.requests))
 	middle := pointer(f.at("cell:9,8"), false, true, false)
 	middle.PanDown = true
 	f.frame(middle)
+	middle.Cursor = middle.Cursor.Add(by)
 	f.frame(middle)
+	middle.Cursor = middle.Cursor.Add(by)
 	middle.Down, middle.Released = false, true
 	f.frame(middle)
-	if got := f.state.Drag(); got != "" {
+	if got := f.state.Drag(); got != "" || f.at("cell:9,8") != middle.Cursor {
 		t.Errorf("the button let go while the middle button moves the map about ends a stroke: %q", got)
 	}
 	middle.Pressed, middle.Down, middle.Released = true, true, false
@@ -270,6 +295,15 @@ func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	f.release("cell:11,9")
 	if !f.has("cells-box=8,7:10,8") || !f.has("cells=6") {
 		t.Fatalf("a box whose button was let go is not carried on: %q", f.status())
+	}
+	// A frame with the button up and no release seen, as an input script
+	// may send one, ends the drag in the same way.
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:9,8")
+	f.frame(spaced(f.at("cell:9,8"), true, false))
+	f.frame(spaced(f.at("cell:9,8"), false, false))
+	if got := f.status(); got != "Selected 4 cells" || f.state.Drag() != "" {
+		t.Fatalf("the button seen to be up while the map is moved about selects the box: %q, %q", got, f.state.Drag())
 	}
 
 	moves := func() []floor.Anchor {
@@ -300,10 +334,23 @@ func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	if got := moves(); len(got) != 1 {
 		t.Fatalf("a thing is not moved again to where the pointer is when the space bar is let go: %+v", got)
 	}
+	// The middle button moves the map in the very frame the main button is
+	// let go in: the thing goes to the cell the pointer has brought along.
+	f.frame(pointer(f.at("cell:4,4"), true, true, false))
+	f.holding("cell:9,7")
+	carried := pointer(f.at("cell:9,7"), false, true, false)
+	carried.PanDown = true
+	f.frame(carried)
+	carried.Cursor = carried.Cursor.Add(by)
+	carried.Down, carried.Released = false, true
+	f.frame(carried)
+	if got := moves(); len(got) != 2 || got[1].Col != 9 || got[1].Row != 7 || f.at("cell:9,7") != carried.Cursor {
+		t.Fatalf("the button let go in a frame that moves the map moves the thing to the cell it is over: %+v", got)
+	}
+	f.frame(pointer(carried.Cursor, false, false, false))
 
 	f.keys("R")
-	out := f.edgeDrag()
-	letGo(out)
+	out := letGo(f.edgeDrag())
 	want := tilefloor.Bounds{Col: -2, Row: 0, Width: 14, Height: 10}
 	if got := resizes(t, f.requests); len(got) != 1 || got[0].Bounds != want || f.state.Drag() != "" {
 		t.Fatalf("the button let go while the map is moved about resizes the floor: %+v", got)
@@ -314,6 +361,32 @@ func TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag(t *testing.T) {
 	f.frame(pointer(further, false, false, true))
 	if got := resizes(t, f.requests); len(got) != 1 {
 		t.Fatalf("an edge whose button was let go is not dragged on: %+v", got)
+	}
+
+	// With nothing being dragged, the space bar or the middle button held
+	// keeps a frame with the button up for moving the map about, as before:
+	// a right-click then opens no menu, as it does with neither held. And
+	// the space bar alone, with no button, moves no map.
+	f.keys("S")
+	menu := spaced(f.at("cell:6,6"), false, false)
+	menu.Secondary = true
+	if f.frame(menu); f.state.MenuItems() != nil {
+		t.Fatalf("a right-click with the space bar held opens no menu: %q", f.menu())
+	}
+	menu = pointer(f.at("cell:6,6"), false, false, false)
+	menu.PanDown, menu.Secondary = true, true
+	if f.frame(menu); f.state.MenuItems() != nil {
+		t.Fatalf("a right-click with the middle button held opens no menu: %q", f.menu())
+	}
+	f.frame(pointer(f.at("cell:6,6"), false, false, false))
+	was := f.at("cell:6,6")
+	f.frame(spaced(was, false, false))
+	f.frame(spaced(was.Add(by), false, false))
+	if got := f.at("cell:6,6"); got != was {
+		t.Fatalf("the space bar alone moves no map: cell 6,6 went from %v to %v", was, got)
+	}
+	if f.rightClick("cell:6,6"); f.state.MenuItems() == nil {
+		t.Fatal("a right-click with neither held opens the menu of its cell")
 	}
 }
 
@@ -394,10 +467,15 @@ func TestAnEdgeBrokenOffResizesNothing(t *testing.T) {
 		t.Fatal("Escape cancelled the pick")
 	}
 
-	out = f.edgeDrag()
-	pan := spaced(out, true, false)
-	f.frame(pan)
-	f.frame(pan)
+	// The map is first moved four cells across, so that the place the edge
+	// is dragged to is on the map and not over the left panel, where no
+	// moving about begins. In the middle of the drag it then goes two cells
+	// across and one down with the pointer, which is as far from the
+	// floor's edge after it as before.
+	shifted := f.movedAbout(f.at("cell:5,5"), image.Pt(4*f.cellSize(), 0), "cell:0,0")
+	f.frame(spaced(shifted, false, true))
+	f.frame(pointer(shifted, false, false, false))
+	out = f.movedAbout(f.edgeDrag(), image.Pt(2*f.cellSize(), f.cellSize()), "cell:0,0")
 	f.heldWith(out)
 	f.frame(pointer(out, false, false, true))
 	want := tilefloor.Bounds{Col: -2, Row: 0, Width: 14, Height: 10}
@@ -459,5 +537,66 @@ func TestAQuestionEndsTheDragOfAnEdge(t *testing.T) {
 	f.keys()
 	if got := resizes(t, f.requests); len(got) != 0 || f.state.DialogLines() != nil {
 		t.Fatalf("an edge is not dragged on once the question is closed: %+v", got)
+	}
+}
+
+// TestClosingInTheMiddleOfADragAsksAndEndsIt leaves an anchor's name typed
+// and not saved, and then drags with a tool that selects nothing: a stroke
+// of paint, and an edge of the floor. The tab is asked to close in the
+// middle of the drag, as its key asks it with the button held, and the
+// question about the name comes. The drag ends there: nothing is being
+// dragged under the question, and once it is closed by its key and the
+// pointer has moved on, nothing more is painted and the floor is not
+// resized.
+func TestClosingInTheMiddleOfADragAsksAndEndsIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	f.click("cell:4,4")
+	f.click("ui:anchor-name")
+	f.typed(" two")
+	f.keys("Escape")
+	closed := false
+	asked := func(why string, held image.Point) {
+		t.Helper()
+		if _, asking := f.state.Locate("ui:cancel", f.ctx.Docs); asking || f.state.Unsaved(f.ctx.Docs) != 1 {
+			t.Fatalf("%s: the anchor's name is typed and not saved, and nothing is asked yet", why)
+		}
+		f.state.Leave(f.ctx, func() { closed = true })
+		f.heldWith(held)
+		if _, asking := f.state.Locate("ui:cancel", f.ctx.Docs); !asking {
+			t.Fatalf("%s: closing asks about the unsaved name", why)
+		}
+		if got := f.state.Drag(); got != "" {
+			t.Errorf("%s: the question ends the drag, and %q is still being dragged under it", why, got)
+		}
+		f.heldWith(held, "Escape")
+		if _, asking := f.state.Locate("ui:cancel", f.ctx.Docs); asking || closed || f.state.Unsaved(f.ctx.Docs) != 1 {
+			t.Fatalf("%s: Escape closes the question, and leaves the tab open and the name unsaved", why)
+		}
+	}
+	f.press("layer:"+floor.LayerGround, false)
+	f.keys("3")
+	f.press("cell:8,8", false)
+	f.hold("cell:9,8")
+	if got := f.state.Drag(); got != "stroke 9,8" {
+		t.Fatalf("a stroke is being painted: %q", got)
+	}
+	painted := len(paints(t, f.requests))
+	asked("in the middle of a stroke", f.at("cell:9,8"))
+	f.hold("cell:11,8")
+	f.release("cell:11,8")
+	if got := len(paints(t, f.requests)); got != painted {
+		t.Fatalf("a stroke that the question ended is not carried on: %d cells more were painted", got-painted)
+	}
+	f.keys("R")
+	out := f.edgeDrag()
+	asked("in the middle of the drag of an edge", out)
+	further := out.Add(image.Pt(-f.cellSize(), 0))
+	f.heldWith(further)
+	f.frame(pointer(further, false, false, true))
+	f.keys()
+	if got := resizes(t, f.requests); len(got) != 0 {
+		t.Fatalf("an edge that the question ended resizes nothing: %+v", got)
 	}
 }

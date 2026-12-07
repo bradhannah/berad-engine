@@ -910,8 +910,10 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 // What is broken off selects nothing, moves nothing, paints no further
 // and resizes nothing, so that nothing is done long after by a drag its
 // author had left (increment 82). A tool ends its own drag in the frame
-// the button is let go in, so nothing is left being dragged after that
-// frame either. The status bar then names what is in hand.
+// the button is let go in, and what no tool ended there is let go here, as
+// a stroke is whose paint was changed for one that is no stroke's, so
+// nothing is left being dragged after that frame either. The status bar
+// then names what is in hand.
 func (s *State) endFrame(ctx *frame.Context) {
 	if !s.dragHeld {
 		s.dropDrags()
@@ -1490,7 +1492,8 @@ func (s *State) selectAnchor(anchorID ids.ULID) {
 
 // syncAnchorField keeps the name field showing the selected anchor, and drops
 // the selection if the anchor is gone. The guard has already asked about an
-// unsaved name before the selection moved.
+// unsaved name where a press or a line in History moved the selection; what
+// Escape or another floor let go of comes here unasked (clearSelection).
 func (s *State) syncAnchorField(floorData *floor.Floor) {
 	if s.anchor != s.named {
 		s.nameField.Field.Revert()

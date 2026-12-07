@@ -511,11 +511,14 @@ The fixes of the second review were reviewed on 2026-12-07, still before
 their author had tried them: three readers, a second reader to refute
 each, and one more for what they had left unread. They found one more way
 for a drag to outlive its button, a narrowing that took the name of
-another layer, tests that would have passed with a fault put back, and
-sentences that said more than was so. Two more faults were found while
-these were put right. Where these differ from what is said above, these
-hold, and the sentences above that were untrue are corrected where they
-stand.
+another layer and one that named what its layer held by an ID, tests that
+would have passed with a fault put back, and sentences that said more
+than was so. The last of them suspected, and did not try, the box whose
+first cell has left the floor. Two more faults were found while these
+were put right: a stroke that outlived its button, which is put right,
+and an anchor's unsaved name let go of with no question, which is left.
+Where these differ from what is said above, these hold, and the sentences
+above that were untrue are corrected where they stand.
 
 - **The button let go ends a drag while the map is moved about too.**
   With the space bar or the middle button held, the frame the button was
@@ -555,10 +558,12 @@ stand.
   were said to be narrowed by whatever layer was made next: "Narrowed to
   the cells where Lava held Water". A narrowing now stops following its
   layer once the Map has seen that the layer has left, as the layer's eye
-  and its paint go then. The Map sees it when it next lays itself out. A
-  layer deleted and another made before that, as may happen while the
-  Map's tab is behind another, is taken for the same layer, by the
-  narrowing as by the eye and the paint.
+  and its paint go then. The Map sees it when it next lays itself out,
+  which it does on every frame, also while its tab is behind another. A
+  layer deleted and another made in its place between one frame and the
+  next, which takes two changes that reach the window together, is taken
+  for the same layer, by the narrowing as by the eye and the paint. For a
+  layer that comes back, see the fourth review, below.
 - **A narrowing names what its layer held as it is now called,** and a
   ground, a wall or a pickup that has since left the project as it was
   last called. It was named by the ID floors keep it under: "Ground 1
@@ -606,11 +611,14 @@ stand.
   `TestANarrowingNamesWhatItsLayerHeldAsItIsNowCalled`; and
   `TestWhatACardHoldsKeepsClearOfItsLayersName`. Each of 61 faults was
   put back in the code in turn, the 29 of the review before among them,
-  and a test failed with each. Two changes more leave every test
-  passing, since something else lets go as well. The question about an
-  unsaved name comes only with a press of Select's, and lets go of the
-  box or the move of that press itself, before the end of the frame
-  would. And a pick ends a stroke itself as it starts.
+  and a test failed with each. Two changes more left every test
+  passing. One still does, since something else lets go as well: a pick
+  ends a stroke itself as it starts, and the end of the frame would. The
+  other was the end of the frame not letting go while the question about
+  an unsaved name is up. A press of Select's that brings that question
+  lets go of its own box or move. But the question also comes where the
+  tab is closed, in the middle of any drag, and that had no test: see the
+  fourth review, below.
 - **Found and left as it is, for its author to say:** a box and a move
   end where the button is let go. An edge of the floor and a stroke of
   paint end where the pointer was last seen with the button held, as
@@ -619,8 +627,90 @@ stand.
 - **Found and left as it is:** Escape, and going to another floor, let go
   of an anchor whose name is typed and not saved without asking about
   it, and what was typed is lost. The question about an unsaved name is
-  asked only where a press on the map selects something else. This is so
-  before these increments.
+  asked where a press on the map, or a line in History, selects something
+  else, and where the Map's tab is closed. This is so before these
+  increments.
+
+## Put right after a fourth review
+
+The fixes of the third review were reviewed on 2026-12-07, still before
+their author had tried them: four readers, a second reader to refute
+each, and one more for what they had left unread. They found no fault in
+how a drag ends. They found one thing a narrowing says that is out of
+date, tests that would have passed with a fault put back, and sentences
+that were untrue. Nothing an author meets is changed by what follows:
+tests, three comments and these documents are. Where these differ from
+what is said above, these hold, and the sentences above that were untrue
+are corrected where they stand.
+
+- **A layer that comes back is not followed by a narrowing.** Recorded,
+  and left as it is. Since the third review a narrowing stops following
+  its layer once the Map has seen the layer leave. So where the layer's
+  delete is undone and the layer is then renamed, the inspector goes on
+  saying "Narrowed to the cells where Ground 2 held Water." of a layer
+  that is now called something else. That is the layer's own name as it
+  was when the cells were narrowed, and not another layer's. The Map
+  knows a layer by its ID alone, and a layer that came back by an undo
+  and one made anew with the ID that was free look the same to it, so to
+  follow the one would be to take the name of the other again, which is
+  what the third review found. The layer's eye and its paint do as the
+  narrowing does: they start anew when a layer comes back.
+- **Tests that now fail with their fault put back.** The tests of a drag
+  that the map is moved about in the middle of never moved the map: the
+  pointer stayed where it was, and that moves nothing. They now move it
+  two cells across and one down, see that it has gone, and end each drag
+  on the cell the pointer has brought along, where a place worked out
+  before the map moved would be two cells off; in one, the middle button
+  moves the map in the very frame the main button is let go in. Nothing
+  noticed a frame with the button up and nothing being dragged no longer
+  going to moving the map about: a right-click with the space bar or the
+  middle button held opens no menu, and has a test now, as has the space
+  bar alone, which moves no map. A box whose first cell has left the
+  floor was always let go, in its test, by a frame with the button still
+  held, and never in the frame the button is let go in. Nothing noticed
+  the key of another tool no longer ending the move of a thing. Nothing
+  looked at how much of a layer's long name its card keeps, so a name
+  that ran three points past its room, or a hidden layer's name cut the
+  width of its tag too short, passed; the test now cuts the name itself
+  to what fits before an ellipsis and compares, and measures the tag and
+  what the card holds in the face they are drawn in. And the question
+  about an unsaved name was only ever brought, in a test, by a press of
+  Select's: it now comes where the tab is closed in the middle of a
+  stroke and of the drag of an edge, and nothing is being dragged under
+  it. With the end of the frame not letting go there, the edge was still
+  being dragged under the question until it was closed.
+- **Sentences corrected above.** A Map whose tab is behind another lays
+  itself out on every frame as one in front does, so that is not when a
+  layer can be deleted and another made unseen. The question about an
+  unsaved name does not come only with a press of Select's: a line in
+  History that shows something else brings it, and so does closing the
+  Map's tab. The third review's opening now says which two faults were
+  found while its findings were put right, and names the two things it
+  left out of what the review found. In the code, the comment
+  on `clearSelection` said that an unsaved name is asked about before the
+  inspector leaves it, which is not so of Escape or of another floor, and
+  the comment on `syncAnchorField` said the like; and the comment on
+  `endFrame` said that a tool ends its own drag, where the end of the
+  frame ends what no tool did.
+- **In the code:** comments alone, on `endFrame` and `syncAnchorField` in
+  `editor/views/mapview/mapview.go` and on `clearSelection` in
+  `select.go`.
+- **Verified by**
+  `TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag`,
+  `TestAStrokeBrokenOffIsNotCarriedOn` and
+  `TestAnEdgeBrokenOffResizesNothing`, each of which now moves the map;
+  `TestADragBrokenOffSelectsNothing`, now also with the key of another
+  tool in the middle of a move;
+  `TestABoxFollowsThePointerToTheFloorsEdge`, now also with the floor
+  made smaller just before the button is let go;
+  `TestWhatACardHoldsKeepsClearOfItsLayersName`, now also with names too
+  long for their card;
+  `TestANarrowingKeepsTheNameItsLayerHadWhenItLeft`, now also with the
+  layer come back and renamed; and
+  `TestClosingInTheMiddleOfADragAsksAndEndsIt`. Each of 78 faults was put
+  back in the code in turn, the 61 of the review before among them, and a
+  test failed with each. One change still leaves every test passing: a
+  pick not ending a stroke itself, since the end of the frame does.
 
 ## Not in this increment
 

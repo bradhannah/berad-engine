@@ -1382,7 +1382,8 @@ func (f *fixture) holding(name string, keys ...string) {
 // key of a tool or of a layer, another floor, the key that starts a
 // preview, a right-click and the sheet of keys. No cell is selected, then or
 // once what broke it off is over; and a thing being dragged to another cell
-// is not moved. Nothing of it changes the project.
+// is not moved, where another floor, the key of another tool or the start
+// of a preview broke that off. Nothing of it changes the project.
 func TestADragBrokenOffSelectsNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1462,6 +1463,13 @@ func TestADragBrokenOffSelectsNothing(t *testing.T) {
 	f.frame(pointer(f.at("cell:9,8"), false, false, true))
 	f.keys("PageDown")
 	f.frame(pointer(f.at("cell:4,4"), true, true, false))
+	f.holding("cell:9,8", "E")
+	if got := f.state.Drag(); got != "" {
+		t.Fatalf("the key of another tool ends the move of a thing: %q", got)
+	}
+	f.holding("cell:9,8", "S")
+	f.frame(pointer(f.at("cell:9,8"), false, false, true))
+	f.frame(pointer(f.at("cell:4,4"), true, true, false))
 	f.holding("cell:9,8", "P")
 	f.frame(pointer(f.at("cell:9,8"), false, false, true))
 	leave := pointer(f.at("cell:9,8"), false, false, false)
@@ -1534,6 +1542,19 @@ func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
 	f.frame(pointer(far, false, false, true))
 	if count, _ := f.state.Cells(); count != 0 {
 		t.Fatalf("a box whose first cell has left the floor selects none of the cells beside it: %d", count)
+	}
+	// The first frame the box has of the smaller floor may be the one the
+	// button is let go in.
+	f.docs.Put(groundID, "Ground", oldPond(t))
+	f.frame(pointer(f.at("cell:10,7"), true, true, false))
+	f.frame(pointer(far, false, true, false))
+	if got := f.state.Drag(); got != "box 10,7:11,9" {
+		t.Fatalf("a box is being dragged from a cell the smaller floor does not have: %q", got)
+	}
+	f.docs.Put(groundID, "Ground", smaller)
+	f.frame(pointer(far, false, false, true))
+	if count, _ := f.state.Cells(); count != 0 || f.state.Drag() != "" {
+		t.Fatalf("nor where the floor is made smaller just before the button is let go: %d cells, %q", count, f.state.Drag())
 	}
 }
 
@@ -1916,16 +1937,19 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 		} else if beside {
 			tightest = min(tightest, gap)
 		}
-		if !tag.Empty() {
-			t.Fatalf("%s: a layer that is shown has no tag: %v", why, tag)
+		if !tag.Empty() || text.Dx() != f.state.TextWidth("nothing") {
+			t.Fatalf("%s: a layer that is shown has no tag, and what it holds is as wide as it is drawn: %v, %v",
+				why, tag, text)
 		}
 		if !beside && fits(name, tag, text, room) {
 			t.Fatalf("%s: what the card holds is under the name, though it fits beside it in %d: %v, %v", why, room, name, text)
 		}
 		f.click("eye:" + floor.SecondGround)
 		hiddenName, tag, text, room, besideHidden := laid(why + ", hidden")
-		if !f.has("card-hidden="+floor.SecondGround) || tag.Empty() || tag.Min.X != hiddenName.Max.X {
-			t.Fatalf("%s: a hidden layer's card says so straight after its name: %v after %v", why, tag, hiddenName)
+		if !f.has("card-hidden="+floor.SecondGround) || tag.Dx() != f.state.TextWidth(" (hidden)") ||
+			tag.Min.X != hiddenName.Max.X || text.Dx() != f.state.TextWidth("nothing") {
+			t.Fatalf("%s: a hidden layer's card says so straight after its name, as wide as it is drawn: %v after %v",
+				why, tag, hiddenName)
 		}
 		if gap := text.Min.X - tag.Max.X; besideHidden && gap < ui.Inset {
 			t.Fatalf("%s: what the card holds starts %d after the tag, and the gap is to be %d", why, gap, ui.Inset)
@@ -1966,6 +1990,44 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 		t.Fatalf("no name of m and i is drawn %d wide", points)
 
 		return ""
+	}
+	// A name too long for its card is cut before an ellipsis to as much as
+	// the card's line has room for, with the tag of a hidden layer after
+	// it, and to no less. Names that begin with more and more wide letters
+	// are cut at widths that differ.
+	cut := func(full string, room int) string {
+		if f.state.StrongWidth(full) <= room {
+			return full
+		}
+		for keep := len(full) - 1; keep > 0; keep-- {
+			if short := full[:keep] + "\u2026"; f.state.StrongWidth(short) <= room {
+				return short
+			}
+		}
+
+		return ""
+	}
+	for wides := range 12 {
+		long := strings.Repeat("m", wides) + strings.Repeat("i", 150)
+		called(long)
+		for _, hidden := range []bool{false, true} {
+			why := fmt.Sprintf("a long name that begins with %d wide letters, hidden %v", wides, hidden)
+			if hidden {
+				f.click("eye:" + floor.SecondGround)
+			}
+			name, tag, _, room, _ := laid(why)
+			want := cut(long, room-tag.Dx())
+			if !strings.HasSuffix(want, "\u2026") || tag.Empty() == hidden {
+				t.Fatalf("%s: the name is too long for %d, and only a hidden layer has a tag: %q, %v", why, room, want, tag)
+			}
+			if name.Dx() != f.state.StrongWidth(want) || name.Dx()+tag.Dx() > room {
+				t.Fatalf("%s: the name is drawn %d wide before a tag of %d in a room of %d, and is to be cut to %q, %d wide",
+					why, name.Dx(), tag.Dx(), room, want, f.state.StrongWidth(want))
+			}
+			if hidden {
+				f.click("eye:" + floor.SecondGround)
+			}
+		}
 	}
 	called("i")
 	f.click("eye:" + floor.SecondGround)
@@ -2076,7 +2138,10 @@ func TestANarrowingNamesItsLayerAsItIsNowCalled(t *testing.T) {
 // TestANarrowingKeepsTheNameItsLayerHadWhenItLeft narrows cells by a layer
 // that leaves the project before the Map has looked at its layers again:
 // what the inspector says the cells were narrowed by names the layer as it
-// was called when they were narrowed.
+// was called when they were narrowed. The layer then comes back as it was,
+// as the undo of its delete brings it, and is renamed. The Map cannot tell
+// it from a layer made anew with the ID that was free, so the narrowing
+// goes on naming the layer as it was called when it left.
 func TestANarrowingKeepsTheNameItsLayerHadWhenItLeft(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -2092,12 +2157,27 @@ func TestANarrowingKeepsTheNameItsLayerHadWhenItLeft(t *testing.T) {
 	// The layer leaves straight after the press that narrows by it, before
 	// anything lays the inspector out again.
 	f.frame(pointer(f.at("ui:those:"+groundTwo), true, true, false))
+	whole := layers.Layers
 	layers.Layers = without
 	if got := f.status(); got != "Narrowed to the 4 cells where Ground 2 holds Water" {
 		t.Fatalf("the press narrowed the cells to the water on Ground 2: %q", got)
 	}
 	if f.cards(); !f.has("cells=4") || f.state.Narrowed() != "Narrowed to the cells where Ground 2 held Water." {
 		t.Fatalf("a layer that left before the Map looked again is named as it was called: %q", f.state.Narrowed())
+	}
+	layers.Layers = whole
+	if got := f.cards(); !f.has("cells=4") || !strings.HasPrefix(got[3], "Ground 2: ") {
+		t.Fatalf("the layer is back, with its card: %q", got)
+	}
+	renamed, err := layers.Layers.Renamed(groundTwo, "Shallows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers.Layers = renamed
+	if got := f.cards(); !strings.HasPrefix(got[3], "Shallows: ") ||
+		f.state.Narrowed() != "Narrowed to the cells where Ground 2 held Water." || !f.has("cells-narrowed=Ground 2") {
+		t.Fatalf("a layer that came back is named as it was called when it left, whatever it is called since: %q, %q",
+			f.state.Narrowed(), got)
 	}
 }
 

@@ -332,6 +332,10 @@ func (s *State) CardParts() ([]frametest.Part, [][]frametest.Part) {
 // StrongWidth returns how wide a layer's name is drawn on its card.
 func (s *State) StrongWidth(name string) int { return s.theme.StrongWidth(name) }
 
+// TextWidth returns how wide what a card holds, and the tag of a hidden
+// layer, are drawn.
+func (s *State) TextWidth(text string) int { return s.theme.TextWidth(text) }
+
 // CardText returns the lines a layer's card says what it holds on, as they
 // are drawn.
 func (s *State) CardText(layer string) []string {
