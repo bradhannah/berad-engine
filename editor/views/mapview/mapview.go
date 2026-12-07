@@ -205,6 +205,15 @@ type State struct {
 	npc       string
 	layerRows []layerRow
 	layerOver string
+	// others is how the layers not in hand are drawn, and unseen the
+	// layers whose eye is shut (increment 80); neither is kept between
+	// sessions. otherBns is the switch, othersTop where its heading is,
+	// and veiled the image the layer of things is drawn on when it is pale.
+	others    showing
+	unseen    map[string]bool
+	otherBns  [showings]*ui.Button
+	othersTop int
+	veiled    veil
 	camera    camera
 	// sprites is the art drawn for stand-ins that sprites show.
 	sprites *spriteArt
@@ -325,6 +334,7 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		portals: newPortalParts(window), inspect: newInspectParts(),
 		floors: nil, floor: ids.ULID{}, subs: map[ids.ULID]bool{}, playing: false, arriving: map[ids.ULID]bool{},
 		tool: ToolPaint, layer: floor.LayerGround, npc: "", layerRows: nil, layerOver: "",
+		others: showFull, unseen: map[string]bool{}, otherBns: newOtherButtons(), othersTop: 0, veiled: veil{image: nil},
 		paints: map[string]string{floor.LayerGround: "grass", floor.LayerTop: tiles.UnassignedWall},
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
@@ -972,6 +982,8 @@ func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 		s.stepLayer(1, ctx)
 	case input.Consume(ui.KeyBracketRight, ui.Plain()):
 		s.stepLayer(-1, ctx)
+	case input.Consume(othersKey, ui.Plain()):
+		s.setOthers((s.others+1)%showings, ctx)
 	}
 	for number := 1; number <= numberedTiles; number++ {
 		if input.Consume(ui.Key(strconv.Itoa(number)), ui.Plain()) {
@@ -1052,7 +1064,7 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	if s.toolList.Update(input).Changed {
 		s.setTool(Tool(s.toolList.Selected))
 	}
-	s.updateLayers(input)
+	s.updateLayers(input, ctx)
 	result := s.tileList.Update(input)
 	if result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
 		s.chooseTile(s.tileList.Selected, ctx)
@@ -1127,7 +1139,9 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	case ToolPaint:
 		s.updateBrush(input, ctx, floorData, cell, onFloor)
 	case ToolErase:
-		s.updatePaint(input, ctx, floorData, cell, onFloor)
+		if !s.pressesHidden(input, ctx, onFloor) {
+			s.updatePaint(input, ctx, floorData, cell, onFloor)
+		}
 	case ToolSelect:
 		s.updateSelect(input, ctx, floorData, cell, onFloor)
 	case ToolResize:
@@ -1187,7 +1201,7 @@ func (s *State) panAndZoom(input *ui.Input, grid image.Rectangle) {
 // and otherwise a press paints the layer's cells, adds an anchor or places
 // an NPC, as the layer's paint says.
 func (s *State) updateBrush(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
-	if s.takes(input, ctx, floorData, cell, onFloor) {
+	if s.takes(input, ctx, floorData, cell, onFloor) || s.pressesHidden(input, ctx, onFloor) {
 		return
 	}
 	switch s.brush() {
@@ -1782,7 +1796,7 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 		return image.Pt(rect.Min.X+rect.Dx()/2, rect.Min.Y+rect.Dy()/2), true
 	case "edge":
 		return s.locateEdge(value, docs)
-	case "tool", "tile", "npc", "floor", layerPart:
+	case "tool", "tile", "npc", "floor", layerPart, eyePart:
 		return s.locateInLists(kind, value, docs)
 	case "ui":
 		if s.inLeftPanel(value) {
@@ -1813,6 +1827,8 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 			return s.locateNPC(value)
 		case layerPart:
 			return s.locateLayer(value)
+		case eyePart:
+			return s.locateEye(value)
 		case "ui":
 			return s.locateKindPart(value)
 		}

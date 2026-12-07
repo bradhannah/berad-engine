@@ -64,6 +64,8 @@ type layerRow struct {
 	id   string
 	name string
 	rect image.Rectangle
+	// eye is the part of the row that shuts and opens the layer's eye.
+	eye image.Rectangle
 }
 
 // holds returns what a layer's cells hold. A layer the project no longer
@@ -169,6 +171,12 @@ func (s *State) stepLayer(places int, ctx *frame.Context) {
 	}
 	place = min(max(place+places, 0), len(s.layers.Listed)-1)
 	s.takeLayer(s.layers.Listed[place].ID)
+	s.saysLayer(ctx)
+}
+
+// saysLayer says which layer was taken in hand and the paint it has, so a
+// line said of the layer in hand before is not left standing.
+func (s *State) saysLayer(ctx *frame.Context) {
 	ctx.Frame.Status("Painting on " + s.layerName(s.layer) + " with " + s.paintName(s.layer))
 }
 
@@ -264,37 +272,61 @@ func (s *State) thingCount() int {
 	return count
 }
 
-// layoutLayers places the list of layers from top and returns where it
-// ends.
+// layoutLayers places the list of layers from top, under the switch for
+// the layers not in hand, and returns where it ends.
 func (s *State) layoutLayers(top int) int {
+	top = s.layoutOthers(top)
 	s.layerRows = s.layerRows[:0]
 	for place, each := range s.layers.Listed {
 		rect := image.Rect(0, top+place*ui.RowHeight, s.panelFull(), top+(place+1)*ui.RowHeight)
-		s.layerRows = append(s.layerRows, layerRow{id: each.ID, name: each.Name, rect: rect})
+		eye := image.Rect(rect.Min.X+ui.Gap, rect.Min.Y, rect.Min.X+ui.Gap+eyeWidth, rect.Max.Y)
+		s.layerRows = append(s.layerRows, layerRow{id: each.ID, name: each.Name, rect: rect, eye: eye})
 	}
 
 	return top + len(s.layerRows)*ui.RowHeight
 }
 
-// shiftLayers moves the list of layers with the left panel's lists as they
-// scroll.
+// shiftLayers moves the list of layers and its switch with the left panel's
+// lists as they scroll.
 func (s *State) shiftLayers(shift image.Point) {
+	s.othersTop += shift.Y
+	for _, button := range s.otherBns {
+		button.Rect = button.Rect.Add(shift)
+	}
 	for place := range s.layerRows {
 		s.layerRows[place].rect = s.layerRows[place].rect.Add(shift)
+		s.layerRows[place].eye = s.layerRows[place].eye.Add(shift)
 	}
 }
 
-// updateLayers takes the layer clicked in hand.
-func (s *State) updateLayers(input *ui.Input) {
+// foldLayers clears the list of layers and its switch while the panel is
+// folded to its rail.
+func (s *State) foldLayers() {
+	s.layerRows = s.layerRows[:0]
+	for _, button := range s.otherBns {
+		button.Rect = ui.Zero()
+	}
+}
+
+// updateLayers takes a press on the switch, shuts or opens the eye
+// clicked, or takes the layer clicked in hand.
+func (s *State) updateLayers(input *ui.Input, ctx *frame.Context) {
+	s.updateOthers(input, ctx)
 	s.layerOver = ""
 	for _, row := range s.layerRows {
 		if !input.Cursor.In(row.rect) {
 			continue
 		}
 		s.layerOver = row.id
-		if input.Pressed {
+		switch {
+		case !input.Pressed:
+		case input.Cursor.In(row.eye):
+			input.ClearPointer()
+			s.toggleEye(row.id, ctx)
+		default:
 			input.ClearPointer()
 			s.takeLayer(row.id)
+			s.saysLayer(ctx)
 		}
 	}
 }
@@ -311,13 +343,14 @@ func (s *State) locateLayer(value string) (image.Point, bool) {
 	return image.Pt(0, 0), false
 }
 
-// layersTop is where the heading of the list of layers starts.
+// layersTop is where the heading of the list of layers starts, over the
+// switch.
 func (s *State) layersTop() int {
 	if len(s.layerRows) == 0 {
 		return 0
 	}
 
-	return s.layerRows[0].rect.Min.Y - headingSpace + ui.Gap
+	return s.othersTop - headingSpace + ui.Gap
 }
 
 // drawLayers draws the list of layers under its heading, with the keys
@@ -334,6 +367,7 @@ func (s *State) drawLayers(screen *ebiten.Image) {
 	ui.DrawCap(screen, s.theme, string(ui.KeyBracketRight), right, middle, false)
 	ui.DrawCap(screen, s.theme, string(ui.KeyBracketLeft),
 		right-ui.CapWidth(s.theme, string(ui.KeyBracketRight))-ui.Gap/ui.Half, middle, false)
+	s.drawOthers(screen)
 	for _, row := range s.layerRows {
 		s.drawLayer(screen, row)
 	}
@@ -358,7 +392,8 @@ func (s *State) drawLayer(screen *ebiten.Image, row layerRow) {
 	swatch := image.Rect(box.Max.X-ui.Gap-layerSwatch, 0, box.Max.X-ui.Gap, layerSwatch).
 		Add(image.Pt(0, row.rect.Min.Y+(row.rect.Dy()-layerSwatch)/ui.Half))
 	s.drawPaintOf(screen, row.id, swatch, ink)
-	left, labelTop := row.rect.Min.X+ui.Inset, row.rect.Min.Y+(ui.RowHeight-ui.TextSize)/ui.Half-1
+	s.drawEye(screen, row, ink)
+	left, labelTop := row.eye.Max.X, row.rect.Min.Y+(ui.RowHeight-ui.TextSize)/ui.Half-1
 	room := swatch.Min.X - ui.Gap - left
 	if inHand {
 		s.theme.DrawStrong(screen, s.theme.FitStrong(row.name, room), left, labelTop, ink)
@@ -385,13 +420,19 @@ func (s *State) drawPaintOf(screen *ebiten.Image, layer string, box image.Rectan
 }
 
 // layerSays answers the states of the layers for input scripts: the layer
-// in hand while it is the brush, by its ID or its name, and the paint a
-// layer last had, as "<layer>:<name>".
+// in hand while it is the brush, by its ID or its name; the paint a layer
+// last had, as "<layer>:<name>"; the switch's setting, as "subdued"; and
+// how a layer is drawn, as "<layer>:hidden".
 func (s *State) layerSays(key, want string) bool {
-	if key == layerState {
-		return s.tool == ToolPaint && (s.layer == want || s.layerName(s.layer) == want)
-	}
 	layer, name, _ := strings.Cut(want, ":")
+	switch key {
+	case layerState:
+		return s.tool == ToolPaint && (s.layer == want || s.layerName(s.layer) == want)
+	case othersState:
+		return strings.ToLower(showingNames()[s.others]) == want
+	case drawnState:
+		return s.drawnAs(layer) == name
+	}
 
 	return s.paintName(layer) == name
 }
@@ -444,11 +485,11 @@ func (s *State) layerLines(floorData *floor.Floor) [layerLineCount]string {
 
 // takeTop takes what a cell holds on its top layer that holds something in
 // hand, with that layer, as Alt-click asks: its pickup, else what stands on
-// it, else its highest ground.
+// it, else its highest ground. A layer that is not drawn is passed over.
 func (s *State) takeTop(ctx *frame.Context, floorData *floor.Floor, cell Cell) {
 	layer, taken := "", ""
 	for _, each := range s.layers.Listed {
-		if held, err := floorData.On(each.ID, cell.X, cell.Y); err == nil && held != "" {
+		if held, err := floorData.On(each.ID, cell.X, cell.Y); err == nil && held != "" && s.drawn(each.ID) {
 			layer, taken = each.ID, held
 
 			break
@@ -502,7 +543,8 @@ func (s *State) drawThing(screen *ebiten.Image, textX int, textY *int) {
 
 // heldLines says what a cell holds on each layer, top first, as
 // "Ground 2: Water": the layer of things names its pickup, the NPC placed
-// there and its anchor.
+// there and its anchor. A layer that is not drawn says so, since the cell
+// does not show what it holds there.
 func (s *State) heldLines(floorData *floor.Floor, cell Cell) []string {
 	lines := make([]string, 0, len(s.layers.Listed))
 	for _, each := range s.layers.Listed {
@@ -522,7 +564,11 @@ func (s *State) heldLines(floorData *floor.Floor, cell Cell) []string {
 		if len(names) == 0 {
 			names = []string{"nothing"}
 		}
-		lines = append(lines, each.Name+": "+strings.Join(names, ", "))
+		line := each.Name + ": " + strings.Join(names, ", ")
+		if !s.drawn(each.ID) {
+			line += " (hidden)"
+		}
+		lines = append(lines, line)
 	}
 
 	return lines

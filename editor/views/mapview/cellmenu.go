@@ -71,35 +71,52 @@ func (s *State) menuItems(floorData *floor.Floor, cell Cell, onFloor bool) []ui.
 	if _, onNPC := s.liveNPCAt(cell); live && onNPC {
 		items = append(items, menuItem(menuWatch, "Watch NPC", false))
 	}
-	_, placed := floorData.PlacementAt(cell.X, cell.Y)
-	if placed && !live {
-		items = append(items, dangerItem(menuRemoveNPC, "Remove NPC from map"))
+	// What is on a layer that is not drawn is not offered (increment 80).
+	things := s.drawn(floor.LayerThings)
+	var here []ui.MenuItem
+	if things {
+		remove, add := s.placedItems(floorData, cell, live)
+		items, here = append(items, remove...), add
 	}
-	_, anchored := floorData.AnchorAt(cell.X, cell.Y)
-	if anchored {
-		items = append(items, dangerItem(menuDeleteAnchor, "Delete anchor"))
-	}
-	here := []ui.MenuItem{menuItem(menuAddAnchor, "Add anchor here", anchored)}
-	if name, chosen := s.chosenNPC(); chosen {
-		here = append(here, menuItem(menuPlaceNPC, "Place “"+name+"” here", placed))
-	} else {
-		here = append(here, menuItem(menuPlaceNPC, "Place an NPC here", true))
-	}
-	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // The cell is on the floor.
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
+	if top != "" && s.drawn(floor.LayerTop) {
 		here = append(here, menuItem(menuClearTop, "Remove “"+s.tileName(top)+"”", false))
 	}
-	if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // The cell is on the floor.
-		here = append(here, menuItem(menuClearPickup, "Remove “"+s.tileName(pickup)+"”", false))
+	if things {
+		if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // The cell is on the floor.
+			here = append(here, menuItem(menuClearPickup, "Remove “"+s.tileName(pickup)+"”", false))
+		}
+		remove, add := s.markItems(floorData, cell)
+		items, here = append(items, remove...), append(here, add...)
 	}
-	remove, add := s.markItems(floorData, cell)
-	items = append(items, remove...)
-	here = append(here, add...)
 	here = append(here, s.gameItems(floorData, cell, live)...)
-	if len(items) > 0 {
+	if len(items) > 0 && len(here) > 0 {
 		here[0].Rule = true
 	}
 
 	return append(items, here...)
+}
+
+// placedItems are the menu's items for a cell's NPC and its anchor: what
+// removes the one there, and what adds one.
+func (s *State) placedItems(floorData *floor.Floor, cell Cell, live bool) ([]ui.MenuItem, []ui.MenuItem) {
+	var remove []ui.MenuItem
+	_, placed := floorData.PlacementAt(cell.X, cell.Y)
+	if placed && !live {
+		remove = append(remove, dangerItem(menuRemoveNPC, "Remove NPC from map"))
+	}
+	_, anchored := floorData.AnchorAt(cell.X, cell.Y)
+	if anchored {
+		remove = append(remove, dangerItem(menuDeleteAnchor, "Delete anchor"))
+	}
+	add := []ui.MenuItem{menuItem(menuAddAnchor, "Add anchor here", anchored)}
+	if name, chosen := s.chosenNPC(); chosen {
+		add = append(add, menuItem(menuPlaceNPC, "Place “"+name+"” here", placed))
+	} else {
+		add = append(add, menuItem(menuPlaceNPC, "Place an NPC here", true))
+	}
+
+	return remove, add
 }
 
 // gameItems are the menu's items for trying the game from a cell: Preview

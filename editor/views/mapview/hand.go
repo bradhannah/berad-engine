@@ -24,6 +24,7 @@ func (s *State) handLine(docs frame.Docs) string {
 	default:
 		parts = append(parts, s.handParts()...)
 	}
+	parts = append(parts, s.othersParts()...)
 	if over := s.pointerOver(docs); over != "" {
 		parts = append(parts, over)
 	}

@@ -170,3 +170,14 @@ func (s *State) HeldLines(docs frame.Docs, col, row int) []string {
 
 	return lines
 }
+
+// Strengths returns how each layer is drawn on the Map, top first, as
+// "things=full top=subdued".
+func (s *State) Strengths() string {
+	drawn := make([]string, 0, len(s.layers.Listed))
+	for _, each := range s.layers.Listed {
+		drawn = append(drawn, each.ID+"="+s.drawnAs(each.ID))
+	}
+
+	return strings.Join(drawn, " ")
+}

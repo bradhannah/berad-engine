@@ -129,15 +129,7 @@ func (s *State) drawFloors(area *ebiten.Image, docs frame.Docs, grid image.Recta
 		s.drawCells(area, floorDoc.Floor, grid, false)
 		s.drawFloorEdges(area, floorDoc.Floor, grid)
 		s.drawOrigin(area, grid)
-		s.drawAnchors(area, floorDoc.Floor, grid)
-		s.drawSounds(area, floorDoc.Floor, grid)
-		s.drawPortals(area, floorDoc.Floor, grid)
-		s.drawStart(area, grid)
-		if s.preview != nil || s.remote != nil {
-			s.drawLiveNPCs(area, grid)
-		} else {
-			s.drawPlacements(area, floorDoc.Floor, grid)
-		}
+		s.drawThings(area, floorDoc.Floor, grid)
 		s.drawSelection(area, grid)
 		s.drawPicked(area, floorDoc.Floor, grid)
 		s.drawPlayer(area, grid)
@@ -198,12 +190,18 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 	}
 }
 
+// drawFaintCell draws a cell of the floor below: every layer faintly, but
+// for those that are hidden, which are hidden there too (increment 80).
 func (s *State) drawFaintCell(
 	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle,
 ) {
-	s.drawGrounds(area, floorData, layers, cell, rect, belowAlpha)
-	s.drawStanding(area, floorData, cell, rect, belowAlpha)
+	s.drawGrounds(area, floorData, layers, cell, rect, s.belowAlphaOf)
+	s.drawStanding(area, floorData, cell, rect, s.belowAlphaOf)
 }
+
+// strengths says how strongly a layer is drawn, and whether it is drawn at
+// all (increment 80).
+type strengths func(layer string) (uint8, bool)
 
 // drawGrounds draws a cell's ground on each ground layer, the lowest first
 // (increment 78), so where a higher layer's drawing is clear, as at a
@@ -211,11 +209,12 @@ func (s *State) drawFaintCell(
 // nothing does. A sprite's white backing is laid once, under the lowest
 // ground the cell holds.
 func (s *State) drawGrounds(
-	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle, alpha uint8,
+	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle, strength strengths,
 ) {
 	backed := false
 	for _, layer := range layers {
-		if s.drawGroundOn(area, floorData, layer, cell, rect, alpha, !backed) {
+		alpha, drawn := strength(layer)
+		if drawn && s.drawGroundOn(area, floorData, layer, cell, rect, alpha, !backed) {
 			backed = true
 		}
 	}
@@ -244,11 +243,15 @@ func (s *State) drawGroundOn(
 
 // drawStanding draws what stands on a cell, then its pickup, which lies on
 // the layer of things and so over a door or stairs.
-func (s *State) drawStanding(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, alpha uint8) {
-	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // Inside the floor.
+func (s *State) drawStanding(
+	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, strength strengths,
+) {
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if alpha, drawn := strength(floor.LayerTop); drawn && top != "" {
 		s.drawTop(area, floorData, cell, rect, top, alpha)
 	}
-	if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // Inside the floor.
+	pickup, _ := floorData.Pickup(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if alpha, drawn := strength(floor.LayerThings); drawn && pickup != "" {
 		s.drawTop(area, floorData, cell, rect, pickup, alpha)
 	}
 }
@@ -331,12 +334,12 @@ func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell,
 // lets the floor below show through.
 func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle) {
 	size := rect.Dx()
-	s.drawGrounds(area, floorData, layers, cell, rect, fullAlpha)
+	s.drawGrounds(area, floorData, layers, cell, rect, s.layerAlpha)
 	if floorData.GroundLayerOf(cell.X, cell.Y) == "" && size >= minGridSize {
 		center := ui.Center(rect)
 		ui.FillRect(area, image.Rect(center.X, center.Y, center.X+dotSize, center.Y+dotSize), ui.ColorSubdued())
 	}
-	s.drawStanding(area, floorData, cell, rect, fullAlpha)
+	s.drawStanding(area, floorData, cell, rect, s.layerAlpha)
 	if size >= minGridSize {
 		ui.StrokeRect(area, rect, ui.Hairline, ui.HexAlpha(0, gridAlpha))
 	}
@@ -774,6 +777,7 @@ func keyRows() []ui.KeyRow {
 	return []ui.KeyRow{
 		{Label: "Tools", Keys: []string{"S", "E", "R"}},
 		{Label: "Layer below, above", Keys: []string{"[", "]"}},
+		{Label: "Other layers: full, subdued, hidden", Keys: []string{"H"}},
 		{Label: "Paint of the layer", Keys: []string{"1\u20139"}},
 		{Label: "Floor above, below", Keys: []string{"PageUp", "PageDown"}},
 		{Label: "Show floor below", Keys: []string{"F"}},

@@ -800,11 +800,15 @@ func (s *State) handHints() []string {
 // panel, which scrolls with its lists.
 func (s *State) inLeftPanel(widget string) bool {
 	form := &s.defs.form
-	left := []string{
-		s.defs.find.ID, s.defs.add.ID, form.name.ID, form.colour.ID, form.walk.ID, form.make.ID, form.cancel.ID,
+	for _, button := range s.otherBns {
+		if button.ID == widget {
+			return true
+		}
 	}
 
-	return slices.Contains(left, widget)
+	return slices.Contains([]string{
+		s.defs.find.ID, s.defs.add.ID, form.name.ID, form.colour.ID, form.walk.ID, form.make.ID, form.cancel.ID,
+	}, widget)
 }
 
 // listedNames is the list's chips in order, joined by commas, a folder's
@@ -830,7 +834,8 @@ func (s *State) locateKindPart(widget string) (image.Point, bool) {
 			return field.Center(), true
 		}
 	}
-	for _, button := range []*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel} {
+	for _, button := range append([]*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel},
+		s.otherBns[:]...) {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
 		}
@@ -862,7 +867,7 @@ func (s *State) kindState(state string) (bool, bool) {
 		return s.defs.form.open && definition.KindName(s.defs.form.kind) == want, true
 	case "listed":
 		return s.tool == ToolPaint && s.listedNames() == want, true
-	case layerState, paintOfState:
+	case layerState, paintOfState, othersState, drawnState:
 		return s.layerSays(key, want), true
 	case "hand-does":
 		return inHand && s.handShown() && handDoes(held.Definition) == want, true

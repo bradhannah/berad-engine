@@ -494,6 +494,31 @@ under consideration), **open** (undecided).
   Things' list and the sentences were chosen while building, for its
   author to check. See
   [increment 79](increments/0079-the-layers-are-the-maps-tools.md).
+  (Changed in
+  [increment 80](increments/0080-other-layers-full-subdued-or-hidden.md):
+  a layer taken in hand by a click says so in the status bar, as [ and ]
+  did.)
+- **Agreed (2026-12-06):** **the Map can draw the other layers pale, or
+  leave them out.** Asked for by its author: "could we have a layer filter
+  in map mode where it subdues or hides the unselected layers? then it
+  would be easier to see what is where". At the head of the list of
+  layers, under OTHER LAYERS, a switch has three settings, and H steps
+  them: Full draws every layer as a game shows it; Subdued draws the layer
+  in hand at full strength and the others pale; Hidden draws the layer in
+  hand alone. An eye at the left of each row hides that one layer,
+  whatever the switch says. Things covers pickups, NPCs, anchors, sounds,
+  portals and the player's start. Both are the Map's alone: a Preview and
+  a game always show every layer, and neither is kept between sessions.
+  While the Map is not showing every layer in full the status bar says so.
+  A layer that is not drawn is not there to act on: nothing on it is
+  selected, taken by Alt-click, or added or removed from the right-click
+  menu, and the layer in hand is not painted on while its eye is shut; a
+  subdued layer is acted on as a full one is. How pale Subdued is, what
+  each press says, what a hidden layer leaves in the right-click menu,
+  that what is selected stays selected, and that a ground is still drawn
+  as it shows behind a hidden wall were chosen while building, for its
+  author to check. See
+  [increment 80](increments/0080-other-layers-full-subdued-or-hidden.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

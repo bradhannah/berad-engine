@@ -55,7 +55,7 @@ func (s *State) layoutFold() {
 		return
 	}
 	s.toolList.Rect, s.tileList.Rect, s.floorList.Rect = ui.Zero(), ui.Zero(), ui.Zero()
-	s.layerRows = s.layerRows[:0]
+	s.foldLayers()
 	s.below.Rect, s.previewBn.Rect = ui.Zero(), ui.Zero()
 }
 

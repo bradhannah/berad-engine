@@ -64,8 +64,41 @@ type thingDrag struct {
 
 // thingsAt lists what can be selected on a cell, in a fixed order: the NPC,
 // the anchor, the portal, the ambient sound, the player start, and the run
-// of walls when the cell is a wall.
+// of walls when the cell is a wall. What is on a layer that is not drawn
+// is not listed (increment 80): it cannot be seen to be clicked.
 func (s *State) thingsAt(floorData *floor.Floor, cell Cell) []thing {
+	var things []thing
+	if s.drawn(floor.LayerThings) {
+		things = s.marksAt(floorData, cell)
+	}
+	if s.drawn(floor.LayerTop) && isWallAt(floorData, cell) {
+		things = append(things, runOfWalls(cell))
+	}
+
+	return things
+}
+
+// runOfWalls is the run of walls a wall's cell belongs to, as a thing to
+// select.
+func runOfWalls(cell Cell) thing {
+	return thing{kind: kindWalls, id: ids.ULID{}, cell: cell, label: "The run of walls"}
+}
+
+// heldAt lists everything on a cell that is a thing to select, drawn or
+// not: what is selected stays selected when its layer is hidden.
+func (s *State) heldAt(floorData *floor.Floor, cell Cell) []thing {
+	things := s.marksAt(floorData, cell)
+	if isWallAt(floorData, cell) {
+		things = append(things, runOfWalls(cell))
+	}
+
+	return things
+}
+
+// marksAt lists what the layer of things holds on a cell that can be
+// selected: the NPC, the anchor, the portal, the ambient sound and the
+// player start.
+func (s *State) marksAt(floorData *floor.Floor, cell Cell) []thing {
 	var things []thing
 	add := func(kind thingKind, id ids.ULID, label string) {
 		things = append(things, thing{kind: kind, id: id, cell: cell, label: label})
@@ -85,11 +118,19 @@ func (s *State) thingsAt(floorData *floor.Floor, cell Cell) []thing {
 	if s.startHere(cell) {
 		add(kindStart, ids.ULID{}, "Player start")
 	}
-	if isWallAt(floorData, cell) {
-		add(kindWalls, ids.ULID{}, "The run of walls")
-	}
 
 	return things
+}
+
+// wallsHidden says, where the layer of walls is not drawn, that its walls
+// cannot be selected, and reports whether it said so.
+func (s *State) wallsHidden(ctx *frame.Context) bool {
+	if s.drawn(floor.LayerTop) {
+		return false
+	}
+	ctx.Frame.Status(s.layerName(floor.LayerTop) + " is hidden, so its walls are not selected")
+
+	return true
 }
 
 // portalNamed is the anchor a portal leads to, by name, or "nowhere".
@@ -186,10 +227,7 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 		s.rect.to = cell
 	}
 	if s.rect != nil && !input.Down {
-		s.selected = WallsIn(floorData, s.rect.from, s.rect.to)
-		if s.rect.from != s.rect.to || len(s.selected) > 0 {
-			ctx.Frame.Status(fmt.Sprintf("Selected %d walls", len(s.selected)))
-		}
+		s.selectBox(ctx, floorData, s.rect.from, s.rect.to)
 		s.rect = nil
 	}
 	if s.moving != nil && !input.Down {
@@ -199,10 +237,28 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 	}
 }
 
+// selectBox selects the walls in a box dragged with Select, and says how
+// many; none where the layer of walls is not drawn.
+func (s *State) selectBox(ctx *frame.Context, floorData *floor.Floor, from, until Cell) {
+	s.selected = nil
+	if !s.drawn(floor.LayerTop) {
+		if from != until {
+			s.wallsHidden(ctx)
+		}
+
+		return
+	}
+	s.selected = WallsIn(floorData, from, until)
+	if from != until || len(s.selected) > 0 {
+		ctx.Frame.Status(fmt.Sprintf("Selected %d walls", len(s.selected)))
+	}
+}
+
 // pressSelect takes a press with Select on a cell of the floor.
 func (s *State) pressSelect(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell) {
 	things := s.thingsAt(floorData, cell)
 	switch {
+	case input.DoubleClick && len(things) == 0 && s.wallsHidden(ctx):
 	case input.DoubleClick && len(things) == 0:
 		walls, closed := RoomWalls(floorData, cell)
 		if !closed {
@@ -416,7 +472,7 @@ func (s *State) hasSelected(value string, floorData *floor.Floor) bool {
 	if _, err := fmt.Sscanf(where, "%d,%d", &cell.X, &cell.Y); err != nil {
 		return false
 	}
-	for _, each := range s.thingsAt(floorData, cell) {
+	for _, each := range s.heldAt(floorData, cell) {
 		if string(each.kind) == kind {
 			return s.isSelected(each)
 		}
