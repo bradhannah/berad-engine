@@ -7,6 +7,7 @@ import (
 
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
 // groundTwo is the ID of the second ground layer a project starts with.
@@ -186,5 +187,64 @@ func TestTheLinesUnderThePointerNameEachLayer(t *testing.T) {
 	want = []string{"Things: Desk", "Walls and doors: nothing", "Ground 2: nothing", "Ground 1: Grass"}
 	if got := f.state.HeldLines(f.docs, 4, 4); !slices.Equal(got, want) {
 		t.Fatalf("an anchor is named on the layer of things: %q", got)
+	}
+}
+
+// TestEditLayersOpensTheProjectWindow presses Edit layers… under the list
+// of layers (increment 81): the Project window is asked for with the layer
+// in hand named, and the inspector says where layers are set.
+func TestEditLayersOpensTheProjectWindow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.press("layer:top", false)
+	f.click("ui:edit-layers")
+	opened := f.requests.Opened
+	if len(opened) != 1 || opened[0].View != "browser" || opened[0].Item != tilefloor.LayerItemPrefix+floor.LayerTop {
+		t.Fatalf("Edit layers… asks the Project window for the layer in hand: %+v", opened)
+	}
+	if got := f.status(); got != "Showing Walls and doors among the layers in the Project window" {
+		t.Fatalf("it says so: %q", got)
+	}
+	if !f.has("layer=top") {
+		t.Fatal("the layer in hand is as it was")
+	}
+}
+
+// TestTheMapFollowsTheProjectsLayers changes the project's list of layers
+// under an open Map, as the Project window does (increment 81): a layer
+// renamed, moved or added is listed so at once, the layer in hand stays
+// the one in hand through each, and when it is deleted the first ground
+// layer is in hand in its place.
+func TestTheMapFollowsTheProjectsLayers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	f.keys("]")
+	if !f.has("layer=ground-2") {
+		t.Fatal("Ground 2 is in hand")
+	}
+	set := func(next floor.Layers, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers.Layers = next
+		f.draw()
+	}
+	set(layers.Layers.Renamed(floor.SecondGround, "Water"))
+	added, made, err := layers.Layers.Added(floor.LayerGround)
+	set(added, err)
+	set(layers.Layers.Moved(floor.LayerGround, -1))
+	if got := f.state.LayerNames(); !slices.Equal(got, []string{"Things", "Walls and doors", "Water", "Ground 1", made.Name}) {
+		t.Fatalf("the Map lists the layers as the project has them: %q", got)
+	}
+	if !f.has("layer=Water") || !f.has("layers=Things, Walls and doors, Water, Ground 1, Ground 3") ||
+		f.state.TilesHeading() != "PAINTING ON WATER WITH" {
+		t.Fatalf("the layer in hand stays in hand under its new name: %q", f.state.TilesHeading())
+	}
+	set(layers.Layers.Without(floor.SecondGround))
+	if !f.has("layer=ground") || len(f.state.LayerNames()) != 4 {
+		t.Fatalf("with the layer in hand deleted the first ground layer is in hand: %q", f.state.LayerNames())
 	}
 }

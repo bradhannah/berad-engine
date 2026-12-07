@@ -697,7 +697,7 @@ func Plugin() plugin.Plugin {
 		Edits: []model.EditKind{
 			Paint{}, Resize{}, AddAnchor{}, RemoveAnchor{}, UpdateAnchor{},
 			AddPlacement{}, RemovePlacement{}, UpdatePlacement{}, AddSound{}, RemoveSound{}, UpdateSound{},
-			AddPortal{}, RemovePortal{}, UpdatePortal{},
+			AddPortal{}, RemovePortal{}, UpdatePortal{}, SetLayers{},
 		},
 		Required: []model.RequiredDocument{{
 			ID: floor.LayersID(), Format: floor.LayersFormatName, Name: floor.LayersName,

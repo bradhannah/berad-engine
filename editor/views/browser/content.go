@@ -36,6 +36,8 @@ func (s *State) contentRows(docs frame.Docs, index *project.Index, things []thin
 		return s.worldParts(docs)
 	case settingsRow:
 		return s.settingsRows(docs, newMatcher(""))
+	case sectionLayers:
+		return s.layerRows(docs)
 	case sectionLoose:
 		return s.looseContent(docs, index, kept)
 	case sectionAudio:

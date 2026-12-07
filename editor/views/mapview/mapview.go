@@ -209,12 +209,15 @@ type State struct {
 	// layers whose eye is shut (increment 80); neither is kept between
 	// sessions. otherBns is the switch, othersTop where its heading is,
 	// and veiled the image the layer of things is drawn on when it is pale.
-	others    showing
-	unseen    map[string]bool
-	otherBns  [showings]*ui.Button
-	othersTop int
-	veiled    veil
-	camera    camera
+	others   showing
+	unseen   map[string]bool
+	otherBns [showings]*ui.Button
+	// editLayers, under the list of layers, opens the Layers place of the
+	// Project window, where layers are named and ordered (increment 81).
+	editLayers *ui.Button
+	othersTop  int
+	veiled     veil
+	camera     camera
 	// sprites is the art drawn for stand-ins that sprites show.
 	sprites *spriteArt
 	size    image.Point
@@ -335,8 +338,9 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		floors: nil, floor: ids.ULID{}, subs: map[ids.ULID]bool{}, playing: false, arriving: map[ids.ULID]bool{},
 		tool: ToolPaint, layer: floor.LayerGround, npc: "", layerRows: nil, layerOver: "",
 		others: showFull, unseen: map[string]bool{}, otherBns: newOtherButtons(), othersTop: 0, veiled: veil{image: nil},
-		paints: map[string]string{floor.LayerGround: "grass", floor.LayerTop: tiles.UnassignedWall},
-		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
+		editLayers: ui.NewQuietButton("edit-layers", "Edit layers…"),
+		paints:     map[string]string{floor.LayerGround: "grass", floor.LayerTop: tiles.UnassignedWall},
+		camera:     newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
 		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
 		rect:    nil, moving: nil, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},

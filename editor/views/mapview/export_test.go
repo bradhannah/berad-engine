@@ -181,3 +181,13 @@ func (s *State) Strengths() string {
 
 	return strings.Join(drawn, " ")
 }
+
+// LayerNames returns the names of the layers the Map lists, top first.
+func (s *State) LayerNames() []string {
+	names := make([]string, 0, len(s.layerRows))
+	for _, row := range s.layerRows {
+		names = append(names, row.name)
+	}
+
+	return names
+}

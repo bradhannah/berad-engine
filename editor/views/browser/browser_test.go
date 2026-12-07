@@ -330,9 +330,9 @@ func TestPlacesAndWhatTheyHold(t *testing.T) {
 		places[row.Label] = row
 		order = append(order, row.Label)
 	}
-	if len(order) < 5 || !slices.Equal(order[:4], []string{"Home", "World state", "Settings", "CONTENT"}) ||
+	if len(order) < 6 || !slices.Equal(order[:5], []string{"Home", "World state", "Settings", "Layers", "CONTENT"}) ||
 		!places["CONTENT"].Heading {
-		t.Fatalf("Home, World state and Settings come first, then what the project holds under a heading: %v", order)
+		t.Fatalf("Home, World state, Settings and Layers come first, then what the project holds under a heading: %v", order)
 	}
 	if inHand, caps := f.state.PlacesLook(); !inHand || !caps {
 		t.Fatalf("the place in hand is the column's filled row, and counts are caps: %v %v", inHand, caps)

@@ -10,6 +10,8 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/kinds"
@@ -34,12 +36,15 @@ const (
 	// layerState and layerPart name the layer in hand and a layer's row
 	// for input scripts, and paintOfState the paint a layer last had.
 	layerState   = "layer"
+	layersState  = "layers"
 	layerPart    = "layer"
 	paintOfState = "paint-of"
 
 	// layerLineCount is how many lines the inspector says of the layer in
 	// hand, under its name.
-	layerLineCount = 2
+	layerLineCount = 5
+	// editLayersGap is the room between the last layer and Edit layers….
+	editLayersGap = 6
 
 	layerRadius = 5
 	layerSwatch = 16
@@ -283,13 +288,17 @@ func (s *State) layoutLayers(top int) int {
 		s.layerRows = append(s.layerRows, layerRow{id: each.ID, name: each.Name, rect: rect, eye: eye})
 	}
 
-	return top + len(s.layerRows)*ui.RowHeight
+	top += len(s.layerRows)*ui.RowHeight + editLayersGap
+	s.editLayers.Rect = image.Rect(ui.Inset/ui.Half+ui.Half, top, s.panelFull()-ui.Inset/ui.Half-ui.Half, top+ui.ButtonH)
+
+	return s.editLayers.Rect.Max.Y
 }
 
 // shiftLayers moves the list of layers and its switch with the left panel's
 // lists as they scroll.
 func (s *State) shiftLayers(shift image.Point) {
 	s.othersTop += shift.Y
+	s.editLayers.Rect = s.editLayers.Rect.Add(shift)
 	for _, button := range s.otherBns {
 		button.Rect = button.Rect.Add(shift)
 	}
@@ -303,6 +312,7 @@ func (s *State) shiftLayers(shift image.Point) {
 // folded to its rail.
 func (s *State) foldLayers() {
 	s.layerRows = s.layerRows[:0]
+	s.editLayers.Rect = ui.Zero()
 	for _, button := range s.otherBns {
 		button.Rect = ui.Zero()
 	}
@@ -312,6 +322,10 @@ func (s *State) foldLayers() {
 // clicked, or takes the layer clicked in hand.
 func (s *State) updateLayers(input *ui.Input, ctx *frame.Context) {
 	s.updateOthers(input, ctx)
+	if s.editLayers.Update(input) {
+		input.ClearPointer()
+		s.showLayers(ctx)
+	}
 	s.layerOver = ""
 	for _, row := range s.layerRows {
 		if !input.Cursor.In(row.rect) {
@@ -371,6 +385,15 @@ func (s *State) drawLayers(screen *ebiten.Image) {
 	for _, row := range s.layerRows {
 		s.drawLayer(screen, row)
 	}
+	s.editLayers.Draw(screen, s.theme)
+}
+
+// showLayers brings the Project window forward at its Layers place, with
+// the layer in hand selected: where layers are named, ordered, added and
+// deleted, for every floor.
+func (s *State) showLayers(ctx *frame.Context) {
+	ctx.Requests.OpenItem(projectView, project.IndexID(), tilefloor.LayerItemPrefix+s.layer)
+	ctx.Frame.Status("Showing " + s.layerName(s.layer) + " among the layers in the Project window")
 }
 
 // drawLayer draws one layer's row.
@@ -428,6 +451,13 @@ func (s *State) layerSays(key, want string) bool {
 	switch key {
 	case layerState:
 		return s.tool == ToolPaint && (s.layer == want || s.layerName(s.layer) == want)
+	case layersState:
+		names := make([]string, 0, len(s.layers.Listed))
+		for _, each := range s.layers.Listed {
+			names = append(names, each.Name)
+		}
+
+		return strings.Join(names, ", ") == want
 	case othersState:
 		return strings.ToLower(showingNames()[s.others]) == want
 	case drawnState:
@@ -457,10 +487,10 @@ func (s *State) headingRise() int {
 	return max(0, len(s.tilesHeading())-1) * headingLine
 }
 
-// layerLines says, in the inspector's two lines for the layer in hand, what
-// it holds and how much of it this floor has, as "Holds grounds" and
-// "12 cells on this floor". They are two lines since the longest, of
-// Things, is wider than the inspector as one.
+// layerLines says, in the inspector's lines for the layer in hand, what it
+// holds and how much of it this floor has, as "Holds grounds" and
+// "12 cells on this floor", two lines since the longest, of Things, is
+// wider than the inspector as one; and then where layers are set.
 func (s *State) layerLines(floorData *floor.Floor) [layerLineCount]string {
 	holds := "Holds grounds"
 	switch s.holds(s.layer) {
@@ -471,16 +501,24 @@ func (s *State) layerLines(floorData *floor.Floor) [layerLineCount]string {
 	case floor.HoldsGrounds:
 	}
 	if floorData == nil {
-		return [layerLineCount]string{holds, ""}
+		return layerLinesOf(holds, "")
 	}
 	count := floorData.CellsOn()[s.layer]
 	if s.holds(s.layer) == floor.HoldsThings {
 		count += len(floorData.Placements()) + len(floorData.Anchors())
 
-		return [layerLineCount]string{holds, strconv.Itoa(count) + " on this floor"}
+		return layerLinesOf(holds, strconv.Itoa(count)+" on this floor")
 	}
 
-	return [layerLineCount]string{holds, plural(count, "1 cell", strconv.Itoa(count)+" cells") + " on this floor"}
+	return layerLinesOf(holds, plural(count, "1 cell", strconv.Itoa(count)+" cells")+" on this floor")
+}
+
+// layerLinesOf is the inspector's lines for a layer: what it holds, how much
+// of it this floor has, and where every floor's layers are set.
+func layerLinesOf(holds, held string) [layerLineCount]string {
+	return [layerLineCount]string{
+		holds, held, "The same layers are on every floor.", "Their names and order are set in the", "Project window.",
+	}
 }
 
 // takeTop takes what a cell holds on its top layer that holds something in

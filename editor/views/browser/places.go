@@ -171,7 +171,8 @@ func (s *State) placeRows(docs frame.Docs, index *project.Index, counted placeCo
 	// Home, World state and Settings are places of the project itself; what
 	// it holds, by kind, is listed under a heading of its own (increment 66).
 	rows = append(rows, placeRow(sectionWorldState, worldstate.Name, ui.IconSettings, ""),
-		placeRow(settingsRow, "Settings", ui.IconSettings, ""), ui.NewHeading(contentHeading, "CONTENT"))
+		placeRow(settingsRow, "Settings", ui.IconSettings, ""), placeRow(sectionLayers, layersLabel, ui.IconGround, ""),
+		ui.NewHeading(contentHeading, "CONTENT"))
 	for _, kind := range placeKinds() {
 		rows = append(rows, s.kindPlaces(index, kind, counted)...)
 	}

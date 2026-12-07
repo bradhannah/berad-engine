@@ -355,3 +355,117 @@ func TestPickupsMoveToTheirOwnLayer(t *testing.T) {
 		t.Fatalf("a second pass moved %d", moved)
 	}
 }
+
+// layerNames lists a list's layers by name, top first.
+func layerNames(layers tilefloor.Layers) []string {
+	names := make([]string, 0, len(layers.Listed))
+	for _, layer := range layers.Listed {
+		names = append(names, layer.Name)
+	}
+
+	return names
+}
+
+// TestAGroundLayerIsAddedAboveAnother: a new ground layer goes above the
+// ground layer named, or as the highest ground where the one named is
+// Things or Walls and doors. It takes the first free ID and the first free
+// name, the list asked is left as it was, and a project is not given more
+// layers than it may have.
+func TestAGroundLayerIsAddedAboveAnother(t *testing.T) {
+	t.Parallel()
+	start := tilefloor.StartingLayers()
+	above, made, err := start.Added(tilefloor.LayerGround)
+	if err != nil || made.ID != "ground-3" || made.Name != "Ground 3" || made.Holds != tilefloor.HoldsGrounds {
+		t.Fatalf("made %+v: %v", made, err)
+	}
+	if want := []string{"Things", "Walls and doors", "Ground 2", "Ground 3", "Ground 1"}; !slices.Equal(layerNames(above), want) {
+		t.Fatalf("added above Ground 1: %q", layerNames(above))
+	}
+	if len(start.Listed) != 4 {
+		t.Fatal("the list asked is left as it was")
+	}
+	top, made, err := above.Added(tilefloor.LayerThings)
+	if err != nil || made.ID != "ground-4" || top.Listed[2].ID != "ground-4" {
+		t.Fatalf("with Things named the new layer is the highest ground: %+v %v", top.Listed, err)
+	}
+	renamed, err := start.Renamed(tilefloor.SecondGround, "Ground 3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, made, err = renamed.Added(""); err != nil || made.ID != "ground-3" || made.Name != "Ground 4" {
+		t.Fatalf("a name already used is passed over: %+v %v", made, err)
+	}
+	full := start
+	for len(full.Listed) < tilefloor.MaxLayers {
+		if full, _, err = full.Added(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := full.Added(""); !errors.Is(err, tilefloor.ErrLayers) {
+		t.Fatalf("one layer too many: %v", err)
+	}
+}
+
+// TestALayerIsRenamed: any layer takes a new name, but not another
+// layer's, in any case of letters, nor an empty one.
+func TestALayerIsRenamed(t *testing.T) {
+	t.Parallel()
+	start := tilefloor.StartingLayers()
+	renamed, err := start.Renamed(tilefloor.LayerThings, "People and props")
+	if err != nil || renamed.Listed[0].Name != "People and props" || start.Listed[0].Name != "Things" {
+		t.Fatalf("renamed %+v: %v", renamed.Listed[0], err)
+	}
+	for _, name := range []string{"ground 1", "", " Water"} {
+		if _, err := start.Renamed(tilefloor.SecondGround, name); !errors.Is(err, tilefloor.ErrLayers) {
+			t.Fatalf("the name %q is refused: %v", name, err)
+		}
+	}
+	if _, err := start.Renamed("nowhere", "Water"); !errors.Is(err, tilefloor.ErrLayers) {
+		t.Fatalf("a layer the list does not hold: %v", err)
+	}
+}
+
+// TestAGroundLayerIsMovedAmongTheGrounds: a ground layer moves up and down
+// among the grounds and no further, which changes the order a floor's
+// grounds are drawn in; Things and Walls and doors keep their places.
+func TestAGroundLayerIsMovedAmongTheGrounds(t *testing.T) {
+	t.Parallel()
+	start := tilefloor.StartingLayers()
+	moved, err := start.Moved(tilefloor.LayerGround, -1)
+	if err != nil || !slices.Equal(layerNames(moved), []string{"Things", "Walls and doors", "Ground 1", "Ground 2"}) {
+		t.Fatalf("Ground 1 moved up: %q %v", layerNames(moved), err)
+	}
+	if got := moved.Grounds(); !slices.Equal(got, []string{tilefloor.SecondGround, tilefloor.LayerGround}) {
+		t.Fatalf("the grounds are then drawn in the order %q", got)
+	}
+	back, err := moved.Moved(tilefloor.LayerGround, 1)
+	if err != nil || !slices.Equal(back.Listed, start.Listed) {
+		t.Fatalf("moved back down: %q %v", layerNames(back), err)
+	}
+	for id, places := range map[string]int{
+		tilefloor.LayerGround: 1, tilefloor.SecondGround: -1, tilefloor.LayerThings: 1, tilefloor.LayerTop: 1, "nowhere": 1,
+	} {
+		if _, err := start.Moved(id, places); !errors.Is(err, tilefloor.ErrLayers) {
+			t.Fatalf("moving %q by %d is refused: %v", id, places, err)
+		}
+	}
+}
+
+// TestAGroundLayerIsTakenOut: a ground layer is taken out of the list, but
+// not the first ground layer, Things or Walls and doors.
+func TestAGroundLayerIsTakenOut(t *testing.T) {
+	t.Parallel()
+	start := tilefloor.StartingLayers()
+	without, err := start.Without(tilefloor.SecondGround)
+	if err != nil || !slices.Equal(layerNames(without), []string{"Things", "Walls and doors", "Ground 1"}) {
+		t.Fatalf("without Ground 2: %q %v", layerNames(without), err)
+	}
+	if len(start.Listed) != 4 {
+		t.Fatal("the list asked is left as it was")
+	}
+	for _, id := range []string{tilefloor.LayerGround, tilefloor.LayerThings, tilefloor.LayerTop, "nowhere"} {
+		if _, err := start.Without(id); !errors.Is(err, tilefloor.ErrLayers) {
+			t.Fatalf("taking out %q is refused: %v", id, err)
+		}
+	}
+}

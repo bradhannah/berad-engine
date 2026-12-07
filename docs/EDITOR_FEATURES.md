@@ -289,6 +289,10 @@ under consideration), **open** (undecided).
   made in the folder in hand; Home and a search's matches offer everything
   New ▾ makes; World state and Settings offer nothing. New ▾ is unchanged.
   See [increment 74](increments/0074-a-right-click-for-the-place.md).
+  (Changed in
+  [increment 81](increments/0081-layers-a-place-in-the-project-window.md):
+  Layers, the place added there, offers nothing either, on a row or below
+  the rows.)
 
 ## Maps and tiles
 
@@ -519,6 +523,29 @@ under consideration), **open** (undecided).
   as it shows behind a hidden wall were chosen while building, for its
   author to check. See
   [increment 80](increments/0080-other-layers-full-subdued-or-hidden.md).
+- **Agreed (2026-12-06):** **the project's layers are set in Layers, a
+  place in the Project window.** Its author asked "for A, where do we
+  define where the Layers", and of whether they are the project's or a
+  zone's: "I would think universal right". Layers is beside Settings. It
+  lists the layers top first, each with what it holds and how much is on
+  it across every floor, as "Holds grounds · 12 cells on 1 floor". The
+  layer selected has its name in the inspector, which waits for Save;
+  Move up and Move down, which put a ground layer among the grounds at
+  once; and Delete. + Ground layer adds one above the ground layer
+  selected. Only ground layers are added, moved and deleted: Things and
+  Walls and doors keep their places above the grounds, and any layer can
+  be renamed. Delete is always offered and says why it does nothing: a
+  layer a floor holds something on is cleared first, and every project
+  keeps Things, Walls and doors and its first ground layer. Each change
+  sets the whole list as one step of undo, on every floor at once, and an
+  undo or a redo that would take out a layer in use is refused too. Edit
+  layers… under the Map's list opens the place with the layer in hand
+  selected, and an open Map follows the list as it changes. That Layers
+  is a place of its own, where + Ground layer is and what it calls the
+  layer, what a row and each press say, how often the counts are asked,
+  and that a row has no right-click menu were chosen while building, for
+  its author to check. See
+  [increment 81](increments/0081-layers-a-place-in-the-project-window.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.

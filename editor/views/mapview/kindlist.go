@@ -805,6 +805,9 @@ func (s *State) inLeftPanel(widget string) bool {
 			return true
 		}
 	}
+	if widget == s.editLayers.ID {
+		return true
+	}
 
 	return slices.Contains([]string{
 		s.defs.find.ID, s.defs.add.ID, form.name.ID, form.colour.ID, form.walk.ID, form.make.ID, form.cancel.ID,
@@ -834,8 +837,8 @@ func (s *State) locateKindPart(widget string) (image.Point, bool) {
 			return field.Center(), true
 		}
 	}
-	for _, button := range append([]*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel},
-		s.otherBns[:]...) {
+	buttons := []*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel, s.editLayers}
+	for _, button := range append(buttons, s.otherBns[:]...) {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
 		}
@@ -867,7 +870,7 @@ func (s *State) kindState(state string) (bool, bool) {
 		return s.defs.form.open && definition.KindName(s.defs.form.kind) == want, true
 	case "listed":
 		return s.tool == ToolPaint && s.listedNames() == want, true
-	case layerState, paintOfState, othersState, drawnState:
+	case layerState, layersState, paintOfState, othersState, drawnState:
 		return s.layerSays(key, want), true
 	case "hand-does":
 		return inHand && s.handShown() && handDoes(held.Definition) == want, true
