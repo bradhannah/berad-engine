@@ -205,7 +205,8 @@ Not in a pull request yet.
   `TestThePondIsMendedInAWindow`, `TestConstants`,
   `TestDefinitionsInTheMap` and `TestAGroundsEdgeInAWindow`. The new
   walk then passes ten times more, one after another. The whole
-  real-window suite, 99 walks, was not run.
+  real-window suite was then run on the increment as committed: all 99
+  walks pass, with none skipped.
 
 ## Found and left as it is
 
