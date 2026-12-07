@@ -370,7 +370,8 @@ func layerNames(layers tilefloor.Layers) []string {
 // ground layer named, or as the highest ground where the one named is
 // Things or Walls and doors. It takes the first free ID and the first free
 // name, the list asked is left as it was, and a project is not given more
-// layers than it may have.
+// layers than it may have. A list that was not allowed before, as one
+// without the first ground layer, takes no layer and comes back as it was.
 func TestAGroundLayerIsAddedAboveAnother(t *testing.T) {
 	t.Parallel()
 	start := tilefloor.StartingLayers()
@@ -404,6 +405,12 @@ func TestAGroundLayerIsAddedAboveAnother(t *testing.T) {
 	kept, none, err := full.Added("")
 	if !errors.Is(err, tilefloor.ErrLayers) || none.ID != "" || !slices.Equal(kept.Listed, full.Listed) {
 		t.Fatalf("one layer too many is refused, and the list comes back as it was: %+v %v", none, err)
+	}
+	const withoutTheFirstGround = 3
+	broken := tilefloor.Layers{Listed: slices.Clone(start.Listed[:withoutTheFirstGround])}
+	kept, none, err = broken.Added("")
+	if !errors.Is(err, tilefloor.ErrLayers) || none.ID != "" || !slices.Equal(kept.Listed, broken.Listed) {
+		t.Fatalf("a list that was not allowed takes no layer, and comes back as it was: %+v %v", kept.Listed, err)
 	}
 }
 

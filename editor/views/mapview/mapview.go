@@ -643,9 +643,11 @@ func onStage(point image.Point) image.Point { return pen.CanvasPoint(point) }
 
 // layoutWidgets places the panel widgets for the window size.
 func (s *State) layoutWidgets(docs frame.Docs) {
+	// The project's list is read before each layer's paint is settled,
+	// since a paint that is an NPC is kept only while the list has it.
+	s.refreshNPCs(docs)
 	s.useKinds(docs)
 	s.camera.setTile(projectTileSize(docs))
-	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
 	s.toolList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+toolRows*ui.RowHeight)
 	rowY = s.layoutLayers(s.toolList.Rect.Max.Y + panelGap + headingSpace)

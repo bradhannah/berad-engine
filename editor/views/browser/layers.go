@@ -42,6 +42,13 @@ const (
 	// "layer-used:<name>=<what its row says>".
 	layersStatePrefix = "layers="
 	layerUsedPrefix   = "layer-used:"
+	// layersChanged is said of a change made from a list that is no
+	// longer the project's: another window changed the layers meanwhile,
+	// or this one did, by a press before it.
+	layersChanged = "The layers changed meanwhile, so nothing was done. Try again"
+	// layersUnread is said while the project's list of layers cannot be
+	// read, as for a moment after this window fell behind the project.
+	layersUnread = "The project's layers cannot be read just now"
 )
 
 // layerUse is how many cells of how many floors are on a layer.
@@ -58,6 +65,10 @@ type layersPanel struct {
 	// asked.
 	used  map[string]layerUse
 	since int
+	// deleting is the layer whose delete has asked the project what it
+	// holds and is waiting for the answer; a second press then does
+	// nothing, since the first is still being carried out.
+	deleting string
 	// factsTop is where the lines about the layer start, under its name.
 	factsTop int
 }
@@ -65,7 +76,8 @@ type layersPanel struct {
 func newLayersPanel() *layersPanel {
 	return &layersPanel{
 		up: ui.NewQuietButton("layer-up", "Move up"), down: ui.NewQuietButton("layer-down", "Move down"),
-		add: ui.NewQuietButton("layer-add", "+ Ground layer"), used: nil, since: layersAsked, factsTop: 0,
+		add: ui.NewQuietButton("layer-add", "+ Ground layer"), used: nil, since: layersAsked, deleting: "",
+		factsTop: 0,
 	}
 }
 
@@ -299,9 +311,9 @@ func (s *State) updateLayers(input *ui.Input, ctx *frame.Context) {
 
 // setLayers sends the whole list as one step, said in its own words; done
 // runs once it is set and failed when it is refused. The step names the
-// list it was made from, the one this window holds: where another window
-// has changed the layers meanwhile it is refused, and says so, so one
-// window's change is never written over by another's.
+// list it was made from, the one this window holds: where the layers have
+// changed meanwhile, in another window or by a press here just before, it
+// is refused, and says so, so one change is never written over by another.
 func (s *State) setLayers(ctx *frame.Context, was, next floor.Layers, says string, done, failed func()) {
 	data, err := json.Marshal(tilefloor.LayersArgs{Listed: next.Listed, Was: was.Listed})
 	if err != nil {
@@ -320,7 +332,7 @@ func (s *State) setLayers(ctx *frame.Context, was, next floor.Layers, says strin
 
 			return
 		case strings.Contains(result.Reason, tilefloor.ErrLayersChanged.Error()):
-			ctx.Frame.Refuse("The layers were changed in another window meanwhile, so nothing was done. Try again")
+			ctx.Frame.Refuse(layersChanged)
 		default:
 			ctx.Frame.Report("")(result, err)
 		}
@@ -384,6 +396,31 @@ func whyNotNamed(layers floor.Layers, layer floor.Layer, name string, refusal er
 	return "That name cannot be used: " + refusal.Error()
 }
 
+// commitLayerName saves the name typed for a layer, and reports whether
+// the row named is a layer's. A layer deleted in another window while its
+// name was typed has nothing to give the name to, so the name is dropped
+// and that is said. While the project's list cannot be read nothing says
+// the layer is gone: the name is kept, to save once it can be.
+func (s *State) commitLayerName(ctx *frame.Context, name string) bool {
+	layerID, isLayer := strings.CutPrefix(s.named, layerRowPrefix)
+	if !isLayer {
+		return false
+	}
+	layers, held := s.projectLayers(ctx.Docs)
+	switch layer, _, found := layers.Find(layerID); {
+	case found:
+		s.renameLayer(ctx, layer, name)
+	case held:
+		s.name.Field.Revert()
+		ctx.Frame.Refuse("That layer was deleted, so its name was not saved")
+	default:
+		s.name.Field.Failed()
+		ctx.Frame.Refuse(layersUnread + ", so the name was not saved. Try again")
+	}
+
+	return true
+}
+
 // renameLayer saves a layer's typed name.
 func (s *State) renameLayer(ctx *frame.Context, layer floor.Layer, name string) {
 	layers, _ := s.projectLayers(ctx.Docs)
@@ -404,9 +441,12 @@ func (s *State) renameLayer(ctx *frame.Context, layer floor.Layer, name string) 
 // stays: every project has Things and Walls and doors and keeps its first
 // ground layer, and a layer a floor holds something on is emptied first.
 // The project is asked what the layer holds at the press, so what it says
-// is true now.
+// is true now. A second press before that answer does nothing: the first
+// is still being carried out.
 func (s *State) deleteLayer(ctx *frame.Context, layer floor.Layer) {
 	switch {
+	case s.layers.deleting == layer.ID:
+		return
 	case layer.Holds != floor.HoldsGrounds:
 		ctx.Frame.Refuse("Every project has " + layer.Name + ", so it cannot be deleted")
 
@@ -416,21 +456,28 @@ func (s *State) deleteLayer(ctx *frame.Context, layer floor.Layer) {
 
 		return
 	}
+	s.layers.deleting = layer.ID
 	ctx.Requests.WhereUsed(floor.LayersID(), layer.ID, func(uses []protocol.Use, err error) {
-		layers, _ := s.projectLayers(ctx.Docs)
-		if _, _, there := layers.Find(layer.ID); !there {
-			// Gone before the answer came: a second press, or another
-			// window's delete. There is nothing left to do or to say.
+		s.layers.deleting = ""
+		layers, held := s.projectLayers(ctx.Docs)
+		if _, _, there := layers.Find(layer.ID); held && !there {
+			// Gone before the answer came: a press before this one, or
+			// another window's delete. There is nothing left to do or
+			// to say.
 			return
 		}
 		next, gone := layers.Without(layer.ID)
 		use := countLayerUses(uses)[layer.ID]
 		switch {
+		case !held:
+			ctx.Frame.Refuse(layersUnread + ", so " + layer.Name + " was not deleted. Try again")
 		case err != nil || gone != nil:
 			ctx.Frame.Refuse(layer.Name + " could not be deleted")
 		case use.cells > 0:
-			held := layersPanel{up: nil, down: nil, add: nil, used: map[string]layerUse{layer.ID: use}, since: 0, factsTop: 0}
-			ctx.Frame.Refuse(layer.Name + " has " + strings.ToLower(held.usedWords(layer)) +
+			counted := layersPanel{
+				up: nil, down: nil, add: nil, used: map[string]layerUse{layer.ID: use}, since: 0, deleting: "", factsTop: 0,
+			}
+			ctx.Frame.Refuse(layer.Name + " has " + strings.ToLower(counted.usedWords(layer)) +
 				". Clear them in a map before deleting it")
 		default:
 			s.setLayers(ctx, layers, next, "Deleted the layer "+layer.Name, func() {

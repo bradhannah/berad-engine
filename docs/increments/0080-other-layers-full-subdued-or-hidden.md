@@ -178,15 +178,14 @@ increment's. Where these differ from what is said above, these hold.
   layer deleted with its eye shut left the next layer made hidden from
   the start, with the paint of the one before. Both now go when the layer
   leaves the project's list.
-- **The switch says when it waits.** In a Preview, while the Map follows
-  a preview in another view and while a place is picked on it, every
-  layer is drawn in full whatever the switch says. H and the switch's
-  buttons said then that the others were drawn pale or left out, which
-  they were not. They now say, as: "Other layers: Subdued. Every layer is
-  drawn in full until the Preview ends; then all but Ground 1 are drawn
-  pale", and for Hidden "…; then Ground 1 is drawn alone". The other two
-  waits read "until the preview in another view ends" and "until picking
-  ends". Full says what it always did.
+- **The switch says when it waits.** In a Preview and while the Map
+  follows a preview in another view, every layer is drawn in full
+  whatever the switch says. H and the switch's buttons said then that
+  the others were drawn pale or left out, which they were not. They now
+  say, as: "Other layers: Subdued. Every layer is drawn in full until the
+  Preview ends; then all but the layer in hand are drawn pale", and for
+  Hidden "…; then the layer in hand is drawn alone". The other wait reads
+  "until the preview in another view ends". Full says what it always did.
 - **In the code:** `useLayers` in `editor/views/mapview/layers.go`;
   `everythingUntil` and `setOthers` in `others.go`.
 - **Verified by** `TestWhatTheMapKeepsOfALayerGoesWithIt` and
@@ -198,6 +197,24 @@ increment's. Where these differ from what is said above, these hold.
   that is not drawn should refuse those too. And a press on the layer in
   hand whose eye is shut is not refused during a Preview, when every
   layer is drawn; that follows from the rule and has no test of its own.
+
+## Put right after a review of those fixes
+
+The fixes above were reviewed in their turn on 2026-12-06, again before
+their author had tried them. Two things were this increment's, and the
+sentences quoted above are as they are now.
+
+- **Where the switch waits it speaks of the layer in hand without naming
+  it.** "…; then all but Ground 1 are drawn pale" named the layer in hand
+  at the press, and `[` or `]` during the Preview made that untrue by the
+  time it ended. It reads "…; then all but the layer in hand are drawn
+  pale", and for Hidden "…; then the layer in hand is drawn alone".
+- **While a place is picked on the Map the switch is not pressed.** The
+  tools rest then, H and the switch's buttons with them, so a wait "until
+  picking ends" could never be said. It is gone from the code and from
+  what is said above.
+- **Verified by** `TestTheSwitchSaysWhenItWaits`, which now steps the
+  layer in hand during the wait and tries H while a place is picked.
 
 ## Not in this increment
 

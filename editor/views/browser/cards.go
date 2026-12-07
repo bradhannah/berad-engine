@@ -51,7 +51,9 @@ type cardText struct {
 
 // minimap is a floor drawn small, a pixel a cell, kept until it changes:
 // the floor itself, or the order of the project's ground layers, which
-// says which ground shows in a cell (increment 78).
+// says which ground shows in a cell (increment 78). While the project's
+// list cannot be read the order is not known, and the picture drawn by the
+// order before is kept.
 type minimap struct {
 	revision uint64
 	grounds  string
@@ -60,25 +62,32 @@ type minimap struct {
 
 // floorMap returns a floor drawn a pixel a cell, from its tiles' colours.
 func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
-	defined, grounds := kinds.Of(docs), kinds.Layers(docs).Grounds()
-	order := strings.Join(grounds, " ")
+	defined := kinds.Of(docs)
+	layers, held := kinds.LayersHeld(docs)
+	grounds, order := layers.Grounds(), ""
+	if held {
+		order = strings.Join(grounds, " ")
+	}
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloorplugin.Document)
 		if !ok {
 			return
 		}
-		if cached := s.maps[floorID]; cached != nil && cached.revision == document.Revision && cached.grounds == order {
+		cached := s.maps[floorID]
+		if cached != nil && cached.revision == document.Revision && (!held || cached.grounds == order) {
 			return
 		}
 		bounds := floorDoc.Floor.Bounds()
-		floorDoc.Floor.UseLayers(grounds)
+		if held {
+			floorDoc.Floor.UseLayers(grounds)
+		}
 		drawn := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 		for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 			for col := bounds.Min.X; col < bounds.Max.X; col++ {
 				drawn.SetRGBA(col-bounds.Min.X, row-bounds.Min.Y, ui.Hex(defined.ColorOf(cellTile(floorDoc.Floor, col, row))))
 			}
 		}
-		if cached := s.maps[floorID]; cached != nil {
+		if cached != nil {
 			cached.image.Deallocate()
 		}
 		picture := ebiten.NewImage(bounds.Dx(), bounds.Dy())

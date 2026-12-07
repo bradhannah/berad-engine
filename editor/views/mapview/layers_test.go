@@ -378,8 +378,9 @@ func TestAPressWithNoPaintIsRefused(t *testing.T) {
 // TestAThingThatIsDeletedLeavesTheHand deletes the NPC the layer of
 // things has in hand, as another window may: the layer is given the first
 // of its pickups instead, so a click paints that and does not ask for an
-// NPC that will never load. So it is for a pickup of the project's own,
-// which floors know by its document's ID as they do an NPC.
+// NPC that will never load. The very next press already paints the pickup:
+// the Map reads the project's list before it settles what each layer has
+// in hand, so no press goes by the NPC that is gone.
 func TestAThingThatIsDeletedLeavesTheHand(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -389,19 +390,48 @@ func TestAThingThatIsDeletedLeavesTheHand(t *testing.T) {
 	if !f.has("paint-of=things:Ada Clerk") {
 		t.Fatal("the clerk is in hand")
 	}
+	at := f.at("cell:9,8")
 	f.docs.Remove(clerkID)
 	f.docs.Put(project.IndexID(), "Project", project.NewIndex([]project.Entry{
 		{ID: zoneID, Name: "Town", Format: "zone"}, {ID: groundID, Name: "Ground", Format: floor.FormatName},
 		{ID: upperID, Name: "Upper", Format: floor.FormatName},
 	}))
-	f.keys()
+	f.frame(pointer(at, true, true, false))
+	f.frame(pointer(at, false, false, true))
 	if !f.has("paint-of=things:Small pickup") {
 		t.Fatal("with the NPC deleted, the layer of things has its first pickup in hand")
 	}
-	f.click("cell:9,8")
 	want := tilefloor.Cell{Col: 9, Row: 8, Layer: tilefloor.LayerThings, Tile: "pickup.small"}
 	if cells := paints(t, f.requests); len(cells) != 1 || cells[0] != want ||
 		strings.Contains(f.status(), "has not loaded") {
+		t.Fatalf("the first press after it paints the pickup in hand: %+v %q", cells, f.status())
+	}
+}
+
+// TestAPickupOfItsAuthorsOwnThatIsDeletedLeavesTheHand takes in hand a
+// pickup the project made, which floors know by its document's ID as they
+// do an NPC. It stays in hand while the project has it, though its ID
+// alone does not say it is a pickup; once it is deleted the layer is given
+// the first pickup of its list, and a click paints that.
+func TestAPickupOfItsAuthorsOwnThatIsDeletedLeavesTheHand(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	coin := own{"Coin", "pickup.small", tiles.KindPickup, ""}
+	made := f.withOwn(coin, own{"Gem", "", tiles.KindPickup, ""})
+	f.press("layer:things", false)
+	f.click("tile:Gem")
+	f.keys()
+	if !f.has("paint-of=things:Gem") {
+		t.Fatal("a pickup of the project's own stays in hand while the project has it")
+	}
+	f.docs.Remove(made["Gem"])
+	f.withOwn(coin)
+	if !f.has("paint-of=things:Coin") {
+		t.Fatal("with the pickup deleted, the layer of things has the first of its list in hand")
+	}
+	f.click("cell:9,8")
+	want := tilefloor.Cell{Col: 9, Row: 8, Layer: tilefloor.LayerThings, Tile: "pickup.small"}
+	if cells := paints(t, f.requests); len(cells) != 1 || cells[0] != want {
 		t.Fatalf("a click paints the pickup in hand: %+v %q", cells, f.status())
 	}
 }

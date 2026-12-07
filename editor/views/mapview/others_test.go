@@ -8,6 +8,8 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/protocol"
+	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
+	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
 // TestOtherLayersFullSubduedOrHidden steps the switch at the head of the
@@ -192,14 +194,17 @@ func TestAPreviewShowsEveryLayer(t *testing.T) {
 // TestTheSwitchSaysWhenItWaits sets the switch while the Map shows every
 // layer whatever it says: in a Preview, and while another view's preview
 // runs in the zone. It says the setting waits, and for what, since nothing
-// on the Map changes yet; once that ends the Map draws as it was set.
+// on the Map changes yet; once that ends the Map draws as it was set. It
+// speaks of the layer in hand without naming it, since that may be another
+// by then. While a place is picked on the Map the switch is not pressed
+// at all.
 func TestTheSwitchSaysWhenItWaits(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.startPreview("cell:3,3")
 	f.click("ui:others-subdued")
 	want := "Other layers: Subdued. Every layer is drawn in full until the Preview ends; " +
-		"then all but Ground 1 are drawn pale"
+		"then all but the layer in hand are drawn pale"
 	if got := f.status(); got != want || f.state.Strengths() != "things=full top=full ground-2=full ground=full" {
 		t.Fatalf("in a Preview the switch says it waits: %q", got)
 	}
@@ -211,12 +216,23 @@ func TestTheSwitchSaysWhenItWaits(t *testing.T) {
 	f.state.Changed(client.Update{PreviewStart: &protocol.PreviewStart{Zone: zoneID, Run: runID, Window: upperID}}, f.ctx)
 	f.click("ui:others-hidden")
 	want = "Other layers: Hidden. Every layer is drawn in full until the preview in another view ends; " +
-		"then Ground 1 is drawn alone"
+		"then the layer in hand is drawn alone"
 	if got := f.status(); got != want {
 		t.Fatalf("while another view's preview runs the switch says it waits: %q", got)
 	}
+	f.keys("]")
 	f.state.Changed(client.Update{PreviewStop: &protocol.PreviewStop{Run: runID, Reason: "stopped"}}, f.ctx)
-	if got := f.state.Strengths(); got != "things=hidden top=hidden ground-2=hidden ground=full" {
-		t.Fatalf("once it ends the Map draws as it was set: %q", got)
+	if got := f.state.Strengths(); got != "things=hidden top=hidden ground-2=full ground=hidden" {
+		t.Fatalf("once it ends the Map draws as it was set, by the layer in hand then: %q", got)
+	}
+	start := protocol.PickStart{
+		Pick: "p1", What: protocol.PickAnchor, Label: "the input place", Window: ids.ULID{}, Zone: ids.ULID{},
+		From: frametest.ID(7), Now: protocol.PickNow{Floor: groundID, Item: deskID.String(), Name: "Desk"},
+	}
+	f.state.Changed(client.Update{PickStart: &start}, f.ctx)
+	said := f.status()
+	f.keys("H")
+	if !f.has("others=hidden") || f.status() != said {
+		t.Fatalf("while a place is picked the switch is not pressed: %q", f.status())
 	}
 }

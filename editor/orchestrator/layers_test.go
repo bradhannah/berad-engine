@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bradhannah/berad-engine/editor/client"
+	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/content"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
@@ -277,6 +278,88 @@ func TestAResizeUndoneNeverRestoresALayerThatIsGone(t *testing.T) {
 	waitFor(t, "the cell the resize cut off", func() bool {
 		return heldOn(t, painter, h, made.ID, edge, edge) == "water"
 	})
+}
+
+// TestAFloorIsNotBroughtBackOntoALayerThatIsGone deletes a floor that
+// holds water on a ground layer. With the floor gone nothing is on the
+// layer, so another window takes it out. Undoing the floor's deletion
+// would bring its cells back on that layer: it is refused with the layer
+// named, brings nothing back and keeps its step, which goes through once
+// the layer is back.
+func TestAFloorIsNotBroughtBackOntoALayerThatIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	floorID := createProject(t, dir)
+	h := start(t, dir, nil)
+	lists := h.dialView(t, "browser", project.IndexID(), "layers", floor.LayersID())
+	browser := h.dialView(t, "browser", project.IndexID(), "browser", project.IndexID())
+	start, _ := layersOf(t, lists)
+	added, made, err := start.Added("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setLayers(t, lists, added.Listed)
+	paintOn(t, h.dial(t, "painter"), h, made.ID, "water")
+	mustCommand(t, browser, project.IndexID(), project.DeleteEdit, "", project.DocumentArgs{ID: floorID})
+	setLayers(t, lists, start.Listed)
+	result, err := undo(t, browser)
+	refused(t, result, err, "no longer there: the layer "+made.ID+" of Layers")
+	if _, found := indexEntry(browser, floorID); found {
+		t.Fatal("a refused undo brings no floor back")
+	}
+	if _, err := undo(t, lists); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := undo(t, browser); err != nil {
+		t.Fatalf("the refused step is still there to undo once the layer is back: %v", err)
+	}
+	again := h.dialView(t, "map", floorID, "again", floorID)
+	if got := heldOn(t, again, h, made.ID, 0, 0); got != "water" {
+		t.Fatalf("the floor is back with what it held on the layer: %q", got)
+	}
+}
+
+// TestCellsOnALayerTheProjectNeverListedAreClearedForGood opens a floor
+// whose file holds water on a layer the project does not list, as a file
+// changed by hand may. The cells can be cleared, since clearing needs no
+// layer; taking that back would put them on a layer that is not there, so
+// it is refused with the layer named, and the cells stay cleared.
+func TestCellsOnALayerTheProjectNeverListedAreClearedForGood(t *testing.T) {
+	t.Parallel()
+	const stray = "ground-9"
+	dir := t.TempDir()
+	createProject(t, dir)
+	document, err := tilefloor.NewDocument(16, 16, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := document.Floor.SetOn(stray, 0, 0, "water"); err != nil {
+		t.Fatal(err)
+	}
+	envelope := readFloorFile(t, dir)
+	envelope.Data = encodeDocument(t, document)
+	file, err := content.Encode(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, "tilefloors", "*.json"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("floor files: %v %v", matches, err)
+	}
+	if err := os.WriteFile(matches[0], file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := start(t, dir, nil)
+	painter := h.dial(t, "painter")
+	if got := heldOn(t, painter, h, stray, 0, 0); got != "water" {
+		t.Fatalf("a floor keeps its cells on a layer the project does not list: %q", got)
+	}
+	paintOn(t, painter, h, stray, "")
+	result, err := undo(t, painter)
+	refused(t, result, err, "no longer there: the layer "+stray+" of Layers")
+	if got := heldOn(t, painter, h, stray, 0, 0); got != "" {
+		t.Fatalf("a refused undo puts nothing back: %q", got)
+	}
 }
 
 // TestRedoNeverTakesOutALayerInUse deletes a ground layer and undoes the

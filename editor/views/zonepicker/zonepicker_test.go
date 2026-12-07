@@ -274,4 +274,13 @@ func TestTheLookFollowsTheLayersOrder(t *testing.T) {
 	if after.Drawn != before.Drawn || after.Grounds == before.Grounds || picker.Look(after) == first {
 		t.Fatalf("with the ground layers in another order the look is drawn again: %q then %q", before.Grounds, after.Grounds)
 	}
+	redrawn := picker.Look(after)
+	docs.Remove(floor.LayersID())
+	if unread := harbour(); unread.Grounds != "" || picker.Look(unread) != redrawn {
+		t.Fatalf("while the project's layers cannot be read the look is kept as it was drawn: %q", unread.Grounds)
+	}
+	docs.Put(floor.LayersID(), floor.LayersName, layers)
+	if picker.Look(harbour()) != redrawn {
+		t.Fatal("and once they are read again, in the same order, it is still kept")
+	}
 }

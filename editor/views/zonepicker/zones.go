@@ -24,8 +24,9 @@ import (
 // size of its largest floor in tiles, the NPCs that live in it and its
 // places, each by name; its notes; and its ground floor, drawn small, with
 // what it is drawn from: that floor's revision, and the project's ground
-// layers in order, which say which ground shows in a cell (increment 78).
-// Refused, when set, says why it cannot be chosen.
+// layers in order, which say which ground shows in a cell (increment 78);
+// Grounds is empty while the project's list cannot be read, when the floor
+// keeps the order it had. Refused, when set, says why it cannot be chosen.
 type Zone struct {
 	ID      ids.ULID
 	Name    string
@@ -97,7 +98,9 @@ func Gather(docs frame.Docs, subscribe func(ids.ULID)) []Zone {
 // gatherFloor adds a floor's size and places to its zone, and draws the
 // ground floor.
 func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone) {
-	defined, grounds := kinds.Of(docs), kinds.Layers(docs).Grounds()
+	defined := kinds.Of(docs)
+	layers, held := kinds.LayersHeld(docs)
+	grounds := layers.Grounds()
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloor.Document)
 		if !ok {
@@ -110,8 +113,10 @@ func gatherFloor(docs frame.Docs, floorID ids.ULID, ground bool, gathered *Zone)
 		}
 		if ground {
 			floorDoc.Floor.Use(defined)
-			floorDoc.Floor.UseLayers(grounds)
 			gathered.Ground, gathered.Drawn = floorDoc.Floor, document.Revision
+		}
+		if ground && held {
+			floorDoc.Floor.UseLayers(grounds)
 			gathered.Grounds = strings.Join(grounds, " ")
 		}
 	})

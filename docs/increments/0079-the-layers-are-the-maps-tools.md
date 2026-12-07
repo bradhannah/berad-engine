@@ -237,9 +237,30 @@ hold.
   out.
 - **Found and left as it is:** Erase with Things in hand says "Cleared 1
   cell of Things" though it rubs out pickups alone, as chosen above. And
-  the Map's count for Things and the Project window's differ, as said
-  above and in [increment 81](0081-layers-a-place-in-the-project-window.md):
-  it is for its author to say whether they should agree.
+  the Map's count for Things and the Project window's differ, as
+  [increment 81](0081-layers-a-place-in-the-project-window.md) says: it
+  is for its author to say whether they should agree.
+
+## Put right after a review of those fixes
+
+The fixes above were reviewed in their turn on 2026-12-06, again before
+their author had tried them. Two things were this increment's.
+
+- **The first press after an NPC is deleted paints the pickup.** The Map
+  settled what each layer has in hand before it read the project's list
+  again, so for one frame Things still held the deleted NPC, and a press
+  in that frame painted the NPC's ID into the cell as if it were a
+  pickup. The Map now reads the list first.
+- **A deleted pickup has a test of its own.** The fix above is headed "A
+  pickup or an NPC", and only the NPC was tested. A pickup the project
+  made is now taken in hand: it stays while the project has it, though
+  floors know it by its document's ID as they do an NPC, and gives way to
+  the first of the list once it is deleted.
+- **In the code:** `layoutWidgets` in `editor/views/mapview/mapview.go`.
+- **Verified by** `TestAThingThatIsDeletedLeavesTheHand`, which now
+  presses in the frame the NPC goes, and
+  `TestAPickupOfItsAuthorsOwnThatIsDeletedLeavesTheHand`, each seen to
+  fail with its fix taken out.
 
 ## Not in this increment
 

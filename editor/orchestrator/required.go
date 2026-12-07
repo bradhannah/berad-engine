@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bradhannah/berad-engine/editor/model"
+	projectindex "github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
@@ -252,13 +253,44 @@ func (o *Orchestrator) users(documentID ids.ULID, item string, users []string) [
 }
 
 // checkNeeds refuses an edit that would put something on items another
-// document no longer holds, naming them. A document that is not in the
-// project, or that cannot say what it holds, refuses nothing.
+// document no longer holds, naming them.
 func (o *Orchestrator) checkNeeds(document model.Document, needer model.Needer, args json.RawMessage) error {
 	needs, err := needer.Needs(document, args)
 	if err != nil {
 		return fmt.Errorf("needs: %w", err)
 	}
+
+	return o.refuseGone(needs)
+}
+
+// checkMade refuses making a document that keeps something on items
+// another document no longer holds: a floor that was deleted, then a layer
+// its cells are on, comes back by the undo of its deletion only once the
+// layer is back. A new document names nothing that is gone.
+func (o *Orchestrator) checkMade(args json.RawMessage) error {
+	var create projectindex.DocumentArgs
+	if err := json.Unmarshal(args, &create); err != nil {
+		return fmt.Errorf("%w: %w", model.ErrArgs, err)
+	}
+	documentType, ok := o.cfg.Registry.Document(create.Format)
+	if !ok {
+		return nil
+	}
+	document, err := documentType.DecodeWithLayout(create.Data, create.Layout)
+	if err != nil {
+		return fmt.Errorf("%w: %w", model.ErrArgs, err)
+	}
+	if dependent, ok := document.(model.Dependent); ok {
+		return o.refuseGone(dependent.Needs())
+	}
+
+	return nil
+}
+
+// refuseGone refuses for the items, of those named, that their document no
+// longer holds, naming them. A document that is not in the project, or
+// that cannot say what it holds, refuses nothing.
+func (o *Orchestrator) refuseGone(needs []model.Reference) error {
 	var gone []string
 	for _, need := range needs {
 		entry, found := o.docs[need.Document]
@@ -277,8 +309,8 @@ func (o *Orchestrator) checkNeeds(document model.Document, needer model.Needer, 
 }
 
 // refuses reports why an edit may not be applied to a document as things
-// stand: it would remove something still in use, or put something on what
-// is gone.
+// stand: it would remove something still in use, put something on what is
+// gone, or make a document that keeps something on what is gone.
 func (o *Orchestrator) refuses(
 	documentID ids.ULID, document model.Document, kind model.EditKind, args json.RawMessage,
 ) error {
@@ -289,6 +321,9 @@ func (o *Orchestrator) refuses(
 	}
 	if needer, ok := kind.(model.Needer); ok {
 		return o.checkNeeds(document, needer, args)
+	}
+	if isIndex(documentID) && kind.Name() == projectindex.CreateEdit {
+		return o.checkMade(args)
 	}
 
 	return nil

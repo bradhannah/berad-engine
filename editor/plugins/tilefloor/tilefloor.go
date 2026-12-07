@@ -164,7 +164,8 @@ type journalledPaint struct {
 	// Single marks a paint journalled by an editor from before layers
 	// (increment 78), when a cell held one thing where walls stand, a
 	// pickup among them: each cell it paints where walls stand loses the
-	// pickup it holds, as it did then. Only Upgrade sets it.
+	// pickup it holds, as it did then. Upgrade sets it for such a paint;
+	// Apply goes by it wherever it comes from.
 	Single bool `json:"single,omitempty"`
 }
 
@@ -281,12 +282,15 @@ func layersNeeded(cells []Cell) []model.Reference {
 			continue
 		}
 		seen[cell.Layer] = true
-		needed = append(needed, model.Reference{
-			Document: floor.LayersID(), Item: cell.Layer, Label: "the layer " + cell.Layer,
-		})
+		needed = append(needed, layerNeeded(cell.Layer))
 	}
 
 	return needed
+}
+
+// layerNeeded names one layer as what something is put on.
+func layerNeeded(layer string) model.Reference {
+	return model.Reference{Document: floor.LayersID(), Item: layer, Label: "the layer " + layer}
 }
 
 // checkLayers reports cells a floor cannot take: one on a layer whose ID no

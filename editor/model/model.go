@@ -206,6 +206,16 @@ type Holder interface {
 	Holds(item string) bool
 }
 
+// Dependent is implemented by documents that keep something on items of
+// another document, such as a floor's cells on the project's layers. It
+// names those items as a Needer does. The orchestrator refuses to make such
+// a document, as the undo of deleting it does, while the document named
+// does not hold one of them: a document does not come back on what was
+// taken out while it was gone.
+type Dependent interface {
+	Needs() []Reference
+}
+
 // Upgrader is implemented by edit kinds whose arguments meant something
 // else to an editor built before. It brings arguments journalled by that
 // editor up to date, so that replaying them leaves the document as that

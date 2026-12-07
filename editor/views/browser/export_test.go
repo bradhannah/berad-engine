@@ -58,6 +58,9 @@ func (s *State) SelectedRow(docs frame.Docs) (ui.Row, bool) {
 	return ui.Row{}, false
 }
 
+// Guarding reports whether the unsaved-changes question is open, for tests.
+func (s *State) Guarding() bool { return s.guard.Active() }
+
 // DialogLines returns the open dialog's lines, for tests.
 func (s *State) DialogLines() []string {
 	if s.dialog == nil {

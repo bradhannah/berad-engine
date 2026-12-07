@@ -256,8 +256,10 @@ func TestTheMapAsksForTheLayersPlace(t *testing.T) {
 
 // TestALayersChangeNamesTheListItWasMadeFrom sets the list of layers from
 // the list this window holds, and says so in the edit, so the project can
-// refuse a change made from a list another window has since changed. That
-// refusal is said in plain words, and the name typed is kept to try again.
+// refuse a change made from a list that has since changed, in another
+// window or by a press here just before. That refusal is said in plain
+// words that blame no one, and the name typed is kept to try again. A move
+// and an add name their list as a new name does.
 func TestALayersChangeNamesTheListItWasMadeFrom(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -277,13 +279,17 @@ func TestALayersChangeNamesTheListItWasMadeFrom(t *testing.T) {
 		OK: false, Reason: "floor-layer.set refused: invalid arguments: " + tilefloor.ErrLayersChanged.Error(),
 		Revision: 0, Created: ids.ULID{}, Item: "", Said: "", Touched: protocol.Untouched(),
 	}, client.ErrRejected)
-	want := "Refused: The layers were changed in another window meanwhile, so nothing was done. Try again"
+	want := "Refused: The layers changed meanwhile, so nothing was done. Try again"
 	if got := f.status(); got != want || f.state.Unsaved(f.ctx.Docs) != 1 {
 		t.Fatalf("a change from a list since changed says so and keeps what was typed: %q", got)
 	}
-	f.click("ui:layer-up", false)
+	f.click("ui:layer-down", false)
 	f.click("ui:layer-add", false)
-	for _, each := range f.requests.Of(tilefloor.LayersEdit)[1:] {
+	later := f.requests.Of(tilefloor.LayersEdit)[1:]
+	if len(later) != 2 {
+		t.Fatalf("a move and an add are each sent: %d", len(later))
+	}
+	for _, each := range later {
 		if each.Decode(&args) != nil || !slices.Equal(args.Was, held) {
 			t.Fatalf("a move and an add name the list they were made from too: %+v", args)
 		}
@@ -312,30 +318,107 @@ func TestALayersNameIsRefusedInItsOwnWords(t *testing.T) {
 	}
 }
 
-// TestADeleteThatAnswersLateLeavesTheSelection deletes a layer whose name
-// was typed and not saved, and selects another row before the project
-// answers. The typed name went with the unsaved-changes question when the
-// selection moved; the delete then goes through without moving the
-// selection again. A second press answered after the layer is gone does
-// and says nothing.
+// TestADeleteThatAnswersLateLeavesTheSelection deletes a layer and selects
+// another row before the project answers: the delete goes through without
+// moving the selection again. A second press before the answer asks
+// nothing more, since the first is still being carried out; one made after
+// it, and answered once the layer is gone, does and says nothing.
 func TestADeleteThatAnswersLateLeavesTheSelection(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	layers := withLayers(f)
 	f.click("row:Ground 2", false)
+	asked := len(f.requests.Uses)
 	f.click("ui:delete", false)
 	f.click("ui:delete", false)
-	first, second := len(f.requests.Uses)-2, len(f.requests.Uses)-1
+	if len(f.requests.Uses) != asked+1 {
+		t.Fatalf("a second press before the answer asks nothing more: %d", len(f.requests.Uses)-asked)
+	}
 	f.click("row:Things", false)
-	f.requests.Uses[first](nil, nil)
+	f.requests.Uses[asked](nil, nil)
+	sent := f.requests.Of(tilefloor.LayersEdit)
+	if len(sent) != 1 {
+		t.Fatalf("the delete is sent once: %d", len(sent))
+	}
+	// A press after the first answer, while the delete is on its way:
+	// its own answer comes once the layer is gone.
+	f.click("row:Ground 2", false)
+	f.click("ui:delete", false)
+	f.click("row:Things", false)
 	layersSet(f, layers)
 	if row, selected := f.state.SelectedRow(f.ctx.Docs); !selected || row.Label != "Things" {
 		t.Fatalf("a delete answered late leaves the selection where its author put it: %+v", row)
 	}
 	said := f.status()
-	f.requests.Uses[second](nil, nil)
+	f.requests.Uses[len(f.requests.Uses)-1](nil, nil)
 	if got := f.status(); got != said || len(f.requests.Of(tilefloor.LayersEdit)) != 1 {
-		t.Fatalf("a second press answered once the layer is gone does nothing: %q", got)
+		t.Fatalf("a press answered once the layer is gone does nothing: %q", got)
+	}
+}
+
+// TestADeleteAnsweredUnderTheUnsavedQuestion types a layer's name, presses
+// Delete layer and selects another row before the project answers. The
+// typed name is asked about, with the selection held on the layer. The
+// delete then goes through under the question: the name goes with the
+// layer, so nothing is left unsaved, and once the question is answered the
+// selection goes where its author sent it.
+func TestADeleteAnsweredUnderTheUnsavedQuestion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := withLayers(f)
+	f.click("row:Ground 2", false)
+	f.click("ui:name", false)
+	f.keys("Cmd+A")
+	f.typeText("Water")
+	asked := len(f.requests.Uses)
+	f.click("ui:delete", false)
+	f.click("row:Things", false)
+	row, selected := f.state.SelectedRow(f.ctx.Docs)
+	if !f.state.Guarding() || !selected || row.Label != "Ground 2" {
+		t.Fatalf("the typed name is asked about, with the selection held on the layer: %+v", row)
+	}
+	f.requests.Uses[asked](nil, nil)
+	_, names := layersSet(f, layers)
+	if want := []string{"Things", "Walls and doors", "Ground 1"}; !slices.Equal(names, want) ||
+		f.state.Unsaved(f.ctx.Docs) != 0 {
+		t.Fatalf("the layer is deleted and its typed name goes with it: %v", names)
+	}
+	f.click("ui:discard-changes", false)
+	if row, selected := f.state.SelectedRow(f.ctx.Docs); f.state.Guarding() || !selected || row.Label != "Things" {
+		t.Fatalf("once the question is answered the selection goes where it was sent: %+v", row)
+	}
+}
+
+// TestALayersListThatCannotBeReadIsNotTakenForADelete saves a layer's
+// typed name, and deletes a layer, in the moment this window cannot read
+// the project's list of layers, as just after it fell behind the project.
+// Nothing then says the layer is gone: the name is kept to save again, the
+// delete is not sent, and each says why.
+func TestALayersListThatCannotBeReadIsNotTakenForADelete(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := withLayers(f)
+	f.click("row:Ground 2", false)
+	f.click("ui:name", false)
+	f.keys("Cmd+A")
+	f.typeText("Water")
+	f.docs().Remove(floor.LayersID())
+	f.keys("Enter")
+	want := "Refused: The project's layers cannot be read just now, so the name was not saved. Try again"
+	if got := f.status(); got != want || f.state.Unsaved(f.ctx.Docs) != 1 {
+		t.Fatalf("a name is kept while the list cannot be read: %q", got)
+	}
+	f.docs().Put(floor.LayersID(), floor.LayersName, layers)
+	f.keys("Enter")
+	if _, names := layersSet(f, layers); names[2] != "Water" {
+		t.Fatalf("and is saved once it can be: %v", names)
+	}
+	f.click("ui:delete", false)
+	f.docs().Remove(floor.LayersID())
+	f.requests.Uses[len(f.requests.Uses)-1](nil, nil)
+	want = "Refused: The project's layers cannot be read just now, so Water was not deleted. Try again"
+	if got := f.status(); got != want || len(f.requests.Of(tilefloor.LayersEdit)) != 1 {
+		t.Fatalf("a delete answered while the list cannot be read is not sent, and says so: %q", got)
 	}
 }
 
@@ -395,7 +478,16 @@ func TestAFloorsSmallMapFollowsTheLayersOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	layers.Layers = moved
-	if redrawn, _ := f.state.FloorMap(f.ctx.Docs, floorID); redrawn == first {
+	redrawn, _ := f.state.FloorMap(f.ctx.Docs, floorID)
+	if redrawn == first {
 		t.Fatal("with the ground layers in another order the small map is drawn again")
+	}
+	f.docs().Remove(floor.LayersID())
+	if kept, _ := f.state.FloorMap(f.ctx.Docs, floorID); kept != redrawn {
+		t.Fatal("while the project's layers cannot be read the small map is kept as it was drawn")
+	}
+	f.docs().Put(floor.LayersID(), floor.LayersName, layers)
+	if kept, _ := f.state.FloorMap(f.ctx.Docs, floorID); kept != redrawn {
+		t.Fatal("and once they are read again, in the same order, it is still kept")
 	}
 }

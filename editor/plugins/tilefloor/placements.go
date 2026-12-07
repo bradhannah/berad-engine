@@ -78,6 +78,21 @@ func (d *Document) References() []model.Reference {
 	return references
 }
 
+// Needs names the ground layers the floor holds cells on, as a paint names
+// the layer of each cell it sets, so that a floor deleted and brought back
+// by an undo does not come back on a layer the project no longer lists.
+func (d *Document) Needs() []model.Reference {
+	held := d.Floor.CellsOn()
+	needed := make([]model.Reference, 0, len(held))
+	for _, layer := range slices.Sorted(maps.Keys(held)) {
+		if floor.IsGroundLayer(layer) {
+			needed = append(needed, layerNeeded(layer))
+		}
+	}
+
+	return needed
+}
+
 // AddPlacementArgs puts an NPC on the floor at a position in its placement
 // order. The orchestrator assigns the placement's ID when it is missing.
 type AddPlacementArgs struct {

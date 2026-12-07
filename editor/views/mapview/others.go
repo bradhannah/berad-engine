@@ -116,22 +116,24 @@ func (s *State) drawnAs(layer string) string {
 }
 
 // everythingUntil says what the Map is doing that has it show every layer,
-// as the end of a sentence, or nothing when it follows its switch.
+// as the end of a sentence, or nothing when it follows its switch. While a
+// place is picked on it the switch is not pressed, so nothing is said of
+// that.
 func (s *State) everythingUntil() string {
 	switch {
 	case s.preview != nil:
 		return "the Preview ends"
 	case s.remote != nil:
 		return "the preview in another view ends"
-	case s.pick != nil:
-		return "picking ends"
 	}
 
 	return ""
 }
 
 // setOthers sets the switch and says so. While the Map shows every layer
-// whatever the switch says, it says the setting waits for that to end.
+// whatever the switch says, it says the setting waits for that to end and
+// what is drawn then. There it speaks of the layer in hand without naming
+// it, since another may be in hand by then.
 func (s *State) setOthers(setting showing, ctx *frame.Context) {
 	s.others = setting
 	says := [showings]string{
@@ -143,9 +145,9 @@ func (s *State) setOthers(setting showing, ctx *frame.Context) {
 		waits := [showings]string{
 			"",
 			"Other layers: Subdued. Every layer is drawn in full until " + until +
-				"; then all but " + s.layerName(s.layer) + " are drawn pale",
+				"; then all but the layer in hand are drawn pale",
 			"Other layers: Hidden. Every layer is drawn in full until " + until +
-				"; then " + s.layerName(s.layer) + " is drawn alone",
+				"; then the layer in hand is drawn alone",
 		}
 		says = waits
 	}

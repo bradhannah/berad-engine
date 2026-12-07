@@ -205,9 +205,8 @@ Where these differ from what is said above, these hold.
   presses in one, each sent the whole list as they last saw it, and the
   second wrote over the first. A change made from a list that is no
   longer the project's is now refused, and its window says: "The layers
-  were changed in another window meanwhile, so nothing was done. Try
-  again". An undo names no list: one that another window has written over
-  was refused already.
+  changed meanwhile, so nothing was done. Try again". An undo names no
+  list: one that another window has written over was refused already.
 - **A name that is refused says why in its own words.** Any refusal but
   an empty name was said as "Another layer is already called …". One too
   long now says: "That name is too long for a layer. Shorten it and save
@@ -268,6 +267,69 @@ Where these differ from what is said above, these hold.
   if that is cancelled the middle shows Layers beside the inspector of
   what was selected. The first two were so before layers, and the third
   is as Show in Project has been.
+
+## Put right after a review of those fixes
+
+The fixes above were reviewed in their turn on 2026-12-06, again before
+their author had tried them. Where these differ from what is said above,
+these hold, and the sentences quoted above are as they are now.
+
+- **A floor does not come back on a layer that is gone.** Delete a floor
+  that holds water on Ground 3, then Ground 3, which nothing is on any
+  more, and the undo of the floor's deletion brought its cells back on a
+  layer the project no longer listed. That undo is now refused as the
+  others are, "no longer there: the layer ground-3 of Layers", brings
+  nothing back, and goes through once the layer is back.
+- **The words of a refused change blame no one.** They said the layers
+  "were changed in another window", which was untrue of a second quick
+  press in the same window, made before the first had come back. They say
+  what is so of both.
+- **A second press on Delete layer before the project answers the first
+  does nothing,** since the first is still being carried out. It had been
+  sent as a delete of its own, made from the list as it was, and was
+  refused in the words above just after the layer was deleted.
+- **A list that cannot be read is not taken for a delete.** For the
+  moment a window reads its documents again it holds no list of layers.
+  A name saved then was dropped with "That layer was deleted", and a
+  delete answered then did nothing and said nothing. A name is now kept,
+  with "The project's layers cannot be read just now, so the name was not
+  saved. Try again", and a delete says the same of the layer.
+- **The small pictures of a floor are kept through that moment,** as a
+  Map keeps its list. They were drawn again by the four layers every
+  project starts with, and once more when the list came back.
+- **In the code:** `Dependent` in `editor/model/model.go`; `checkMade`
+  and `refuseGone` in `editor/orchestrator/required.go`; `Needs` of a
+  floor's document in `editor/plugins/tilefloor/placements.go`;
+  `layersChanged`, `layersUnread`, `commitLayerName` and `deleteLayer` in
+  `editor/views/browser/layers.go`, and `floorMap` in its `cards.go`;
+  `gatherFloor` in `editor/views/zonepicker/zones.go` and `ground` in its
+  `look.go`.
+- **Verified by** `TestAFloorIsNotBroughtBackOntoALayerThatIsGone`;
+  `TestCellsOnALayerTheProjectNeverListedAreClearedForGood`, for the
+  layer no list has, which had no test; a move that is now really sent in
+  `TestALayersChangeNamesTheListItWasMadeFrom`;
+  `TestADeleteThatAnswersLateLeavesTheSelection`;
+  `TestADeleteAnsweredUnderTheUnsavedQuestion`, for a name typed and not
+  saved when the delete answers;
+  `TestALayersListThatCannotBeReadIsNotTakenForADelete`; and the two
+  tests of the small pictures, which now take the list away and bring it
+  back. Each test of a fault was seen to fail with its fix taken out.
+- **Found and left as it is, for its author to say:** an undo that is
+  refused stays the newest step of its window, so the undos made before
+  it cannot be reached until it goes through. That was so of every
+  refused undo before layers. Where another window deleted the layer,
+  undoing that delete frees it. Where the layer was never in the
+  project's list, as in a floor's file changed by hand, nothing does:
+  cells cleared from such a layer stay cleared, a floor with such cells
+  that is deleted stays deleted, and the undos before either stay out of
+  reach. The other choice is to let those through and leave the cells on
+  a layer no list has.
+- **Found and left as it is:** a step of several actions is checked,
+  before it is undone or redone, against the documents as they stand and
+  not as the actions before it in the step would leave them. No step the
+  editor makes holds a change to the layers together with a paint, so
+  nothing is refused wrongly by it; a remove that is still in use has
+  been checked the same way since before layers.
 
 ## Not in this increment
 

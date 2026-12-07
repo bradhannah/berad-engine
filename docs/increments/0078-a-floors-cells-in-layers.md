@@ -280,6 +280,24 @@ said above, these hold.
   painters ask which neighbours are more of the same for every ground on
   every frame, one drawn flat too, which makes no use of the answer.
 
+## Put right after a review of those fixes
+
+The fixes above were reviewed in their turn on 2026-12-06, again before
+their author had tried them. Most of what that found is in
+[increment 81](0081-layers-a-place-in-the-project-window.md). Two things
+were this increment's.
+
+- **The test of a list handed back as it was now reaches it.**
+  `TestAGroundLayerIsAddedAboveAnother` filled a list to its sixteen
+  layers, which was refused before the fix as after. It now also adds to
+  a list that was not allowed before, one without the first ground
+  layer, and was seen to fail with the fix taken out.
+- **A paint marked as from before layers is carried out as one, whoever
+  sends it.** The code said only the journal's upgrade marks a paint so.
+  A window could mark one too: each cell it paints where walls stand
+  would lose its pickup, which a window can clear anyway. The code's
+  words now say what is so, and nothing else changed.
+
 ## Not in this increment
 
 - The layers as the Map's tools, the switch that subdues or hides the other
