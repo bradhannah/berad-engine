@@ -477,8 +477,10 @@ func (s *State) deleteLayer(ctx *frame.Context, layer floor.Layer) {
 			counted := layersPanel{
 				up: nil, down: nil, add: nil, used: map[string]layerUse{layer.ID: use}, since: 0, deleting: "", factsTop: 0,
 			}
+			// A map's cards do both since increment 82: Clear, and Move
+			// to… for the cells that are to be kept.
 			ctx.Frame.Refuse(layer.Name + " has " + strings.ToLower(counted.usedWords(layer)) +
-				". Clear them in a map before deleting it")
+				". In a map, clear them or move them to another layer before deleting it")
 		default:
 			s.setLayers(ctx, layers, next, "Deleted the layer "+layer.Name, func() {
 				// The answer comes later than the press: the selection

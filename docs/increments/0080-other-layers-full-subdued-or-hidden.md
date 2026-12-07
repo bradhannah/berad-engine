@@ -66,7 +66,11 @@ Chosen while building, for its author to check:
   hidden, so its walls are not selected". Alt-click passes over it to the
   next layer down that is drawn. The right-click menu offers nothing that
   adds to it or removes from it. A subdued layer is acted on as a full one
-  is.
+  is. (Changed in [increment 82](0082-what-the-cells-hold.md): a box
+  selects cells, whatever is hidden, so it is the double-click on a room
+  that says "Walls and doors is hidden, so its walls are not selected".
+  The card of a hidden layer still counts what it holds, and its buttons
+  refuse and say how to show it.)
 - **Preview from here, Play from here and the player's start stay in the
   right-click menu** whatever is hidden, since they are not Things'
   alone to give.

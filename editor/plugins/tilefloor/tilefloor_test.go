@@ -81,6 +81,46 @@ func TestPaintMeetsUndoContract(t *testing.T) {
 	}
 }
 
+// TestAMoveMeetsUndoContract paints each cell of a pond on the second
+// ground layer and clears it on the first in one edit, as Move to… in the
+// Map sends it (increment 82): the water is lifted off the first layer,
+// the ground that counts in those cells is still water, and undoing the
+// edit puts the floor back exactly.
+func TestAMoveMeetsUndoContract(t *testing.T) {
+	t.Parallel()
+	lookup := registry(t).Edit
+	document, err := tilefloor.NewDocument(4, 4, "grass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cells []tilefloor.Cell
+	for col := range 3 {
+		if _, err := document.Floor.SetOn(tilefloor.LayerGround, col, 1, "water"); err != nil {
+			t.Fatal(err)
+		}
+		cells = append(cells, tilefloor.Cell{Col: col, Row: 1, Layer: floor.SecondGround, Tile: "water"},
+			tilefloor.Cell{Col: col, Row: 1, Layer: tilefloor.LayerGround, Tile: ""})
+	}
+	args := paintArgs(t, cells...)
+	if err := model.VerifyUndo(document, tilefloor.Paint{}, args, lookup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (tilefloor.Paint{}).Apply(document, args); err != nil {
+		t.Fatal(err)
+	}
+	for col := range 3 {
+		above, errAbove := document.Floor.On(floor.SecondGround, col, 1)
+		below, errBelow := document.Floor.On(tilefloor.LayerGround, col, 1)
+		counts, errCounts := document.Floor.Ground(col, 1)
+		if errAbove != nil || errBelow != nil || errCounts != nil || above != "water" || below != "" || counts != "water" {
+			t.Fatalf("at %d the second layer holds %q, the first %q, and the ground that counts is %q", col, above, below, counts)
+		}
+	}
+	if beside, err := document.Floor.On(tilefloor.LayerGround, 3, 1); err != nil || beside != "grass" {
+		t.Fatalf("the grass beside the pond is as it was: %q %v", beside, err)
+	}
+}
+
 // TestResizeMeetsUndoContract resizes a painted floor with anchors at random,
 // growing and shrinking on every side: each resize, and the inverse it
 // returns, restores exactly what was there.

@@ -367,8 +367,11 @@ func (s *State) locateDialog(value string) (image.Point, bool) {
 
 // hasMark answers the states of what marks a cell: "ambient:" for an
 // ambient sound, "portal:" for a portal, and "selected:" for which thing is
-// selected.
+// selected; and those of the cells selected and their cards (cellsSay).
 func (s *State) hasMark(state string, docs frame.Docs) bool {
+	if answer, mine := s.cellsSay(state); mine {
+		return answer
+	}
 	if value, portal := strings.CutPrefix(state, "portal:"); portal {
 		return s.hasPortal(value, docs)
 	}

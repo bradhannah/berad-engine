@@ -221,7 +221,7 @@ func (s *State) paintName(layer string) string {
 	chosen := s.paints[layer]
 	switch {
 	case chosen == thingAnchor:
-		return "Anchor"
+		return anchorWord
 	case s.holds(layer) == floor.HoldsThings && s.isNPC(chosen):
 		return s.npcName(chosen)
 	case chosen == "" && s.holds(layer) == floor.HoldsGrounds:
@@ -257,7 +257,7 @@ func (s *State) thingRows(rows []ui.Row, narrow string, numbered int) []ui.Row {
 
 		return row
 	}
-	anchor := keyed(ui.NewRow(thingAnchor, "Anchor"), true)
+	anchor := keyed(ui.NewRow(thingAnchor, anchorWord), true)
 	if narrow == "" || strings.Contains(strings.ToLower(anchor.Label), narrow) {
 		rows = append(rows, ui.NewHeading(anchorHeading, "Anchors"), anchor)
 	}
@@ -321,8 +321,23 @@ func (s *State) layoutLayers(top int) int {
 
 	top += len(s.layerRows)*ui.RowHeight + editLayersGap
 	s.editLayers.Rect = image.Rect(ui.Inset/ui.Half+ui.Half, top, s.panelFull()-ui.Inset/ui.Half-ui.Half, top+ui.ButtonH)
+	// With Select in hand the list says under it how cells are selected
+	// (increment 82).
+	s.selectHint = ui.Zero()
+	bottom := s.editLayers.Rect.Max.Y
+	if s.tool == ToolSelect {
+		lines := len(s.selectHintLines())
+		s.selectHint = image.Rect(ui.Inset, bottom+ui.Gap, s.panelFull()-ui.Inset/ui.Half, bottom+ui.Gap+lines*ui.LineHeight)
+		bottom = s.selectHint.Max.Y
+	}
 
-	return s.editLayers.Rect.Max.Y
+	return bottom
+}
+
+// selectHintLines is how cells are selected, in the lines the list has
+// room for.
+func (s *State) selectHintLines() []string {
+	return s.theme.Wrap(selectHintText, s.panelFull()-ui.Inset-ui.Inset/ui.Half)
 }
 
 // shiftLayers moves the list of layers and its switch with the left panel's
@@ -330,6 +345,7 @@ func (s *State) layoutLayers(top int) int {
 func (s *State) shiftLayers(shift image.Point) {
 	s.othersTop += shift.Y
 	s.editLayers.Rect = s.editLayers.Rect.Add(shift)
+	s.selectHint = s.selectHint.Add(shift)
 	for _, button := range s.otherBns {
 		button.Rect = button.Rect.Add(shift)
 	}
@@ -343,7 +359,7 @@ func (s *State) shiftLayers(shift image.Point) {
 // folded to its rail.
 func (s *State) foldLayers() {
 	s.layerRows = s.layerRows[:0]
-	s.editLayers.Rect = ui.Zero()
+	s.editLayers.Rect, s.selectHint = ui.Zero(), ui.Zero()
 	for _, button := range s.otherBns {
 		button.Rect = ui.Zero()
 	}
@@ -417,6 +433,12 @@ func (s *State) drawLayers(screen *ebiten.Image) {
 		s.drawLayer(screen, row)
 	}
 	s.editLayers.Draw(screen, s.theme)
+	if s.selectHint.Empty() {
+		return
+	}
+	for place, line := range s.selectHintLines() {
+		s.theme.DrawText(screen, line, s.selectHint.Min.X, s.selectHint.Min.Y+place*ui.LineHeight, ui.ColorMuted())
+	}
 }
 
 // showLayers brings the Project window forward at its Layers place, with
@@ -593,7 +615,7 @@ func (s *State) drawThing(screen *ebiten.Image, textX int, textY *int) {
 	var says []string
 	switch s.brush() {
 	case brushAnchor:
-		says = []string{"Anchor", "A place NPCs go to.", "Click a cell to add one."}
+		says = []string{anchorWord, "A place NPCs go to.", "Click a cell to add one."}
 	case brushNPC:
 		says = []string{s.npcName(s.paints[s.layer]), "Click a cell to place it.", "An NPC is placed once in the project."}
 	case brushCells, brushNone:
@@ -617,28 +639,35 @@ func (s *State) drawThing(screen *ebiten.Image, textX int, textY *int) {
 func (s *State) heldLines(floorData *floor.Floor, cell Cell) []string {
 	lines := make([]string, 0, len(s.layers.Listed))
 	for _, each := range s.layers.Listed {
-		held, _ := floorData.On(each.ID, cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
-		names := []string{}
-		if held != "" {
-			names = append(names, s.tileName(held))
-		}
-		if each.Holds == floor.HoldsThings {
-			if placement, found := floorData.PlacementAt(cell.X, cell.Y); found {
-				names = append(names, s.names.Name(placement.NPC, "an NPC"))
-			}
-			if anchor, found := floorData.AnchorAt(cell.X, cell.Y); found {
-				names = append(names, anchor.Name)
-			}
-		}
-		if len(names) == 0 {
-			names = []string{"nothing"}
-		}
-		line := each.Name + ": " + strings.Join(names, ", ")
+		line := each.Name + ": " + strings.Join(s.heldNames(floorData, each, cell), ", ")
 		if !s.drawn(each.ID) {
-			line += " (hidden)"
+			line += hiddenTag
 		}
 		lines = append(lines, line)
 	}
 
 	return lines
+}
+
+// heldNames names what a layer holds in a cell, or says nothing: the layer
+// of things names its pickup, the NPC placed there and its anchor.
+func (s *State) heldNames(floorData *floor.Floor, layer floor.Layer, cell Cell) []string {
+	held, _ := floorData.On(layer.ID, cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
+	names := []string{}
+	if held != "" {
+		names = append(names, s.tileName(held))
+	}
+	if layer.Holds == floor.HoldsThings {
+		if placement, found := floorData.PlacementAt(cell.X, cell.Y); found {
+			names = append(names, s.names.Name(placement.NPC, "an NPC"))
+		}
+		if anchor, found := floorData.AnchorAt(cell.X, cell.Y); found {
+			names = append(names, anchor.Name)
+		}
+	}
+	if len(names) == 0 {
+		names = []string{s.tileName("")}
+	}
+
+	return names
 }

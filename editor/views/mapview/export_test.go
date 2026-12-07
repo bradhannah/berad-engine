@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
 // Initials exposes the NPC token's initials to tests.
@@ -190,4 +191,91 @@ func (s *State) LayerNames() []string {
 	}
 
 	return names
+}
+
+// Cells returns how many cells are selected, none for 0, and what narrowed
+// them, as "ground:water", or "".
+func (s *State) Cells() (int, string) {
+	if s.cells == nil {
+		return 0, ""
+	}
+	if s.cells.only == nil {
+		return s.cells.count(), ""
+	}
+
+	return s.cells.count(), s.cells.by + ":" + s.cells.kind
+}
+
+// CardLines returns the inspector's title for the cells selected and then
+// its cards, top first, each as "Ground 2: Water in 12 [fill,clear]", a
+// layer that is not drawn with "(hidden)" after its name.
+func (s *State) CardLines() []string {
+	if s.cells == nil {
+		return nil
+	}
+	lines := []string{s.cards.title}
+	for _, card := range s.cards.shown {
+		name := card.layer.Name
+		if card.hidden {
+			name += hiddenTag
+		}
+		lines = append(lines, name+": "+card.text+" ["+cardVerbs(card)+"]")
+	}
+
+	return lines
+}
+
+// CardParts returns each card of the cells selected, top first, and for
+// each the parts laid out inside it: its layer's name and its buttons.
+func (s *State) CardParts() ([]frametest.Part, [][]frametest.Part) {
+	cards := make([]frametest.Part, 0, len(s.cards.shown))
+	inside := make([][]frametest.Part, 0, len(s.cards.shown))
+	for _, card := range s.cards.shown {
+		cards = append(cards, frametest.Part{Name: card.layer.Name, Rect: card.rect})
+		parts := []frametest.Part{{Name: "the name of " + card.layer.Name, Rect: card.name.Inset(cardNamePad)}}
+		for _, button := range card.buttons {
+			parts = append(parts, frametest.Part{Name: button.ID, Rect: button.Rect})
+		}
+		inside = append(inside, parts)
+	}
+
+	return cards, inside
+}
+
+// CardsEnd returns where the inspector's part for the cells selected ends,
+// under its notes, and the notes' lines.
+func (s *State) CardsEnd() (int, []string) { return s.cards.bottom, s.cards.notes }
+
+// SelectHint returns where the left panel says how cells are selected, and
+// its lines; an empty place while Select is not in hand.
+func (s *State) SelectHint() (image.Rectangle, []string) {
+	if s.selectHint.Empty() {
+		return s.selectHint, nil
+	}
+
+	return s.selectHint, s.selectHintLines()
+}
+
+// SelectBox selects the cells of a box, as a box dragged with Select does
+// once it is let go: for a box too large to drag across a test's window.
+func (s *State) SelectBox(ctx *frame.Context, from, until Cell) {
+	s.viewFloor(ctx.Docs, func(floorData *floor.Floor) { s.selectBox(ctx, floorData, from, until) })
+}
+
+// MenuLabels lists what the open menu's items say, one with a rule over it
+// after "| ", or nil.
+func (s *State) MenuLabels() []string {
+	if s.menu == nil {
+		return nil
+	}
+	labels := make([]string, 0, len(s.menu.Items))
+	for _, item := range s.menu.Items {
+		label := item.Label
+		if item.Rule {
+			label = "| " + label
+		}
+		labels = append(labels, label)
+	}
+
+	return labels
 }

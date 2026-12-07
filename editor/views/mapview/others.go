@@ -173,7 +173,7 @@ func (s *State) refusesHidden(ctx *frame.Context) bool {
 	if s.drawn(s.layer) {
 		return false
 	}
-	ctx.Frame.Refuse(s.layerName(s.layer) + " is hidden. Open its eye in the list of layers to change it")
+	ctx.Frame.Refuse(s.hiddenWhy(s.layer, toChange))
 
 	return true
 }

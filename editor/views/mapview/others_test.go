@@ -109,8 +109,12 @@ func TestAnEyeHidesItsLayer(t *testing.T) {
 }
 
 // TestWhatIsHiddenIsNotThereToActOn hides every layer but the ground in
-// hand: Select selects nothing on the hidden layers, by a click or by a
-// box; Alt-click passes over a wall to the ground under it; the right-click
+// hand: Select selects nothing on the hidden layers. A click where a hidden
+// thing is selects the cell, as a click on a cell with nothing to select
+// does, and a box selects cells (increment 82), whose card for the hidden
+// walls refuses to select them and says how to show them; a double-click
+// selects no room's walls and says why. Alt-click passes over a wall to the
+// ground under it; the right-click
 // menu offers nothing that adds to them or removes from them; and the lines
 // under the pointer say which layers are hidden. A subdued thing is still
 // selected by a click, and stays selected when its layer is then hidden.
@@ -120,15 +124,35 @@ func TestWhatIsHiddenIsNotThereToActOn(t *testing.T) {
 	f.keys("H")
 	f.keys("H")
 	f.keys("S")
-	for _, cell := range []string{"cell:4,4", "cell:2,3"} {
-		f.click(cell)
-		if !f.has("selected:none") {
-			t.Fatalf("a click at %s selects nothing of a hidden layer", cell)
+	for _, cell := range []string{"4,4", "2,3"} {
+		f.click("cell:" + cell)
+		if !f.has("selected:cells:"+cell) || !f.has("cells=1") || len(f.state.Selected()) != 0 ||
+			f.has("selected:anchor:4,4") {
+			t.Fatalf("a click at %s selects the cell, and nothing of a hidden layer", cell)
 		}
 	}
+	f.press("cell:5,4", true)
+	f.release("cell:5,4")
+	if got := f.status(); len(f.state.Selected()) != 0 ||
+		got != "Walls and doors is hidden, so its walls are not selected" {
+		t.Fatalf("a double-click selects no room's walls while they are hidden, and says why: %q", got)
+	}
 	f.drag("cell:1,1", "cell:8,7")
-	if got := f.status(); !f.has("selected:none") || got != "Walls and doors is hidden, so its walls are not selected" {
-		t.Fatalf("a box selects no walls while they are hidden, and says why: %q", got)
+	if got := f.status(); !f.has("cells=56") || len(f.state.Selected()) != 0 || got != "Selected 56 cells" {
+		t.Fatalf("a box selects cells, and no walls: %q", got)
+	}
+	if !f.has("card-hidden=top") || !f.has("card=top:fill,clear,those") {
+		t.Fatalf("the card of the hidden walls says so, and still offers its buttons: %q", f.state.CardLines())
+	}
+	f.click("ui:those:top")
+	if got := f.status(); len(f.state.Selected()) != 0 || !f.has("cells=56") ||
+		got != "Refused: Walls and doors is hidden while Other layers is Hidden. Take it in hand, or set Other "+
+			"layers to Full or Subdued, to select its walls" {
+		t.Fatalf("Select walls is refused while they are hidden, and says how to show them: %q", got)
+	}
+	f.keys("Escape")
+	if !f.has("selected:none") {
+		t.Fatal("Escape lets the cells go")
 	}
 	f.press("layer:ground", false)
 	f.altClick("cell:2,3")

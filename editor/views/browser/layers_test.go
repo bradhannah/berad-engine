@@ -221,8 +221,8 @@ func TestALayerIsDeletedOnceNothingIsOnIt(t *testing.T) {
 		t.Fatalf("Delete asks what the layer holds: %+v", question)
 	}
 	f.requests.Uses[asked](cellsOn([3]string{"Ground", floor.SecondGround, "12"}), nil)
-	if got := f.status(); got != "Refused: Ground 2 has 12 cells on 1 floor. Clear them in a map before deleting it" ||
-		len(f.requests.Of(tilefloor.LayersEdit)) != 0 {
+	if got := f.status(); got != "Refused: Ground 2 has 12 cells on 1 floor. In a map, clear them or move them to "+
+		"another layer before deleting it" || len(f.requests.Of(tilefloor.LayersEdit)) != 0 {
 		t.Fatalf("a layer a floor holds cells on is not deleted: %q", got)
 	}
 	f.click("ui:delete", false)

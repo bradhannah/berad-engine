@@ -500,6 +500,7 @@ func (s *State) drawSelection(area *ebiten.Image, grid image.Rectangle) {
 	for _, cell := range s.selected {
 		ui.StrokeRect(area, s.camera.cellRect(cell, grid), ui.Outline, ui.ColorSelect())
 	}
+	s.drawCellsSelected(area, grid)
 	if s.rect != nil {
 		from := s.camera.cellRect(s.rect.from, grid)
 		to := s.camera.cellRect(s.rect.to, grid)
@@ -657,8 +658,10 @@ func (s *State) drawSelected(screen *ebiten.Image, floorData *floor.Floor, textX
 		s.drawPortalInspector(screen, floorData, textX, textY)
 	case s.startPicked:
 		s.drawStartInspector(screen, textX, textY)
+	case s.cells != nil:
+		s.drawCellCards(screen, textX, textY)
 	case len(s.selected) > 0:
-		s.theme.DrawText(screen, fmt.Sprintf("%d walls selected", len(s.selected)), textX, *textY, ui.ColorInk())
+		s.theme.DrawText(screen, wallsCounted(len(s.selected))+" selected", textX, *textY, ui.ColorInk())
 		s.replace.Draw(screen, s.theme)
 		*textY = s.down(familyListTop)
 		s.theme.DrawText(screen, "Pick a family on the left to change them.", textX, *textY, ui.ColorMuted())
@@ -702,7 +705,11 @@ func (s *State) drawCellInspector(screen *ebiten.Image, floorData *floor.Floor, 
 	for _, info := range tools() {
 		if info.tool == s.tool {
 			line(info.label, ui.ColorInk())
-			line(s.toolHelp(info), ui.ColorMuted())
+			// What a tool does is as many lines as the inspector's width
+			// makes of it (increment 82): it ran past the edge as one.
+			for _, each := range s.theme.Wrap(s.toolHelp(info), frame.Inspector(s.size).Dx()-ui.Half*ui.Inset) {
+				line(each, ui.ColorMuted())
+			}
 		}
 	}
 	if s.tool == ToolPaint {

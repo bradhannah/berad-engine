@@ -98,7 +98,7 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 		}
 		sprite, has := shown[npcKey(npcID)]
 
-		return (!has && want == "none") || (has && s.names.Name(sprite, "") == want)
+		return (!has && want == stateNone) || (has && s.names.Name(sprite, "") == want)
 	}
 
 	return false

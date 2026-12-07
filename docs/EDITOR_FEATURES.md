@@ -553,6 +553,33 @@ under consideration), **open** (undecided).
   and that a row has no right-click menu were chosen while building, for
   its author to check. See
   [increment 81](increments/0081-layers-a-place-in-the-project-window.md).
+  (Changed in [increment 82](increments/0082-what-the-cells-hold.md):
+  what a layer holds is cleared, or moved to another layer, from a
+  Map's cards, and Delete layer says so.)
+- **Agreed (2026-12-06):** **cells are selected, and the inspector says
+  what each layer holds in them.** Its author's pond had lost the grass
+  under its bank: "I want grass underneath - BUT if I put grass down then
+  it gets rid of the water"; and shown a drawing of this, he chose "Yes,
+  after A". With Select, a click on a cell with nothing to select, or a
+  box dragged from one, selects cells; a click on a thing still selects
+  the thing. The inspector then has a card for each of the project's
+  layers, top first, that says what the layer holds in the cells: "Water
+  in 12", "nothing". A card's buttons act on its layer in those cells
+  alone, at once, each as one step of undo: Fill… paints it with one of
+  the layer's paints, Clear rubs it out, and Move to… lifts a ground
+  layer's cells onto another ground layer, refused where that one already
+  holds something in them. Select those narrows the cells to the ones a
+  layer holds something in, by kind where it holds several; on Walls and
+  doors the button is Select walls, which selects the walls among the
+  cells so that a family clicked on the left changes them. A click on a
+  layer's name on its card takes the layer in hand. Cells are never
+  selected together with a thing or with walls, and stay selected while
+  tools and layers are taken in hand. A hidden layer's card still counts,
+  and its buttons say how to show it. That Select those narrows by kind,
+  Select walls, Fill… on every card, the limit of 65,536 cells, what a
+  card and each press say, and that the drawing's note about Alt-click is
+  left out were chosen while building, for its author to check. See
+  [increment 82](increments/0082-what-the-cells-hold.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.
@@ -573,7 +600,11 @@ under consideration), **open** (undecided).
   with Select never adds or changes anything. Its author's reason: "an
   anchor should not be configured entirely with right click menu - it
   should have an inspector after I selected it". See [increment
-  65](increments/0065-select-then-inspect.md).
+  65](increments/0065-select-then-inspect.md). (Changed in
+  [increment 82](increments/0082-what-the-cells-hold.md): a click on a
+  cell with nothing to select, or a box dragged from one, selects
+  cells, and the walls in a box are selected from the card of Walls and
+  doors.)
 - **Agreed (2026-11-21):** the **right-click menu on a cell adds and
   removes only**; how a thing is set is in the inspector. The **Anchors and
   Place NPC tools only add**, and say so on a cell that already has one.

@@ -86,7 +86,10 @@ Chosen while building, for its author to check:
   project keeps. It can be renamed and moved"; "Water has 3 cells on 1
   floor. Clear them in a map before deleting it". The project is asked at
   the press, so the count is true then. A layer with nothing on it goes
-  at once: "Deleted the layer Ground 3. Undo brings it back".
+  at once: "Deleted the layer Ground 3. Undo brings it back". (Changed in
+  [increment 82](0082-what-the-cells-hold.md): the refusal ends "In a
+  map, clear them or move them to another layer before deleting it",
+  since a Map's cards now do both.)
 - **A layer's row has no right-click menu,** and neither has the empty
   part of the list. Everything is in the inspector.
 - **Edit layers… is a quiet button under the Map's list of layers.** It
@@ -336,8 +339,8 @@ these hold, and the sentences quoted above are as they are now.
 - "Show where": going from a layer to the floors that hold something on
   it.
 - Moving what a layer holds to another layer, so it can be deleted
-  without clearing by hand: the board of what cells hold, in the next
-  increment.
+  without clearing by hand: the board of what cells hold, in
+  [increment 82](0082-what-the-cells-hold.md).
 - Adding, moving or deleting a layer that is not a ground layer, and a
   ground layer above the walls.
 - Layers that differ by zone or by floor.

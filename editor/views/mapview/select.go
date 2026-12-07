@@ -3,6 +3,7 @@ package mapview
 import (
 	"fmt"
 	"image"
+	"strconv"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -24,7 +25,9 @@ import (
 // walls. A click selects one thing, and the inspector shows it with its
 // controls; where a cell holds several, a menu at the cell asks which.
 // Dragging the selected thing moves it. A click with Select never adds or
-// changes anything, and the tools that add never select.
+// changes anything, and the tools that add never select. A click on a cell
+// with nothing to select, or a box dragged from one, selects cells
+// (increment 82): see cells.go.
 
 // thingKind is a kind of thing that can be selected on a cell.
 type thingKind string
@@ -147,13 +150,14 @@ func (s *State) portalNamed(portalID ids.ULID) string {
 // before the inspector leaves it, as when another anchor is selected.
 func (s *State) clearSelection() {
 	s.selected, s.anchor, s.placement = nil, ids.ULID{}, ids.ULID{}
-	s.sound, s.portal, s.startPicked = ids.ULID{}, ids.ULID{}, false
+	s.sound, s.portal, s.startPicked, s.cells = ids.ULID{}, ids.ULID{}, false, nil
 }
 
-// anySelected reports whether anything is selected.
+// anySelected reports whether anything is selected: a thing, walls or
+// cells.
 func (s *State) anySelected() bool {
 	return !s.anchor.IsZero() || !s.placement.IsZero() || !s.sound.IsZero() || !s.portal.IsZero() || s.startPicked ||
-		len(s.selected) > 0
+		len(s.selected) > 0 || s.cells != nil
 }
 
 // selectThing selects one thing, and nothing else.
@@ -216,9 +220,9 @@ func (s *State) syncSelection(floorData *floor.Floor) {
 // updateSelect handles the Select tool. A press on a cell that holds one
 // thing selects it; on a cell that holds several, releasing where it was
 // pressed asks which. A drag from the selected thing's cell, or from a cell
-// with one thing, moves it. A wall alone selects its run, a double-click
-// inside a room its walls, and a drag from an empty cell the walls in the
-// area, as before; a click on nothing selects nothing.
+// with one thing, moves it. A wall alone selects its run and a double-click
+// inside a room its walls. A click on a cell with nothing to select selects
+// that cell, and a drag from one the cells of the box (increment 82).
 func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
 	if input.Pressed && onFloor {
 		s.pressSelect(input, ctx, floorData, cell)
@@ -237,20 +241,25 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 	}
 }
 
-// selectBox selects the walls in a box dragged with Select, and says how
-// many; none where the layer of walls is not drawn.
+// selectBox selects the cells of a box dragged with Select, or the one
+// cell clicked, and says how many (increment 82). The walls among them are
+// selected from there, by Select walls on the card of their layer. A box of
+// more cells than are selected at once is refused, and says how many.
 func (s *State) selectBox(ctx *frame.Context, floorData *floor.Floor, from, until Cell) {
-	s.selected = nil
-	if !s.drawn(floor.LayerTop) {
-		if from != until {
-			s.wallsHidden(ctx)
-		}
-
-		return
-	}
-	s.selected = WallsIn(floorData, from, until)
-	if from != until || len(s.selected) > 0 {
-		ctx.Frame.Status(fmt.Sprintf("Selected %d walls", len(s.selected)))
+	box := image.Rectangle{Min: from, Max: until}.Canon()
+	box.Max = box.Max.Add(image.Pt(1, 1))
+	box = box.Intersect(floorData.Bounds())
+	count := box.Dx() * box.Dy()
+	switch {
+	case box.Empty():
+	case count > maxCellsSelected:
+		ctx.Frame.Refuse("That box holds " + strconv.Itoa(count) + " cells. At most " +
+			strconv.Itoa(maxCellsSelected) + " are selected at once")
+	default:
+		s.clearSelection()
+		s.cellCount++
+		s.cells = &cellSel{box: box, only: nil, in: nil, by: "", kind: "", serial: s.cellCount, narrowings: 0}
+		ctx.Frame.Status("Selected " + cellsCounted(count))
 	}
 }
 
@@ -274,7 +283,7 @@ func (s *State) pressSelect(input *ui.Input, ctx *frame.Context, floorData *floo
 		s.rect = &rectDrag{from: cell, to: cell}
 	case len(things) == 1 && things[0].kind == kindWalls:
 		s.selectThing(floorData, things[0])
-		ctx.Frame.Status(fmt.Sprintf("Selected a run of %d walls", len(s.selected)))
+		ctx.Frame.Status("Selected a run of " + wallsCounted(len(s.selected)))
 	case len(things) == 1:
 		s.selectThing(floorData, things[0])
 		s.moving = &thingDrag{thing: things[0], settled: true, from: cell, ask: false}
@@ -310,7 +319,7 @@ func (s *State) askWhich(floorData *floor.Floor, cell Cell) {
 		items = append(items, menuItem(selectItem+string(each.kind), each.label, false))
 	}
 	at := pen.WindowRect(s.camera.cellRect(cell, s.stage())).Max
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
+	s.menu = s.newMenu(items, cell, "", "")
 	s.menu.OpenAt(at, s.Grid())
 }
 
@@ -461,16 +470,21 @@ func (s *State) drawPicked(area *ebiten.Image, floorData *floor.Floor, grid imag
 	}
 }
 
-// hasSelected answers "selected:none", and "selected:<kind>:C,R" when the
-// thing of that kind on that cell is the one selected, for input scripts.
+// hasSelected answers "selected:none", "selected:<kind>:C,R" when the
+// thing of that kind on that cell is the one selected, and
+// "selected:cells:C,R" when that cell is one of the cells selected, for
+// input scripts.
 func (s *State) hasSelected(value string, floorData *floor.Floor) bool {
-	if value == "none" {
+	if value == stateNone {
 		return !s.anySelected()
 	}
 	kind, where, _ := strings.Cut(value, ":")
 	var cell Cell
 	if _, err := fmt.Sscanf(where, "%d,%d", &cell.X, &cell.Y); err != nil {
 		return false
+	}
+	if kind == cellsState {
+		return s.cells != nil && s.cells.has(cell)
 	}
 	for _, each := range s.heldAt(floorData, cell) {
 		if string(each.kind) == kind {

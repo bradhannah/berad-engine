@@ -432,7 +432,7 @@ func (s *State) startNew(where image.Point) {
 	for _, kind := range fits {
 		items = append(items, menuItem(menuNewKind+string(kind), definition.KindName(kind), false))
 	}
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: image.Pt(0, 0), row: ""}
+	s.menu = s.newMenu(items, image.Pt(0, 0), "", "")
 	s.menu.OpenAt(where, image.Rectangle{Min: image.Pt(0, 0), Max: s.size})
 }
 
@@ -563,7 +563,7 @@ func (s *State) openChipMenu(row string, where image.Point) {
 		menuItem(menuMoveDown, "Move down", narrowed || place == len(group)-1),
 	}
 	items[1].Rule = true
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: image.Pt(0, 0), row: row}
+	s.menu = s.newMenu(items, image.Pt(0, 0), row, "")
 	s.menu.OpenAt(where, image.Rectangle{Min: image.Pt(0, 0), Max: s.size})
 }
 

@@ -67,19 +67,31 @@ game's project is.
   Create zones, floors, workflows, NPCs and art; rename in the inspector
   (Enter or the Rename button saves); delete with a where-used check; reorder
   floors; double-click or Enter opens.
-- **Map:** tools on the left, grouped by job (`S` select, `G` ground, `W` walls, `O` doors,
-  stairs and pickups, `E` erase, `A` anchors, `N` place NPC, `R` resize
-  floor), with what the tool in hand paints with under them
-  ([increment 66](docs/increments/0066-a-calmer-editor.md)); `1`-`9` pick a tile or wall family. The zone origin, cell 0,0, is outlined, with axes
-  along its edges; every floor of the zone shares it. Resize floor drags an edge
-  or corner of the floor, or adds and removes rows and columns from buttons.
-  With Select, click an anchor, an NPC, an ambient sound, a portal or the
-  player start to select it: the inspector on the right shows it with its
-  controls, and dragging it moves it. A cell that holds several asks which.
-  Click a wall for its run, double-click inside a room for its walls, or
-  drag an area, then pick a family to change them all. The Anchors and
-  Place NPC tools add; a right-click on a cell adds and removes
-  ([increment 65](docs/increments/0065-select-then-inspect.md)).
+- **Map:** three tools on the left (`S` select, `E` erase, `R` resize
+  floor) and under them the project's layers, top first: Things, Walls and
+  doors, and the ground layers. A click on a layer, or `[` and `]`, takes
+  it in hand, and a drag then paints on that layer alone with the paint it
+  last had; `1`-`9` pick its paint, and Erase rubs out that layer alone
+  ([increment 79](docs/increments/0079-the-layers-are-the-maps-tools.md)).
+  Other layers, at the head of the list, draws the layers not in hand in
+  full, pale or not at all (`H`), and an eye on each row hides one
+  ([increment 80](docs/increments/0080-other-layers-full-subdued-or-hidden.md)).
+  Edit layers… opens Layers in the Project window, where the project's
+  layers are named, ordered, added and deleted
+  ([increment 81](docs/increments/0081-layers-a-place-in-the-project-window.md)).
+  The zone origin, cell 0,0, is outlined, with axes along its edges; every
+  floor of the zone shares it. Resize floor drags an edge or corner of the
+  floor, or adds and removes rows and columns from buttons. With Select,
+  click an anchor, an NPC, an ambient sound, a portal or the player start
+  to select it: the inspector on the right shows it with its controls, and
+  dragging it moves it. A cell that holds several asks which. Click a wall
+  for its run or double-click inside a room for its walls, then pick a
+  family to change them all. A right-click on a cell adds and removes
+  ([increment 65](docs/increments/0065-select-then-inspect.md)). Click a
+  cell with nothing to select, or drag a box, to select cells: the
+  inspector says what each layer holds in them, and Fill…, Clear, Move to…
+  and Select those act on one layer there
+  ([increment 82](docs/increments/0082-what-the-cells-hold.md)).
   `PageUp` / `PageDown` change floor; the floor below shows faintly (`F`).
   Scroll pans, `Cmd`+scroll or `Cmd+=` / `Cmd+-` zoom, `Space`+drag pans.
 - **Preview:** in a Map press `P` (or the Preview button) and click a

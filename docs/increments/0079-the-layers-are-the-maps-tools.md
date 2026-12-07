@@ -268,9 +268,10 @@ their author had tried them. Two things were this increment's.
   row: the next increment.
 - Edit layers…, and naming, ordering, adding and deleting layers: the
   increment after.
-- The board of what cells hold, with Fill, Clear and Move to layer: the
-  increment after that. Until it, water painted before layers is moved to
-  Ground 2 by painting it there and painting the ground under it.
+- The board of what cells hold, with Fill, Clear and Move to layer:
+  [increment 82](0082-what-the-cells-hold.md). Until it, water painted
+  before layers is moved to Ground 2 by painting it there and painting
+  the ground under it.
 - Saying that ground was painted under a ground that hides it.
 - Keeping the layer in hand and each layer's paint between sessions.
 - Doors on half a tile with drawings of their own, and the width of a

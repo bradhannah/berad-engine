@@ -50,10 +50,16 @@ Agreed by its author on 2026-11-21, before building:
   nothing to set yet and is not selected.
 - **A click on a cell with nothing to select selects nothing,** and so does
   Escape; the inspector then shows the cell under the pointer, as before.
+  (Changed in [increment 82](0082-what-the-cells-hold.md): a click on a
+  cell with nothing to select selects that cell, and the inspector says
+  what each layer holds in it. Escape still selects nothing.)
 - **Dragging moves.** Pressing on the selected thing, or on a cell that
   holds only one, and releasing on another cell moves it there. A cell that
   already holds one of the same kind refuses. Dragging from an empty cell
   still selects the walls in an area, and a double-click a room's.
+  (Changed in [increment 82](0082-what-the-cells-hold.md): a box selects
+  its cells, and Select walls on the card of Walls and doors selects the
+  walls among them.)
 - **Buttons and choices apply at once; the anchor's name waits for Save,**
   as the standing rule has it.
 - **Cut or fade is two buttons side by side,** the one chosen filled.

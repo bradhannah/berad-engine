@@ -55,8 +55,8 @@ func crowded(f *fixture) {
 // TestSelectSelectsOneThing selects each kind of thing with a click of the
 // Select tool, one at a time: an anchor, an NPC, a portal, an ambient
 // sound, the player start, and a wall's run. A click on a cell with nothing
-// to select, and Escape, select nothing; and a click never changes the
-// project.
+// to select selects that cell, alone (increment 82), and Escape selects
+// nothing; and a click never changes the project.
 func TestSelectSelectsOneThing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -85,8 +85,8 @@ func TestSelectSelectsOneThing(t *testing.T) {
 		t.Fatal("a click on a wall selects its run, and nothing else")
 	}
 	f.click("cell:9,2")
-	if !f.has("selected:none") {
-		t.Fatal("a click on a cell with nothing to select selects nothing")
+	if !f.has("selected:cells:9,2") || !f.has("cells=1") || len(f.state.Selected()) != 0 {
+		t.Fatal("a click on a cell with nothing to select selects that cell, and lets the walls go")
 	}
 	f.click("cell:10,5")
 	f.keys("Escape")

@@ -541,3 +541,62 @@ func TestAnOlderJournalIsReplayedAsItsEditorMeant(t *testing.T) {
 	again.floor = floorID
 	meant(again, again.dial(t, ""), "door")
 }
+
+// TestAMoveBetweenLayersIsOneUndoStep carries out what a press of Move to…
+// on a card of the Map sends (increment 82): paint commands that share a
+// gesture, in each of which a cell is painted on one ground layer and
+// cleared on the other together. One undo takes the whole move back and one
+// redo puts it back, however many commands it was sent as; and a fill sent
+// after it, under a gesture of its own, is a step of its own.
+func TestAMoveBetweenLayersIsOneUndoStep(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createProject(t, dir)
+	h := start(t, dir, nil)
+	view := h.dial(t, "")
+	for col := range 4 {
+		mustPaint(t, view, h.floor, col, 0, "water", "pond")
+	}
+	lifted := func(cols ...int) tilefloor.PaintArgs {
+		var cells []tilefloor.Cell
+		for _, col := range cols {
+			cells = append(cells, tilefloor.Cell{Col: col, Row: 0, Layer: floor.SecondGround, Tile: "water"},
+				tilefloor.Cell{Col: col, Row: 0, Layer: tilefloor.LayerGround, Tile: ""})
+		}
+
+		return tilefloor.PaintArgs{Cells: cells}
+	}
+	mustCommand(t, view, h.floor, tilefloor.PaintEdit, "cells-1", lifted(0, 1))
+	mustCommand(t, view, h.floor, tilefloor.PaintEdit, "cells-1", lifted(2, 3))
+	under := tilefloor.PaintArgs{Cells: nil}
+	for col := range 4 {
+		under.Cells = append(under.Cells, tilefloor.Cell{Col: col, Row: 0, Layer: tilefloor.LayerGround, Tile: "grass"})
+	}
+	mustCommand(t, view, h.floor, tilefloor.PaintEdit, "cells-2", under)
+	holds := func(why, above, below string) {
+		t.Helper()
+		for col := range 4 {
+			gotAbove, gotBelow := heldOn(t, view, h, floor.SecondGround, col, 0), heldOn(t, view, h, tilefloor.LayerGround, col, 0)
+			if gotAbove != above || gotBelow != below {
+				t.Fatalf("%s: at %d, Ground 2 holds %q and Ground 1 %q, want %q and %q", why, col, gotAbove, gotBelow, above, below)
+			}
+		}
+	}
+	holds("moved and filled under", "water", "grass")
+	if _, err := undo(t, view); err != nil {
+		t.Fatal(err)
+	}
+	holds("one undo takes back the fill alone", "water", "")
+	if _, err := undo(t, view); err != nil {
+		t.Fatal(err)
+	}
+	holds("a second takes back the whole move, both of its commands", "", "water")
+	if _, err := redo(t, view); err != nil {
+		t.Fatal(err)
+	}
+	holds("one redo puts the whole move back", "water", "")
+	if _, err := redo(t, view); err != nil {
+		t.Fatal(err)
+	}
+	holds("and a second the fill", "water", "grass")
+}

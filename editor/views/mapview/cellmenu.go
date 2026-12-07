@@ -33,6 +33,16 @@ type cellMenu struct {
 	// row is the definition in the left panel's list the menu was opened
 	// on, by the name floors hold for it (increment 72), or "".
 	row string
+	// card is the button of a card of the cells selected that the menu
+	// was opened under, by the button's ID, as "fill:ground" (increment
+	// 82), or "". Every item of such a menu starts with it.
+	card string
+}
+
+// newMenu is a menu of items: for a cell, for a definition's row in the
+// list, or for the button of a card.
+func (s *State) newMenu(items []ui.MenuItem, cell Cell, row, card string) *cellMenu {
+	return &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: row, card: card}
 }
 
 func menuItem(id, label string, disabled bool) ui.MenuItem {
@@ -51,7 +61,7 @@ func dangerItem(id, label string) ui.MenuItem {
 func (s *State) openMenu(ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool, at image.Point) {
 	s.askAudio(ctx)
 	items := s.menuItems(floorData, cell, onFloor)
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
+	s.menu = s.newMenu(items, cell, "", "")
 	s.menu.OpenAt(at, s.Grid())
 }
 
@@ -174,7 +184,7 @@ func (s *State) updateMenu(input *ui.Input, ctx *frame.Context) {
 	if !menu.IsOpen() {
 		s.menu = nil
 	}
-	if chosen == "" || s.chooseDefinition(ctx, chosen, menu.row) {
+	if chosen == "" || s.chooseCard(ctx, chosen, menu.card) || s.chooseDefinition(ctx, chosen, menu.row) {
 		return
 	}
 	ctx.Docs.View(s.floor, func(document client.Document) {
