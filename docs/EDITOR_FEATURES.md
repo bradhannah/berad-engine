@@ -579,10 +579,12 @@ under consideration), **open** (undecided).
   Select walls, Fill… on every card, the limit of 65,536 cells, what a
   card and each press say, and that the drawing's note about Alt-click is
   left out were chosen while building, for its author to check. A box
-  follows the pointer and stops at the floor's edge; and a box or a move
-  that is broken off before the button is let go, by Escape, the key of
-  a tool, another floor, a menu, the sheet of keys or the start of a
-  preview, selects nothing and moves nothing. See
+  follows the pointer and stops at the floor's edge. What is being
+  dragged with a tool, a box, a move, a stroke of paint or an edge of the
+  floor, is let go where it is broken off before the button is, by the
+  key of a tool, another floor, a menu, the sheet of keys or the start of
+  a preview, and a box or a move by Escape too: it then selects nothing,
+  moves nothing, paints no further and resizes nothing. See
   [increment 82](increments/0082-what-the-cells-hold.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone

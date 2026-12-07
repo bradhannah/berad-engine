@@ -219,13 +219,64 @@ func (s *State) Outline() []string {
 	if s.cells == nil || s.cells.only == nil {
 		return nil
 	}
-	edges := make([]string, 0, len(s.cells.outline()))
-	for _, edge := range s.cells.outline() {
-		edges = append(edges, strconv.Itoa(edge.from.X)+","+strconv.Itoa(edge.from.Y)+"-"+
-			strconv.Itoa(edge.to.X)+","+strconv.Itoa(edge.to.Y))
+
+	return edgesSaid(s.cells.outline())
+}
+
+func edgesSaid(outline []cellEdge) []string {
+	edges := make([]string, 0, len(outline))
+	for _, edge := range outline {
+		edges = append(edges, cellSaid(edge.from)+"-"+cellSaid(edge.to))
 	}
 
 	return edges
+}
+
+func cellSaid(cell Cell) string { return strconv.Itoa(cell.X) + "," + strconv.Itoa(cell.Y) }
+
+// OutlineOf returns the outline a narrowed selection of the cells given
+// has, as Outline says one: for shapes no floor of a test holds.
+func OutlineOf(cells []Cell) []string {
+	within := make(map[Cell]bool, len(cells))
+	for _, cell := range cells {
+		within[cell] = true
+	}
+	sel := &cellSel{box: ui.Zero(), only: cells, in: within, narrowed: nil, serial: 0, edges: nil}
+
+	return edgesSaid(sel.outline())
+}
+
+// Drag describes what is being dragged with a tool, or "" for nothing: a
+// box as "box 8,7:10,9", from the cell it began on to its far corner; a
+// press on a thing that a drag would move as "move 4,4", by its cell; a
+// stroke of paint as "stroke 9,8", by the cell it painted last; and the
+// floor's edge as "edge 0,0:13,9", by the first and the last cell the floor
+// would then have.
+func (s *State) Drag() string {
+	switch {
+	case s.rect != nil:
+		return "box " + cellSaid(s.rect.from) + ":" + cellSaid(s.rect.to)
+	case s.moving != nil:
+		return "move " + cellSaid(s.moving.from)
+	case s.stroke.active:
+		return "stroke " + cellSaid(s.stroke.last)
+	case s.resizing != nil:
+		return "edge " + boxSaid(s.resizing.to)
+	}
+
+	return ""
+}
+
+// NarrowedLines returns the lines the inspector says on what the cells
+// selected were narrowed by, as they are drawn, with the width of the
+// widest of them and the room a line has.
+func (s *State) NarrowedLines() ([]string, int, int) {
+	widest := 0
+	for _, line := range s.cards.narrowed {
+		widest = max(widest, s.theme.TextWidth(line))
+	}
+
+	return s.cards.narrowed, widest, frame.Inspector(s.size).Dx() - ui.Half*ui.Inset
 }
 
 // ChooseCard carries out a choice as the open menu of a card's button

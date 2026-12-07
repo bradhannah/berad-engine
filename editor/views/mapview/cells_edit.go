@@ -60,8 +60,11 @@ func (s *State) viewFloor(docs frame.Docs, visit func(*floor.Floor)) bool {
 }
 
 // onShown carries out a press of a card's button on the floor shown. Where
-// the window does not hold the floor, which a choice from a menu that was
-// left open may find, it says so: no press is lost without a word.
+// the window does not hold the floor it says so: no press is lost without
+// a word. A choice from a menu that was left open may find it so. A card's
+// own buttons are laid out only while the window holds the floor, so a
+// press on one finds it gone only where the window's copy was dropped, to
+// be read again, between the two in one frame.
 func (s *State) onShown(ctx *frame.Context, act func(*floor.Floor)) {
 	if !s.viewFloor(ctx.Docs, act) {
 		ctx.Frame.Refuse(floorAway)
@@ -447,7 +450,7 @@ func (s *State) narrowCells(ctx *frame.Context, floorData *floor.Floor, layer fl
 		}
 		s.cells = &cellSel{
 			box: sel.box, only: kept, in: within, serial: sel.serial, edges: nil,
-			narrowed: append(slices.Clone(sel.narrowed), narrowing{by: layer.ID, kind: kind}),
+			narrowed: append(slices.Clone(sel.narrowed), narrowing{by: layer.ID, name: layer.Name, kind: kind}),
 		}
 		ctx.Frame.Status("Narrowed to the " + cellsCounted(len(kept)) + " where " + holds)
 	}

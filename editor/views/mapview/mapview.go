@@ -239,9 +239,9 @@ type State struct {
 	// portal, or the player start when startPicked. moving is a press with
 	// Select that may become a drag of the selected thing.
 	moving *thingDrag
-	// dragHeld says that Select had this frame of input, or that it went
-	// to moving the map about: a box or a move begun with Select lasts
-	// only while that is so (endFrame).
+	// dragHeld says that the tool in hand had this frame of input, or that
+	// it went to moving the map about: what is being dragged with a tool
+	// lasts only while that is so (endFrame).
 	dragHeld bool
 	selected []Cell
 	// cells is the cells selected (increment 82), never together with a
@@ -616,9 +616,12 @@ func (s *State) switchFloor(id ids.ULID, ctx *frame.Context) {
 		return
 	}
 	s.floor = id
-	s.selected, s.anchor, s.rect, s.moving = nil, ids.ULID{}, nil, nil
+	s.selected, s.anchor = nil, ids.ULID{}
 	s.sound, s.portal, s.startPicked, s.cells = ids.ULID{}, ids.ULID{}, false, nil
-	s.stroke.active = false
+	// What was being dragged on the floor left is not carried to this
+	// one: an edge of that floor would resize this one where the two are
+	// of a size.
+	s.dropDrags()
 	s.focus.Set(nil)
 	s.subscribeVisible(ctx)
 }
@@ -900,19 +903,25 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.guardAnchor()
 }
 
-// endFrame ends a frame of input. A box or a move begun with Select is
-// let go unless Select had this frame of it: whatever else took the frame
-// broke the drag off, a menu, the sheet of keys, the start of a preview, a
-// pick for another window or another tool. What is broken off selects
-// nothing and moves nothing, so that nothing is done long after by a drag
-// its author had left (increment 82). The status bar then names what is in
-// hand.
+// endFrame ends a frame of input. What is being dragged with a tool is
+// let go unless the tool had this frame of it: whatever else took the
+// frame broke the drag off, a menu, the sheet of keys, the start of a
+// preview or a pick for another window. What is broken off selects
+// nothing, moves nothing, paints no further and resizes nothing, so that
+// nothing is done long after by a drag its author had left (increment 82).
+// The status bar then names what is in hand.
 func (s *State) endFrame(ctx *frame.Context) {
 	if !s.dragHeld {
-		s.rect, s.moving = nil, nil
+		s.dropDrags()
 	}
 	s.dragHeld = false
 	ctx.Frame.SetHand(s.handLine(ctx.Docs))
+}
+
+// dropDrags lets go of whatever is being dragged with a tool: a box or a
+// move with Select, a stroke of paint, an edge of the floor.
+func (s *State) dropDrags() {
+	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
 }
 
 // updateOver gives a frame of input to whatever lies over the window: the
@@ -1052,7 +1061,7 @@ func (s *State) setTool(tool Tool) {
 	if tool == ToolPaint {
 		s.toolList.Selected, s.tileList.Selected = "", s.paints[s.layer]
 	}
-	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+	s.dropDrags()
 	s.defs.find.Field.Revert()
 	s.closeForm()
 }
@@ -1185,14 +1194,17 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	s.hover, s.hovering, s.outside = cell, onFloor, inGrid && !onFloor && !s.zoom.contains(input.Cursor)
 	if s.panning || input.Space {
 		// Moving the map about in the middle of a drag leaves the drag as
-		// it is.
-		s.dragHeld = true
+		// it is, unless a click is awaited for where a preview starts:
+		// that breaks a drag off, as it does with the map still.
+		s.dragHeld = !s.choosing
 
 		return
 	}
 	if s.updateGridMode(input, ctx, floorData, cell, inGrid) {
 		return
 	}
+	// The tool in hand has this frame, so what it is dragging lasts.
+	s.dragHeld = true
 	switch s.tool {
 	case ToolPaint:
 		s.updateBrush(input, ctx, floorData, cell, onFloor)
@@ -1201,7 +1213,6 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 			s.updatePaint(input, ctx, floorData, cell, onFloor)
 		}
 	case ToolSelect:
-		s.dragHeld = true
 		s.updateSelect(input, ctx, floorData, cell, onFloor)
 	case ToolResize:
 		s.updateResize(input, ctx, floorData)
@@ -1496,10 +1507,11 @@ func (s *State) guardAnchor() {
 	}
 	wanted := s.anchor
 	s.anchor = s.named
-	// What the press that is asked about selected or began goes too: the
-	// walls, a move, a box being dragged, so that it does not select its
-	// cell once the question is answered, and the cells of a press let go
-	// in the frame it was made in, as an input script may send one.
+	// What the press that is asked about selected goes too: the walls,
+	// and the cells of a press let go in the frame it was made in, as an
+	// input script may send one. A move or a box it began is let go here
+	// and not left to the question's first frame (endFrame), so that no
+	// box is drawn under the question.
 	s.selected, s.moving, s.cells, s.rect = nil, nil, nil, nil
 	s.focus.Set(nil)
 	s.guard.Ask(1, s.nameField.Field.Saved(), func() { s.anchor = wanted })

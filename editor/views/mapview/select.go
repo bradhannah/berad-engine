@@ -227,9 +227,12 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 	if input.Pressed && onFloor {
 		s.pressSelect(input, ctx, floorData, cell)
 	}
-	if s.rect != nil && input.Down {
-		// The box follows the pointer and stops at the floor's edge, so
-		// that one dragged past the edge reaches it.
+	if s.rect != nil && (input.Down || input.Released) {
+		// The box follows the pointer wherever it goes, also beyond the
+		// floor and in the frame the button is let go in, so that one
+		// dragged fast or past the floor's edge reaches as far as it was
+		// taken. Its far corner is kept on the floor, so that the box
+		// drawn is the box that will be selected.
 		s.rect.to = nearestOn(floorData.Bounds(), cell)
 	}
 	if s.rect != nil && !input.Down {

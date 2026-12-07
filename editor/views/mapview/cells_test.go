@@ -1,7 +1,10 @@
 package mapview_test
 
 import (
+	"fmt"
 	"image"
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -220,6 +223,9 @@ func TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected(t *testing.T) {
 		t.Fatal("Cancel keeps the anchor selected with its unsaved name, and selects no cell")
 	}
 	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	if got := f.state.Drag(); got != "" {
+		t.Fatalf("the press that is asked about leaves no box being dragged under the question: %q", got)
+	}
 	f.click("ui:cancel")
 	f.frame(pointer(f.at("cell:10,9"), false, true, false))
 	f.frame(pointer(f.at("cell:10,9"), false, false, true))
@@ -231,6 +237,11 @@ func TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected(t *testing.T) {
 	f.keys()
 	if f.state.SelectedAnchor() != deskID || !f.has("cells=0") || f.state.Unsaved(f.ctx.Docs) != 1 {
 		t.Fatal("nor does a press let go in the frame it was made in, as an input script may send one")
+	}
+	crowded(f)
+	f.frame(pointer(f.at("cell:9,8"), true, true, false))
+	if got := f.state.Drag(); got != "" || f.state.SelectedAnchor() != deskID {
+		t.Fatalf("a press on another thing that is asked about leaves no move being dragged under the question: %q", got)
 	}
 }
 
@@ -1466,6 +1477,9 @@ func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
 	if _, outside := f.state.Outside(); !outside {
 		t.Fatalf("the pointer is on the map, beyond the floor: %v", beyond)
 	}
+	if got := f.state.Drag(); got != "box 8,7:11,9" {
+		t.Fatalf("the box being dragged ends at the floor's corner while the pointer is beyond it: %q", got)
+	}
 	f.frame(pointer(beyond, false, false, true))
 	if got := f.status(); !f.has("cells-box=8,7:11,9") || got != "Selected 12 cells" {
 		t.Fatalf("a box dragged past the floor's corner reaches the corner: %q", got)
@@ -1473,6 +1487,9 @@ func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
 	panel := image.Pt(2, f.at("cell:8,7").Y)
 	f.frame(pointer(f.at("cell:8,7"), true, true, false))
 	f.frame(pointer(panel, false, true, false))
+	if got := f.state.Drag(); got != "box 8,7:0,7" {
+		t.Fatalf("the box being dragged ends at the floor's left edge while the pointer is over the panel: %q", got)
+	}
 	f.frame(pointer(panel, false, false, true))
 	if got := f.status(); !f.has("cells-box=0,7:8,7") || got != "Selected 9 cells" {
 		t.Fatalf("a box dragged on over the left panel reaches the floor's left edge: %q", got)
@@ -1487,6 +1504,30 @@ func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
 	f.frame(pointer(f.at("cell:9,9"), false, false, true))
 	if got := f.status(); !f.has("cells-box=8,7:9,9") || got != "Selected 6 cells" {
 		t.Fatalf("a floor made smaller under a box cuts the box to the cells it has: %q", got)
+	}
+}
+
+// TestABoxEndsWhereTheButtonIsLetGo lets the button go over a cell the
+// pointer was not seen over while it was held, as a fast drag does: the box
+// reaches that cell. Where the pointer is taken away in the middle of a
+// box, by a part of the window that keeps it for itself, the box is
+// selected there and then as it was, and the place the pointer has gone to
+// is not part of it.
+func TestABoxEndsWhereTheButtonIsLetGo(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:9,8")
+	f.frame(pointer(f.at("cell:11,9"), false, false, true))
+	if got := f.status(); !f.has("cells-box=8,7:11,9") || got != "Selected 12 cells" {
+		t.Fatalf("a box reaches the cell the button is let go over: %q", got)
+	}
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:9,8")
+	f.frame(pointer(f.at("cell:11,9"), false, false, false))
+	if got := f.status(); !f.has("cells-box=8,7:9,8") || got != "Selected 4 cells" || f.state.Drag() != "" {
+		t.Fatalf("a box whose pointer is taken away is selected as it was: %q", got)
 	}
 }
 
@@ -1653,5 +1694,279 @@ func TestAPanLeavesABoxBeingDragged(t *testing.T) {
 	f.frame(pointer(f.at("cell:10,9"), false, false, true))
 	if got := f.status(); !f.has("cells-box=8,7:10,9") || got != "Selected 9 cells" {
 		t.Fatalf("a box is still dragged after the map is moved about in the middle of it: %q", got)
+	}
+}
+
+// TestAPreviewBreaksADragOffWhileTheMapIsMovedAbout holds the space bar in
+// the middle of a box and of a move, and presses the key that starts a
+// preview with it held: the drag is broken off as it is with the map still,
+// and Escape from the preview selects nothing and moves nothing.
+func TestAPreviewBreaksADragOffWhileTheMapIsMovedAbout(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys("S")
+	spaced := func(at string, keys ...string) {
+		t.Helper()
+		input := pointer(f.at(at), false, true, false)
+		input.Space = true
+		for _, key := range keys {
+			input.Presses = append(input.Presses, ui.ParsePress(key))
+		}
+		f.frame(input)
+	}
+	f.frame(pointer(f.at("cell:8,7"), true, true, false))
+	f.holding("cell:10,9")
+	spaced("cell:10,9")
+	if got := f.state.Drag(); got != "box 8,7:10,9" {
+		t.Fatalf("the space bar alone leaves the box being dragged: %q", got)
+	}
+	spaced("cell:10,9", "P")
+	if got := f.state.Drag(); got != "" {
+		t.Errorf("the key that starts a preview ends the box though the space bar is held: %q", got)
+	}
+	spaced("cell:10,9", "Escape")
+	f.holding("cell:10,9")
+	f.frame(pointer(f.at("cell:10,9"), false, false, true))
+	if got := f.status(); got != "Preview cancelled" || !f.has("cells=0") || !f.has("selected:none") {
+		t.Fatalf("Escape from the preview selects nothing: %q", got)
+	}
+	f.frame(pointer(f.at("cell:4,4"), true, true, false))
+	f.holding("cell:9,8")
+	spaced("cell:9,8", "P")
+	if got := f.state.Drag(); got != "" {
+		t.Errorf("the key that starts a preview ends a move though the space bar is held: %q", got)
+	}
+	spaced("cell:9,8", "Escape")
+	f.holding("cell:9,8")
+	f.frame(pointer(f.at("cell:9,8"), false, false, true))
+	if got := len(f.requests.Commands); got != 0 {
+		t.Fatalf("a move broken off moves nothing: %d commands", got)
+	}
+}
+
+// TestTheOutlineOfAnyShape works the outline of narrowed cells out side by
+// side and compares it with the one the map draws, for shapes chosen to
+// catch a wrong join and for many made at random: every side between a
+// cell selected and one that is not is on exactly one line, no line covers
+// anything else, each runs straight across or down from its first corner
+// to its last, and no two that run the same way meet end to end, since
+// those are one line.
+func TestTheOutlineOfAnyShape(t *testing.T) {
+	t.Parallel()
+	type side struct {
+		at     image.Point
+		across bool
+	}
+	check := func(why string, cells []image.Point) {
+		t.Helper()
+		in := map[image.Point]bool{}
+		for _, cell := range cells {
+			in[cell] = true
+		}
+		want := map[side]bool{}
+		for _, cell := range cells {
+			below, right := cell.Add(image.Pt(0, 1)), cell.Add(image.Pt(1, 0))
+			if !in[cell.Add(image.Pt(0, -1))] {
+				want[side{cell, true}] = true
+			}
+			if !in[below] {
+				want[side{below, true}] = true
+			}
+			if !in[cell.Add(image.Pt(-1, 0))] {
+				want[side{cell, false}] = true
+			}
+			if !in[right] {
+				want[side{right, false}] = true
+			}
+		}
+		got, starts, ends := map[side]bool{}, map[side]bool{}, map[side]bool{}
+		for _, said := range mapview.OutlineOf(slices.Clone(cells)) {
+			var from, to image.Point
+			if _, err := fmt.Sscanf(said, "%d,%d-%d,%d", &from.X, &from.Y, &to.X, &to.Y); err != nil {
+				t.Fatalf("%s: %q: %v", why, said, err)
+			}
+			across, down := from.Y == to.Y && from.X < to.X, from.X == to.X && from.Y < to.Y
+			if across == down {
+				t.Fatalf("%s: %s does not run straight across or down from its first corner", why, said)
+			}
+			step := image.Pt(1, 0)
+			if down {
+				step = image.Pt(0, 1)
+			}
+			for at := from; at != to; at = at.Add(step) {
+				if got[side{at, across}] {
+					t.Fatalf("%s: the side at %v is on two lines, the second %s", why, at, said)
+				}
+				got[side{at, across}] = true
+			}
+			starts[side{from, across}], ends[side{to, across}] = true, true
+		}
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s: the outline of %v covers %d sides, and %d lie between a cell selected and one that is not",
+				why, cells, len(got), len(want))
+		}
+		for end := range ends {
+			if starts[end] {
+				t.Fatalf("%s: two lines of %v meet end to end at %v and are not joined", why, cells, end.at)
+			}
+		}
+	}
+	check("one cell", []image.Point{{4, 4}})
+	check("two cells with a gap between them on a row", []image.Point{{0, 0}, {2, 0}})
+	check("two cells with a gap between them in a column", []image.Point{{0, 0}, {0, 2}})
+	check("a side that ends where one two rows down starts", []image.Point{{0, 0}, {1, 2}})
+	check("a side that ends where one two columns on starts", []image.Point{{0, 0}, {2, 1}})
+	check("two cells that touch at a corner", []image.Point{{0, 1}, {1, 0}})
+	check("a ring", []image.Point{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {2, 1}, {0, 2}, {1, 2}, {2, 2}})
+	check("cells left of and above the zone's origin", []image.Point{{-3, -2}, {-2, -2}, {-1, -1}, {0, 0}, {-3, 0}})
+	random := rand.New(rand.NewPCG(82, 2))
+	for shape := range 400 {
+		var cells []image.Point
+		for col := -3; col < 4; col++ {
+			for row := -2; row < 4; row++ {
+				if random.IntN(10) < 2+shape%7 {
+					cells = append(cells, image.Pt(col, row))
+				}
+			}
+		}
+		check(fmt.Sprintf("shape %d made at random", shape), cells)
+	}
+}
+
+// TestWhatACardHoldsKeepsClearOfItsLayersName gives Ground 2 names of every
+// width, shown and hidden, and reads where its card puts what it holds:
+// beside the name only where a gap as wide as the inspector's inset is left
+// after the name, and after the tag that says a hidden layer is hidden; and
+// otherwise under the name. The tag takes room: there are names that leave
+// room beside them until their layer is hidden.
+func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	f.keys("S")
+	f.drag("cell:8,7", "cell:10,9")
+	// laid is where the card of Ground 2 puts its name, its tag and what
+	// it holds, which is nothing; and whether that is beside the name.
+	laid := func(why string) (image.Rectangle, image.Rectangle, image.Rectangle, bool) {
+		t.Helper()
+		if got := f.cards(); !strings.HasSuffix(got[3], ": nothing [fill]") {
+			t.Fatalf("%s: the third card is that of Ground 2, which holds nothing: %q", why, got)
+		}
+		cards, inside := f.state.CardParts()
+		if wrong := frametest.Apart(cards[2].Rect, inside[2]...); wrong != "" {
+			t.Fatalf("%s: %s", why, wrong)
+		}
+		name, tag, text := inside[2][0].Rect, inside[2][1].Rect, inside[2][2].Rect
+
+		return name, tag, text, text.Min.Y < name.Max.Y
+	}
+	tightest, pushed := 10*ui.Inset, 0
+	for letters := 1; letters <= 150; letters++ {
+		why := fmt.Sprintf("a name of %d letters", letters)
+		renamed, err := layers.Layers.Renamed(floor.SecondGround, strings.Repeat("i", letters))
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers.Layers = renamed
+		name, tag, text, beside := laid(why)
+		if gap := text.Min.X - name.Max.X; beside && gap < ui.Inset {
+			t.Fatalf("%s: what the card holds starts %d after the name, and the gap is to be %d", why, gap, ui.Inset)
+		} else if beside {
+			tightest = min(tightest, gap)
+		}
+		if !tag.Empty() {
+			t.Fatalf("%s: a layer that is shown has no tag: %v", why, tag)
+		}
+		f.click("eye:" + floor.SecondGround)
+		hiddenName, tag, text, besideHidden := laid(why + ", hidden")
+		if !f.has("card-hidden="+floor.SecondGround) || tag.Empty() || tag.Min.X != hiddenName.Max.X {
+			t.Fatalf("%s: a hidden layer's card says so straight after its name: %v after %v", why, tag, hiddenName)
+		}
+		if gap := text.Min.X - tag.Max.X; besideHidden && gap < ui.Inset {
+			t.Fatalf("%s: what the card holds starts %d after the tag, and the gap is to be %d", why, gap, ui.Inset)
+		} else if besideHidden {
+			tightest = min(tightest, gap)
+		}
+		if besideHidden && !beside {
+			t.Fatalf("%s: the tag does not make room beside the name", why)
+		}
+		if beside && !besideHidden {
+			pushed++
+		}
+		f.click("eye:" + floor.SecondGround)
+	}
+	if pushed == 0 {
+		t.Fatal("some name leaves room beside it for what the card holds until its layer is hidden, since the tag takes room")
+	}
+	if tightest >= 2*ui.Inset {
+		t.Fatalf("the names tried come close to the least gap, to show that it is kept: the least seen was %d", tightest)
+	}
+}
+
+// TestTheNarrowingIsCutWhereAWordIsWiderThanTheInspector narrows cells by a
+// ground whose name is one word wider than the inspector: the line that
+// says what the cells were narrowed by is cut with an ellipsis, as a
+// card's is, and no line is wider than the inspector has room for.
+func TestTheNarrowingIsCutWhereAWordIsWiderThanTheInspector(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	long := strings.Repeat("Marshland", 9)
+	f.withOwn(own{long, "marsh", tiles.KindGround, ""})
+	ground := groundFloor(t)
+	for _, col := range []int{9, 10} {
+		if _, err := ground.Floor.SetOn(floor.LayerGround, col, 8, "marsh"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.shows(ground)
+	f.keys("S")
+	f.drag("cell:8,8", "cell:11,8")
+	f.click("ui:those:ground")
+	f.click("menu:those:ground:marsh")
+	if f.cards(); !f.has("cells=2") || f.state.Narrowed() == "" {
+		t.Fatalf("the cells are narrowed to the two of the long ground: %q", f.status())
+	}
+	lines, widest, room := f.state.NarrowedLines()
+	cut := slices.IndexFunc(lines, func(line string) bool { return strings.HasSuffix(line, "…") })
+	if cut < 0 || !strings.HasPrefix(long, strings.TrimSuffix(lines[cut], "…")) || widest > room {
+		t.Fatalf("the word wider than the inspector is cut with an ellipsis, and no line is wider than %d: %d, %q",
+			room, widest, lines)
+	}
+	if lines[0] != "Narrowed to the cells where Ground 1 held" {
+		t.Fatalf("the words before the long one are whole: %q", lines)
+	}
+}
+
+// TestANarrowingNamesItsLayerAsItIsNowCalled narrows cells by a layer that
+// is then renamed, and then leaves the project: what the inspector says the
+// cells were narrowed by follows the layer's name, and names a layer that
+// has left as it was last called, never by the ID floors keep it under.
+func TestANarrowingNamesItsLayerAsItIsNowCalled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	f.shows(everything(t, f))
+	f.keys("S")
+	f.drag("cell:8,7", "cell:11,9")
+	f.click("ui:those:" + groundTwo)
+	if f.cards(); !f.has("cells=4") || f.state.Narrowed() != "Narrowed to the cells where Ground 2 held Water." {
+		t.Fatalf("the cells are narrowed to the water on Ground 2: %q", f.state.Narrowed())
+	}
+	set := func(next floor.Layers, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers.Layers = next
+	}
+	set(layers.Layers.Renamed(groundTwo, "Shallows"))
+	if f.cards(); f.state.Narrowed() != "Narrowed to the cells where Shallows held Water." {
+		t.Fatalf("a layer that is renamed is named as it is now called: %q", f.state.Narrowed())
+	}
+	set(layers.Layers.Without(groundTwo))
+	if f.cards(); !f.has("cells=4") || f.state.Narrowed() != "Narrowed to the cells where Shallows held Water." {
+		t.Fatalf("a layer that has left the project is named as it was last called: %q", f.state.Narrowed())
 	}
 }

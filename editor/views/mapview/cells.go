@@ -79,8 +79,9 @@ const (
 )
 
 // narrowing is one narrowing of the cells selected: the layer they were
-// narrowed by, and what it held in the cells kept, "" for anything.
-type narrowing struct{ by, kind string }
+// narrowed by, what that layer was last called, and what it held in the
+// cells kept, "" for anything.
+type narrowing struct{ by, name, kind string }
 
 // cellEdge is a straight part of the outline of the cells selected, from
 // the top-left corner of one cell to that of another along a row or down a
@@ -115,7 +116,7 @@ type cellSel struct {
 // was narrowed at all.
 func (c *cellSel) last() (narrowing, bool) {
 	if len(c.narrowed) == 0 {
-		return narrowing{by: "", kind: ""}, false
+		return narrowing{by: "", name: "", kind: ""}, false
 	}
 
 	return c.narrowed[len(c.narrowed)-1], true
@@ -131,8 +132,8 @@ func (c *cellSel) outline() []cellEdge {
 		return c.edges
 	}
 	// Each side is one cell long and is known by the corner it starts at.
-	// No two start at one corner: a side lies between a cell that is
-	// selected and one that is not.
+	// No two that run the same way start at one corner: a side lies
+	// between a cell that is selected and one that is not.
 	var across, down []Cell
 	for _, cell := range c.only {
 		below, right := cell.Add(image.Pt(0, 1)), cell.Add(image.Pt(1, 0))
@@ -431,7 +432,10 @@ func (s *State) placeCards(floorData *floor.Floor) {
 	parts.heading = plural(total, "IN IT, TOP FIRST", "IN THEM, TOP FIRST")
 	parts.narrowed = nil
 	if sel.only != nil {
-		parts.narrowed = s.theme.Wrap(s.narrowedSaid(sel), width)
+		for _, line := range s.theme.Wrap(s.narrowedSaid(sel), width) {
+			// A line is cut where one word is wider than the inspector.
+			parts.narrowed = append(parts.narrowed, s.theme.FitText(line, width))
+		}
 	}
 	top := parts.top + (1+len(parts.narrowed))*ui.LineHeight + ui.LineHeight/ui.Half + ui.LineHeight
 	for _, layer := range s.layers.Listed {
@@ -445,11 +449,17 @@ func (s *State) placeCards(floorData *floor.Floor) {
 
 // narrowedSaid says how the cells selected were narrowed: by each layer in
 // turn and what it held in the cells kept, as "Narrowed to the cells where
-// Ground 2 held Water and Things held an NPC."
+// Ground 2 held Water and Things held an NPC." A layer is named as the
+// project now calls it, and one that has left the project as it was last
+// called.
 func (s *State) narrowedSaid(sel *cellSel) string {
 	held := make([]string, 0, len(sel.narrowed))
-	for _, each := range sel.narrowed {
-		held = append(held, s.layerName(each.by)+" held "+s.kindSaid(each.kind))
+	for place := range sel.narrowed {
+		each := &sel.narrowed[place]
+		if listed, _, found := s.layers.Find(each.by); found {
+			each.name = listed.Name
+		}
+		held = append(held, each.name+" held "+s.kindSaid(each.kind))
 	}
 
 	return "Narrowed to the cells where " + listSaid(held) + "."
@@ -798,7 +808,7 @@ func cardVerbs(card cellCard) string {
 // input scripts, and reports whether the state was one of them:
 // "cells=<n>", how many are selected, 0 for none; "cells-box=C,R:C,R", the
 // first and the last cell of the box; "cells-narrowed=<layer>", the layer
-// that narrowed them, or "none"; "cells-hold=<layer>:<text>", what a
+// that narrowed them last, or "none"; "cells-hold=<layer>:<text>", what a
 // layer's card says it holds in them; "card=<layer>:fill,clear", the
 // buttons the card shows; and "card-hidden=<layer>", a card that says its
 // layer is hidden. A layer is named by its ID or its name.

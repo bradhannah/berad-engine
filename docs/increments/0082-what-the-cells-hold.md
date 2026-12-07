@@ -237,7 +237,8 @@ Found while building:
 Not in a pull request yet.
 
 - **Selecting cells:** `cellSel` in `editor/views/mapview/cells.go`, with
-  `syncCells`, `drawCellsSelected` and `drawCellEdges`; `selectBox`,
+  `syncCells`, `drawCellsSelected` and, since the review below, `outline`
+  and `joinSides`; `selectBox`,
   `clearSelection`, `anySelected` and `hasSelected` in `select.go`;
   `guardAnchor` and `inspecting` in `mapview.go`. Verified by
   `TestSelectSelectsCells`, `TestCellsAreNeverSelectedWithAThing`,
@@ -328,8 +329,11 @@ these hold.
 - **A box follows the pointer and stops at the floor's edge.** A box
   ended at the last cell of the floor the pointer was seen over, so one
   dragged quickly past the edge fell short of it. It now reaches the
-  edge, also when the pointer goes on over a panel. This was chosen while
-  the findings were put right, for its author to check.
+  edge, also when the pointer goes on over the left panel or the cards.
+  Where it goes on over a part of the window that keeps the pointer for
+  itself, the box ends there and then: see the review of these fixes,
+  below. This was chosen while the findings were put right, for its
+  author to check.
 - **Move to… counts the cells that are in the way.** Its refusal said
   "Ground 2 already holds something in 2 of those cells" and counted the
   cells both layers hold something in, so it could name fewer cells than
@@ -351,8 +355,8 @@ these hold.
   cells leave the selection, with the sides that follow one another
   joined into one line. It was worked out cell by cell on every frame,
   which for tens of thousands of scattered cells took longer than a frame
-  should. Measured on 32,768 cells that touch only at their corners, a
-  frame now takes what it takes with a plain box.
+  should. What it takes now was measured again in the review of these
+  fixes, below.
 - **A move is sent in parts above 2048 cells,** not 4096 as is said
   above: it makes two changes for each cell, and a part holds 4096
   changes.
@@ -386,8 +390,9 @@ these hold.
   `TestANarrowedSelectionIsOutlinedByItsShape`; and a press let go in the
   frame it was made in, in
   `TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected`. Each test of a
-  fault was seen to fail with its fix taken out. The walk of the pond
-  passes with the new words.
+  fault was seen to fail with its fix taken out, but for four the review
+  of these fixes found, below. The walk of the pond passes with the new
+  words.
 - **Found and left as it is, for its author to say:** where a menu has
   nothing to offer it shows one line that cannot be chosen, "No other
   ground layer" under Move to… and "Nothing to fill Things with yet"
@@ -401,6 +406,103 @@ these hold.
   only part was carried out, but History and the name of the step to
   undo keep the sentence of the whole press. Neither was made to happen:
   the parts leave a window together, in one frame.
+
+## Put right after a review of those fixes
+
+The fixes above were reviewed in their turn on 2026-12-06, again before
+their author had tried them, by readers set to work as before. They found
+one way round the rule for a drag that is broken off, the same fault in
+two other drags from before this increment, four tests that would still
+have passed with their fault put back, and sentences above that said more
+than was so. Where these differ from what is said above, these hold, and
+the sentences above that were untrue are corrected where they stand.
+
+- **The rule holds while the map is moved about.** With the space bar
+  held, P began the start of a preview and the box was kept, since a
+  frame that moves the map about was counted as Select's own. Escape and
+  letting go then selected the box, "Selected 9 cells". A frame that
+  moves the map about now keeps a drag only while no click is awaited for
+  where a preview starts.
+- **A stroke of paint and an edge of the floor are let go as a box is.**
+  Both are from before this increment and had the fault the box had. A
+  stroke broken off by P, a right-click or the sheet of keys, with the
+  button still held, was carried on afterwards in a straight line to
+  where the pointer by then was, over cells it was never taken over. An
+  edge of the floor half dragged with Resize floor did more: with the
+  button let go while the preview waited for its click, Escape from the
+  preview resized the floor. And an edge being dragged when Page Up went
+  to another floor resized that floor, where the two were of a size.
+  What is being dragged with any tool now lasts only while that tool has
+  every frame of it, and another floor lets go of all of it. That the
+  rule now covers these two was chosen while the findings were put right,
+  for its author to check.
+- **A box ends where the button is let go.** The place the pointer was at
+  in the frame the button was let go in was not looked at, so a box let
+  go on the move could fall a cell short. A move already looked there.
+- **What the inspector says of a narrowing is cut** with an ellipsis
+  where one word is wider than the inspector, as a card's line is. It ran
+  out over the inspector's edge.
+- **A narrowing names its layer as it is now called,** and a layer that
+  has since left the project as it was last called. One that had left was
+  named by the ID floors keep it under: "ground-2 held Water".
+- **Four tests now fail with their fault put back.** A box's far corner
+  is kept on the floor while it is dragged, so that the box drawn is the
+  box that will be selected; no test read the box being dragged, and the
+  cells selected are cut to the floor in any case. The outline's test
+  passed with sides joined across a gap, and across two rows; it is now
+  compared, for 400 shapes made at random and for those chosen to catch a
+  wrong join, with an outline worked out side by side. And nothing
+  noticed a card that left no room for the tag of a hidden layer, or no
+  gap between a layer's name and what the layer holds.
+- **Sentences corrected above.** A box does not follow the pointer over
+  every panel: see what is left, below. `drawCellEdges` had gone from the
+  code and is no longer named. And the outline's measure said too little
+  of what was measured. Measured again, in a test without a window, on a
+  floor of 256 by 256 cells that fits the window: the Map's part of
+  drawing a frame takes about 4 ms with a box of all 65,536 cells
+  selected; the same with the 32,768 that touch only at their corners,
+  which join into 1,022 lines, after one frame of about 21 ms in which
+  the outline is worked out; and about 5 ms with the 16,384 that touch
+  nowhere, which make 65,536 lines, about as many as cells selected can
+  make, after one frame of about 13 ms. What the graphics card then does
+  with them was not measured.
+- **In the code:** `dropDrags`, `endFrame`, `updateGrid` and
+  `switchFloor` in `editor/views/mapview/mapview.go`; `updateSelect` in
+  `select.go`; `narrowing`, `narrowedSaid` and `placeCards` in
+  `cells.go`; `narrowCells` in `cells_edit.go`.
+- **Verified by** `TestAStrokeBrokenOffIsNotCarriedOn` and
+  `TestAnEdgeBrokenOffResizesNothing`, each of which also moves the map
+  about in the middle of a drag that is then finished;
+  `TestAPreviewBreaksADragOffWhileTheMapIsMovedAbout`;
+  `TestABoxEndsWhereTheButtonIsLetGo`;
+  `TestABoxFollowsThePointerToTheFloorsEdge`, which now reads the box
+  being dragged; `TestAnUnsavedNameIsAskedAboutBeforeCellsAreSelected`,
+  which now sees that no box and no move is left under the question;
+  `TestTheOutlineOfAnyShape`;
+  `TestWhatACardHoldsKeepsClearOfItsLayersName`, which gives a layer 150
+  names of growing width, shown and hidden;
+  `TestTheNarrowingIsCutWhereAWordIsWiderThanTheInspector`; and
+  `TestANarrowingNamesItsLayerAsItIsNowCalled`. Each of 29 faults was put
+  back in the code in turn, and a test failed with each.
+- **Found and left as it is, for its author to say:** Escape lets go of a
+  box or a move being dragged. It does nothing to a stroke of paint,
+  which has already painted the cells it passed over, or to an edge of
+  the floor being dragged, which is resized when the button is let go.
+- **Found and left as it is, for its author to say:** some parts of the
+  window keep the pointer for themselves while it is over them: the bar
+  of tabs, the inspector's heading and its foot, where Clock, Watch and
+  Keys are, and the strip of an inspector that is folded away. The Map
+  then sees the button as let go. A box dragged on over one of them is
+  selected there and then, as it was, a stroke ends, and an edge of the
+  floor is resized to where it had been dragged. Each ends early and
+  does nothing its author had not begun. This was so of every drag in
+  the Map before this increment.
+- **Found and left as it is:** "The floor has not loaded yet. Try again
+  in a moment" is said whatever the reason the window does not hold the
+  floor, also of a floor that was deleted, as placing an NPC says it. And
+  of the four presses that can say it, a test makes one happen, the
+  choice from a menu left open. The other three are a card's own buttons,
+  which are there to press only while the window holds the floor.
 
 ## Not in this increment
 
