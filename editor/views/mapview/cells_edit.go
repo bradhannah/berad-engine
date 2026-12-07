@@ -450,7 +450,9 @@ func (s *State) narrowCells(ctx *frame.Context, floorData *floor.Floor, layer fl
 		}
 		s.cells = &cellSel{
 			box: sel.box, only: kept, in: within, serial: sel.serial, edges: nil,
-			narrowed: append(slices.Clone(sel.narrowed), narrowing{by: layer.ID, name: layer.Name, kind: kind}),
+			narrowed: append(slices.Clone(sel.narrowed), narrowing{
+				by: layer.ID, name: layer.Name, kind: kind, held: s.kindSaid(kind), left: false,
+			}),
 		}
 		ctx.Frame.Status("Narrowed to the " + cellsCounted(len(kept)) + " where " + holds)
 	}

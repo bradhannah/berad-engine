@@ -79,9 +79,14 @@ const (
 )
 
 // narrowing is one narrowing of the cells selected: the layer they were
-// narrowed by, what that layer was last called, and what it held in the
-// cells kept, "" for anything.
-type narrowing struct{ by, name, kind string }
+// narrowed by and what it held in the cells kept, "" for anything, each
+// with what it was last called, and whether the layer has since left the
+// project.
+type narrowing struct {
+	by, name   string
+	kind, held string
+	left       bool
+}
 
 // cellEdge is a straight part of the outline of the cells selected, from
 // the top-left corner of one cell to that of another along a row or down a
@@ -116,7 +121,7 @@ type cellSel struct {
 // was narrowed at all.
 func (c *cellSel) last() (narrowing, bool) {
 	if len(c.narrowed) == 0 {
-		return narrowing{by: "", name: "", kind: ""}, false
+		return narrowing{by: "", name: "", kind: "", held: "", left: false}, false
 	}
 
 	return c.narrowed[len(c.narrowed)-1], true
@@ -449,17 +454,22 @@ func (s *State) placeCards(floorData *floor.Floor) {
 
 // narrowedSaid says how the cells selected were narrowed: by each layer in
 // turn and what it held in the cells kept, as "Narrowed to the cells where
-// Ground 2 held Water and Things held an NPC." A layer is named as the
-// project now calls it, and one that has left the project as it was last
-// called.
+// Ground 2 held Water and Things held an NPC." A layer, and the ground,
+// wall or pickup it held, are named as the project now calls them, and
+// one that has left the project as it was last called. A layer made since
+// may have been given the ID of one that left, and is not taken for it
+// (useLayers).
 func (s *State) narrowedSaid(sel *cellSel) string {
 	held := make([]string, 0, len(sel.narrowed))
 	for place := range sel.narrowed {
 		each := &sel.narrowed[place]
-		if listed, _, found := s.layers.Find(each.by); found {
+		if listed, _, found := s.layers.Find(each.by); found && !each.left {
 			each.name = listed.Name
 		}
-		held = append(held, each.name+" held "+s.kindSaid(each.kind))
+		if _, known := s.kinds.Lookup(each.kind); known {
+			each.held = s.kindSaid(each.kind)
+		}
+		held = append(held, each.name+" held "+each.held)
 	}
 
 	return "Narrowed to the cells where " + listSaid(held) + "."
@@ -834,7 +844,7 @@ func (s *State) cellsSay(state string) (bool, bool) {
 			return want == stateNone, true
 		}
 
-		return last.by == want || s.layerName(last.by) == want, true
+		return last.by == want || last.name == want, true
 	}
 
 	return s.cardSays(key, want)

@@ -239,9 +239,9 @@ type State struct {
 	// portal, or the player start when startPicked. moving is a press with
 	// Select that may become a drag of the selected thing.
 	moving *thingDrag
-	// dragHeld says that the tool in hand had this frame of input, or that
-	// it went to moving the map about: what is being dragged with a tool
-	// lasts only while that is so (endFrame).
+	// dragHeld says that the button is held and the tool in hand had this
+	// frame of input, or that it went to moving the map about: what is
+	// being dragged with a tool lasts only while that is so (endFrame).
 	dragHeld bool
 	selected []Cell
 	// cells is the cells selected (increment 82), never together with a
@@ -904,12 +904,14 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 }
 
 // endFrame ends a frame of input. What is being dragged with a tool is
-// let go unless the tool had this frame of it: whatever else took the
-// frame broke the drag off, a menu, the sheet of keys, the start of a
-// preview or a pick for another window. What is broken off selects
-// nothing, moves nothing, paints no further and resizes nothing, so that
-// nothing is done long after by a drag its author had left (increment 82).
-// The status bar then names what is in hand.
+// let go unless the button is held and the tool had this frame of it:
+// whatever else took the frame broke the drag off, a menu, the sheet of
+// keys, a question, the start of a preview or a pick for another window.
+// What is broken off selects nothing, moves nothing, paints no further
+// and resizes nothing, so that nothing is done long after by a drag its
+// author had left (increment 82). A tool ends its own drag in the frame
+// the button is let go in, so nothing is left being dragged after that
+// frame either. The status bar then names what is in hand.
 func (s *State) endFrame(ctx *frame.Context) {
 	if !s.dragHeld {
 		s.dropDrags()
@@ -922,6 +924,11 @@ func (s *State) endFrame(ctx *frame.Context) {
 // move with Select, a stroke of paint, an edge of the floor.
 func (s *State) dropDrags() {
 	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+}
+
+// dragging reports whether something is being dragged with a tool.
+func (s *State) dragging() bool {
+	return s.stroke.active || s.rect != nil || s.moving != nil || s.resizing != nil
 }
 
 // updateOver gives a frame of input to whatever lies over the window: the
@@ -1192,7 +1199,10 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	cell, inGrid := s.camera.cellAt(onStage(input.Cursor), s.stage())
 	onFloor := inGrid && floorData.In(cell.X, cell.Y)
 	s.hover, s.hovering, s.outside = cell, onFloor, inGrid && !onFloor && !s.zoom.contains(input.Cursor)
-	if s.panning || input.Space {
+	// A frame in which the button is up in the middle of a drag is the
+	// tool's, also while the map is being moved about, so that the drag
+	// ends where the button is let go and not when the space bar is.
+	if (s.panning || input.Space) && (input.Down || !s.dragging()) {
 		// Moving the map about in the middle of a drag leaves the drag as
 		// it is, unless a click is awaited for where a preview starts:
 		// that breaks a drag off, as it does with the map still.
@@ -1203,8 +1213,10 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	if s.updateGridMode(input, ctx, floorData, cell, inGrid) {
 		return
 	}
-	// The tool in hand has this frame, so what it is dragging lasts.
-	s.dragHeld = true
+	// The tool in hand has this frame, so what it is dragging lasts while
+	// the button is held: a tool ends its own drag once it is let go, and
+	// a stroke left by a paint that is no stroke's ends there too.
+	s.dragHeld = input.Down
 	switch s.tool {
 	case ToolPaint:
 		s.updateBrush(input, ctx, floorData, cell, onFloor)

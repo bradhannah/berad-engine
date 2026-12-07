@@ -163,6 +163,8 @@ func (s *State) onThings() bool {
 // dropped for a gap of a moment. What the Map remembers of a layer goes
 // when the layer does: a layer made later may be given the ID a deleted
 // one had, and it starts with its eye open and no paint of the other's.
+// Cells narrowed by the layer that left go on saying so by the name it
+// last had, and do not take the name of the layer made later.
 func (s *State) useLayers(docs frame.Docs) {
 	layers, held := kinds.LayersHeld(docs)
 	if !held && s.layersHeld {
@@ -180,6 +182,13 @@ func (s *State) useLayers(docs frame.Docs) {
 	}
 	maps.DeleteFunc(s.paints, func(layer, _ string) bool { return gone(layer) })
 	maps.DeleteFunc(s.unseen, func(layer string, _ bool) bool { return gone(layer) })
+	if s.cells == nil {
+		return
+	}
+	for place := range s.cells.narrowed {
+		each := &s.cells.narrowed[place]
+		each.left = each.left || gone(each.by)
+	}
 }
 
 // keepLayer keeps a layer the project lists in hand: the first ground layer

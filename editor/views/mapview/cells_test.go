@@ -1444,7 +1444,23 @@ func TestADragBrokenOffSelectsNothing(t *testing.T) {
 	if f.has("keys") {
 		t.Fatal("Escape closed the sheet")
 	}
+	begin()
+	f.pickFor()
+	f.holding("cell:10,9")
+	if got := f.state.Drag(); got != "" {
+		t.Errorf("a pick for another tab ends a box: %q", got)
+	}
+	if none("a pick for another tab ends it, and Escape from the pick selects nothing", "Escape"); f.state.Picking() {
+		t.Fatal("Escape cancelled the pick")
+	}
 
+	f.frame(pointer(f.at("cell:4,4"), true, true, false))
+	f.holding("cell:9,8", "PageUp")
+	if got := f.state.Drag(); got != "" || f.state.Floor() != upperID {
+		t.Fatalf("another floor ends the move of a thing: %q", got)
+	}
+	f.frame(pointer(f.at("cell:9,8"), false, false, true))
+	f.keys("PageDown")
 	f.frame(pointer(f.at("cell:4,4"), true, true, false))
 	f.holding("cell:9,8", "P")
 	f.frame(pointer(f.at("cell:9,8"), false, false, true))
@@ -1504,6 +1520,20 @@ func TestABoxFollowsThePointerToTheFloorsEdge(t *testing.T) {
 	f.frame(pointer(f.at("cell:9,9"), false, false, true))
 	if got := f.status(); !f.has("cells-box=8,7:9,9") || got != "Selected 6 cells" {
 		t.Fatalf("a floor made smaller under a box cuts the box to the cells it has: %q", got)
+	}
+	f.keys("Escape")
+	f.docs.Put(groundID, "Ground", oldPond(t))
+	far := f.at("cell:11,9")
+	f.frame(pointer(f.at("cell:10,7"), true, true, false))
+	f.frame(pointer(far, false, true, false))
+	f.docs.Put(groundID, "Ground", smaller)
+	f.frame(pointer(far, false, true, false))
+	if got := f.state.Drag(); got != "" {
+		t.Errorf("a box whose first cell has left the floor is let go: %q", got)
+	}
+	f.frame(pointer(far, false, false, true))
+	if count, _ := f.state.Cells(); count != 0 {
+		t.Fatalf("a box whose first cell has left the floor selects none of the cells beside it: %d", count)
 	}
 }
 
@@ -1833,12 +1863,12 @@ func TestTheOutlineOfAnyShape(t *testing.T) {
 	}
 }
 
-// TestWhatACardHoldsKeepsClearOfItsLayersName gives Ground 2 names of every
-// width, shown and hidden, and reads where its card puts what it holds:
-// beside the name only where a gap as wide as the inspector's inset is left
-// after the name, and after the tag that says a hidden layer is hidden; and
-// otherwise under the name. The tag takes room: there are names that leave
-// room beside them until their layer is hidden.
+// TestWhatACardHoldsKeepsClearOfItsLayersName gives a layer names of every
+// length and reads where its card puts what the layer holds: beside the
+// name exactly where a gap is left after the name, and after the tag that
+// says a layer is hidden, and under the name otherwise. So a hidden layer's
+// tag takes room that the name alone would leave. Names made to the width
+// that just fits, and to one more, show where the line is drawn.
 func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1847,8 +1877,9 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 	f.keys("S")
 	f.drag("cell:8,7", "cell:10,9")
 	// laid is where the card of Ground 2 puts its name, its tag and what
-	// it holds, which is nothing; and whether that is beside the name.
-	laid := func(why string) (image.Rectangle, image.Rectangle, image.Rectangle, bool) {
+	// it holds, which is nothing, with the room its first line has; and
+	// whether what it holds is beside the name.
+	laid := func(why string) (image.Rectangle, image.Rectangle, image.Rectangle, int, bool) {
 		t.Helper()
 		if got := f.cards(); !strings.HasSuffix(got[3], ": nothing [fill]") {
 			t.Fatalf("%s: the third card is that of Ground 2, which holds nothing: %q", why, got)
@@ -1858,18 +1889,28 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 			t.Fatalf("%s: %s", why, wrong)
 		}
 		name, tag, text := inside[2][0].Rect, inside[2][1].Rect, inside[2][2].Rect
+		room := cards[2].Rect.Dx() - 2*(name.Min.X-cards[2].Rect.Min.X)
 
-		return name, tag, text, text.Min.Y < name.Max.Y
+		return name, tag, text, room, text.Min.Y < name.Max.Y
 	}
-	tightest, pushed := 10*ui.Inset, 0
-	for letters := 1; letters <= 150; letters++ {
-		why := fmt.Sprintf("a name of %d letters", letters)
-		renamed, err := layers.Layers.Renamed(floor.SecondGround, strings.Repeat("i", letters))
+	called := func(name string) {
+		t.Helper()
+		renamed, err := layers.Layers.Renamed(floor.SecondGround, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		layers.Layers = renamed
-		name, tag, text, beside := laid(why)
+	}
+	// fits says whether what the card holds would fit beside the name and
+	// the tag with the gap that is kept between them.
+	fits := func(name, tag, text image.Rectangle, room int) bool {
+		return name.Dx()+tag.Dx()+ui.Inset+text.Dx() <= room
+	}
+	tightest, pushed := 10*ui.Inset, 0
+	for letters := 1; letters <= 150; letters++ {
+		why := fmt.Sprintf("a name of %d letters", letters)
+		called(strings.Repeat("i", letters))
+		name, tag, text, room, beside := laid(why)
 		if gap := text.Min.X - name.Max.X; beside && gap < ui.Inset {
 			t.Fatalf("%s: what the card holds starts %d after the name, and the gap is to be %d", why, gap, ui.Inset)
 		} else if beside {
@@ -1878,8 +1919,11 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 		if !tag.Empty() {
 			t.Fatalf("%s: a layer that is shown has no tag: %v", why, tag)
 		}
+		if !beside && fits(name, tag, text, room) {
+			t.Fatalf("%s: what the card holds is under the name, though it fits beside it in %d: %v, %v", why, room, name, text)
+		}
 		f.click("eye:" + floor.SecondGround)
-		hiddenName, tag, text, besideHidden := laid(why + ", hidden")
+		hiddenName, tag, text, room, besideHidden := laid(why + ", hidden")
 		if !f.has("card-hidden="+floor.SecondGround) || tag.Empty() || tag.Min.X != hiddenName.Max.X {
 			t.Fatalf("%s: a hidden layer's card says so straight after its name: %v after %v", why, tag, hiddenName)
 		}
@@ -1891,6 +1935,10 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 		if besideHidden && !beside {
 			t.Fatalf("%s: the tag does not make room beside the name", why)
 		}
+		if !besideHidden && fits(hiddenName, tag, text, room) {
+			t.Fatalf("%s: what a hidden layer's card holds is under the name, though it fits beside the tag in %d: %v, %v, %v",
+				why, room, hiddenName, tag, text)
+		}
 		if beside && !besideHidden {
 			pushed++
 		}
@@ -1901,6 +1949,47 @@ func TestWhatACardHoldsKeepsClearOfItsLayersName(t *testing.T) {
 	}
 	if tightest >= 2*ui.Inset {
 		t.Fatalf("the names tried come close to the least gap, to show that it is kept: the least seen was %d", tightest)
+	}
+	// wide is a name of m and i that is drawn a number of points wide.
+	wide := func(points int) string {
+		t.Helper()
+		for ms := 0; f.state.StrongWidth(strings.Repeat("m", ms)) <= points; ms++ {
+			for is := 0; ; is++ {
+				name := strings.Repeat("m", ms) + strings.Repeat("i", is)
+				if got := f.state.StrongWidth(name); got == points && name != "" {
+					return name
+				} else if got > points {
+					break
+				}
+			}
+		}
+		t.Fatalf("no name of m and i is drawn %d wide", points)
+
+		return ""
+	}
+	called("i")
+	f.click("eye:" + floor.SecondGround)
+	_, tag, text, room, _ := laid("a short name, hidden")
+	f.click("eye:" + floor.SecondGround)
+	// The widest name that leaves the gap, shown and hidden, and one more.
+	for _, hidden := range []bool{false, true} {
+		widest := room - ui.Inset - text.Dx()
+		if hidden {
+			widest -= tag.Dx()
+			f.click("eye:" + floor.SecondGround)
+		}
+		for _, more := range []int{0, 1} {
+			why := fmt.Sprintf("a name %d wide, hidden %v", widest+more, hidden)
+			called(wide(widest + more))
+			name, _, _, _, beside := laid(why)
+			if name.Dx() != widest+more {
+				t.Fatalf("%s: the name is drawn %d wide", why, name.Dx())
+			}
+			if beside != (more == 0) {
+				t.Fatalf("%s: what the card holds is beside the name, %v, where the widest that leaves the gap is %d",
+					why, beside, widest)
+			}
+		}
 	}
 }
 
@@ -1968,5 +2057,81 @@ func TestANarrowingNamesItsLayerAsItIsNowCalled(t *testing.T) {
 	set(layers.Layers.Without(groundTwo))
 	if f.cards(); !f.has("cells=4") || f.state.Narrowed() != "Narrowed to the cells where Shallows held Water." {
 		t.Fatalf("a layer that has left the project is named as it was last called: %q", f.state.Narrowed())
+	}
+	// A ground layer made now is given the ID the one that left had.
+	next, made, err := layers.Layers.Added("")
+	if set(next, err); made.ID != groundTwo {
+		t.Fatalf("the layer made takes the first free ID, which the layer that left had: %q", made.ID)
+	}
+	if f.cards(); f.state.Narrowed() != "Narrowed to the cells where Shallows held Water." {
+		t.Fatalf("a layer made since is not taken for the one that left: %q", f.state.Narrowed())
+	}
+	set(layers.Layers.Renamed(groundTwo, "Lava"))
+	if f.cards(); f.state.Narrowed() != "Narrowed to the cells where Shallows held Water." ||
+		!f.has("cells-narrowed=Shallows") || f.has("cells-narrowed=Lava") {
+		t.Fatalf("nor does its name become that of the layer made since: %q", f.state.Narrowed())
+	}
+}
+
+// TestANarrowingKeepsTheNameItsLayerHadWhenItLeft narrows cells by a layer
+// that leaves the project before the Map has looked at its layers again:
+// what the inspector says the cells were narrowed by names the layer as it
+// was called when they were narrowed.
+func TestANarrowingKeepsTheNameItsLayerHadWhenItLeft(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	layers := &tilefloor.LayersDocument{Layers: floor.StartingLayers()}
+	f.docs.Put(floor.LayersID(), floor.LayersName, layers)
+	f.shows(everything(t, f))
+	f.keys("S")
+	f.drag("cell:8,7", "cell:11,9")
+	without, err := layers.Layers.Without(groundTwo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The layer leaves straight after the press that narrows by it, before
+	// anything lays the inspector out again.
+	f.frame(pointer(f.at("ui:those:"+groundTwo), true, true, false))
+	layers.Layers = without
+	if got := f.status(); got != "Narrowed to the 4 cells where Ground 2 holds Water" {
+		t.Fatalf("the press narrowed the cells to the water on Ground 2: %q", got)
+	}
+	if f.cards(); !f.has("cells=4") || f.state.Narrowed() != "Narrowed to the cells where Ground 2 held Water." {
+		t.Fatalf("a layer that left before the Map looked again is named as it was called: %q", f.state.Narrowed())
+	}
+}
+
+// TestANarrowingNamesWhatItsLayerHeldAsItIsNowCalled narrows cells by a
+// ground of the project's own, which is then renamed and then deleted:
+// what the inspector says the cells were narrowed by follows the ground's
+// name, and names one that has left the project as it was last called,
+// never by the ID floors keep it under.
+func TestANarrowingNamesWhatItsLayerHeldAsItIsNowCalled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withOwn(own{"Marsh", "marsh", tiles.KindGround, ""})
+	ground := groundFloor(t)
+	for _, col := range []int{9, 10} {
+		if _, err := ground.Floor.SetOn(floor.LayerGround, col, 8, "marsh"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.shows(ground)
+	f.keys("S")
+	f.drag("cell:8,8", "cell:11,8")
+	f.click("ui:those:ground")
+	f.click("menu:those:ground:marsh")
+	if f.cards(); !f.has("cells=2") || f.state.Narrowed() != "Narrowed to the cells where Ground 1 held Marsh." {
+		t.Fatalf("the cells are narrowed to the two of the marsh: %q", f.state.Narrowed())
+	}
+	f.withOwn(own{"Bog", "marsh", tiles.KindGround, ""})
+	if f.cards(); f.state.Narrowed() != "Narrowed to the cells where Ground 1 held Bog." {
+		t.Fatalf("a ground that is renamed is named as it is now called: %q", f.state.Narrowed())
+	}
+	f.withOwn()
+	if got := f.cards(); !f.has("cells=2") || f.state.Narrowed() != "Narrowed to the cells where Ground 1 held Bog." ||
+		!strings.Contains(got[4], "marsh (unknown) in 2") {
+		t.Fatalf("a ground that has left the project is named as it was last called, while its card says what the cells "+
+			"now hold: %q, %q", f.state.Narrowed(), got)
 	}
 }

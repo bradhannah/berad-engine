@@ -227,6 +227,12 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, floorData *flo
 	if input.Pressed && onFloor {
 		s.pressSelect(input, ctx, floorData, cell)
 	}
+	if s.rect != nil && !floorData.In(s.rect.from.X, s.rect.from.Y) {
+		// The cell the box began in has left the floor, as another window
+		// may make it do: the box is let go, since its far corner is kept
+		// on the floor and it would select cells it was never dragged over.
+		s.rect = nil
+	}
 	if s.rect != nil && (input.Down || input.Released) {
 		// The box follows the pointer wherever it goes, also beyond the
 		// floor and in the frame the button is let go in, so that one

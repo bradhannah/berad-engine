@@ -325,7 +325,8 @@ these hold.
   select cells and say so. A box or a move now lasts only while Select
   has every frame of it. Moving the map about with the space bar in the
   middle of one is no break: the drag is as it was when the bar is let
-  go.
+  go, where the button is still held then. For a button let go while the
+  bar is held, see the third review, below.
 - **A box follows the pointer and stops at the floor's edge.** A box
   ended at the last cell of the floor the pointer was seen over, so one
   dragged quickly past the edge fell short of it. It now reaches the
@@ -499,10 +500,127 @@ the sentences above that were untrue are corrected where they stand.
   the Map before this increment.
 - **Found and left as it is:** "The floor has not loaded yet. Try again
   in a moment" is said whatever the reason the window does not hold the
-  floor, also of a floor that was deleted, as placing an NPC says it. And
-  of the four presses that can say it, a test makes one happen, the
-  choice from a menu left open. The other three are a card's own buttons,
-  which are there to press only while the window holds the floor.
+  floor, also of a floor that was deleted. And of the four presses that
+  can say it, a test makes one happen, the choice from a menu left open.
+  The other three are a card's own buttons, which are there to press only
+  while the window holds the floor.
+
+## Put right after a third review
+
+The fixes of the second review were reviewed on 2026-12-07, still before
+their author had tried them: three readers, a second reader to refute
+each, and one more for what they had left unread. They found one more way
+for a drag to outlive its button, a narrowing that took the name of
+another layer, tests that would have passed with a fault put back, and
+sentences that said more than was so. Two more faults were found while
+these were put right. Where these differ from what is said above, these
+hold, and the sentences above that were untrue are corrected where they
+stand.
+
+- **The button let go ends a drag while the map is moved about too.**
+  With the space bar or the middle button held, the frame the button was
+  let go in went to moving the map about, and the tool in hand never saw
+  it. The drag was left as it was. A thing being dragged was then moved
+  to wherever the pointer had got to by the time the bar was let go. And
+  with the button pressed again while the bar was still held, then the
+  bar let go, a stroke was carried on over cells the pointer never
+  painted over, a box grew again from its old corner, and an edge was
+  dragged on. A frame in which the button is up in the middle of a drag
+  is now the tool's, so the drag ends there as it does with the map
+  still: a stroke is over, a box is selected, a thing is moved to the
+  cell it is over and an edge resizes the floor. This was so of every
+  drag in the Map before this increment. That the drag is ended there,
+  and not let go with nothing done, was chosen while the findings were
+  put right, for its author to check.
+- **A stroke ends with its button.** Found while that was put right, and
+  from [increment 79](0079-the-layers-are-the-maps-tools.md). With the
+  layer of things in hand, the anchor's number pressed in the middle of a
+  stroke of pickups left the stroke marked as going on after the button
+  was let go, since an anchor is not painted by a stroke. A press that
+  began beyond the floor, with a pickup taken in hand again while it was
+  held, then painted when the pointer came onto the floor, as a press
+  that begins there never does. What is being dragged now lasts only
+  while the button is held, whatever the tool in hand does with the
+  frame.
+- **A box whose first cell has left the floor is let go.** A box's far
+  corner is kept on the floor, since the first review. So where another
+  window made the floor smaller under a box and the cell the box began in
+  was gone, the box reached back from beyond the floor to its edge, and
+  the cells along the edge were selected, which the box was never dragged
+  over. It now selects nothing.
+- **A narrowing is not given the name of a layer made since.** A ground
+  layer that is added takes the first free ID, which may be that of a
+  layer deleted before ([increment 81](0081-layers-a-place-in-the-project-window.md)).
+  Cells narrowed by Ground 2, once that layer was emptied and deleted,
+  were said to be narrowed by whatever layer was made next: "Narrowed to
+  the cells where Lava held Water". A narrowing now stops following its
+  layer once the Map has seen that the layer has left, as the layer's eye
+  and its paint go then. The Map sees it when it next lays itself out. A
+  layer deleted and another made before that, as may happen while the
+  Map's tab is behind another, is taken for the same layer, by the
+  narrowing as by the eye and the paint.
+- **A narrowing names what its layer held as it is now called,** and a
+  ground, a wall or a pickup that has since left the project as it was
+  last called. It was named by the ID floors keep it under: "Ground 1
+  held marsh (unknown)". The card of the layer still says what the cells
+  hold now, in the words the Map has for a cell whose definition is gone.
+- **Tests that now fail with their fault put back.** Nothing noticed
+  another floor, the key of another tool or the key that steps the layer
+  in hand no longer ending a stroke, or another floor no longer ending
+  the move of a thing. Nothing tried a pick for another tab in the middle
+  of a drag, or a question: the one about an earlier resize, which comes
+  when the project has answered where an anchor is used. An edge dragged
+  while another window resizes the floor resizes nothing, and has from
+  before this increment, with no test. The card's test looked only at
+  what a card holds where it was beside the name, so one that was put
+  under the name with room to spare, as when the tag's room was counted
+  twice, passed; it now looks both ways, and gives the layer names made
+  to the width that just leaves the gap and to one point more. And the
+  name a narrowing keeps was read only after the Map had looked at the
+  layers again, which hid whether it was kept at all.
+- **Sentences corrected above.** Placing an NPC does not say "The floor
+  has not loaded yet": it says the like of an NPC that has not arrived,
+  and the comparison is gone. The entry in the list of features said that
+  a box follows the pointer, with nothing of the parts of the window
+  where it ends early; it now says so. And a drag that the map is moved
+  about in the middle of is as it was when the bar is let go only where
+  the button is still held then.
+- **In the code:** `dragging`, `updateGrid` and `endFrame` in
+  `editor/views/mapview/mapview.go`; `updateSelect` in `select.go`;
+  `narrowing`, `narrowedSaid` and `cellsSay` in `cells.go`; `narrowCells`
+  in `cells_edit.go`; `useLayers` in `layers.go`.
+- **Verified by**
+  `TestTheButtonLetGoWhileTheMapIsMovedAboutEndsTheDrag`, for each of the
+  four drags and for the middle button; `TestAStrokeEndsWithItsButton`;
+  `TestAStrokeBrokenOffIsNotCarriedOn`, now also by the key of another
+  tool, the key that steps the layer in hand, another floor and a pick;
+  `TestAnEdgeBrokenOffResizesNothing`, now also by a pick and with a
+  floor that another window resizes; `TestAQuestionEndsTheDragOfAnEdge`;
+  `TestADragBrokenOffSelectsNothing`, now also by a pick, and by another
+  floor for a thing being moved;
+  `TestABoxFollowsThePointerToTheFloorsEdge`, with a floor made smaller
+  under the cell a box began in;
+  `TestANarrowingNamesItsLayerAsItIsNowCalled`, which now makes a layer
+  after the one that left and renames it;
+  `TestANarrowingKeepsTheNameItsLayerHadWhenItLeft`;
+  `TestANarrowingNamesWhatItsLayerHeldAsItIsNowCalled`; and
+  `TestWhatACardHoldsKeepsClearOfItsLayersName`. Each of 61 faults was
+  put back in the code in turn, the 29 of the review before among them,
+  and a test failed with each. Two changes more leave every test
+  passing, since something else lets go as well. The question about an
+  unsaved name comes only with a press of Select's, and lets go of the
+  box or the move of that press itself, before the end of the frame
+  would. And a pick ends a stroke itself as it starts.
+- **Found and left as it is, for its author to say:** a box and a move
+  end where the button is let go. An edge of the floor and a stroke of
+  paint end where the pointer was last seen with the button held, as
+  they did before this increment. In a window the two differ by what the
+  pointer travels in a sixtieth of a second.
+- **Found and left as it is:** Escape, and going to another floor, let go
+  of an anchor whose name is typed and not saved without asking about
+  it, and what was typed is lost. The question about an unsaved name is
+  asked only where a press on the map selects something else. This is so
+  before these increments.
 
 ## Not in this increment
 
