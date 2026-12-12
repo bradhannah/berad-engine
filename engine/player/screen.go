@@ -57,7 +57,7 @@ type Screen struct {
 	tile       int
 	// canvas is the game's screen at one pixel per tile pixel; scale is how
 	// many of the room's pixels each of its pixels takes; sharp is the canvas
-	// enlarged by a whole number, for a scale that is not one.
+	// enlarged by a whole number, for a scale that is not a whole number.
 	canvas *ebiten.Image
 	sharp  *ebiten.Image
 	scale  float64
@@ -115,16 +115,19 @@ func (s *Screen) Draw(room *ebiten.Image, played *game.Game) {
 }
 
 // present draws the canvas as large as the room allows, in the room's own
-// pixels, keeping its shape and centring it. A whole-number scale is drawn
-// as it is; any other is first enlarged by the next whole number with hard
-// edges, then shrunk to fit smoothly, so every pixel stays the same size and
-// only their edges soften.
+// pixels, keeping its shape and centring it. A whole-number scale is
+// enlarged with hard edges and nothing of it is smoothed; any other is
+// first enlarged by the next whole number with hard edges, then shrunk to
+// fit smoothly, so every pixel stays the same size and only their edges
+// soften.
 func (s *Screen) present(room *ebiten.Image, width, height int) {
 	bounds := room.Bounds()
 	s.scale = min(float64(bounds.Dx())/float64(width), float64(bounds.Dy())/float64(height))
-	source, shrink := s.canvas, s.scale
-	if whole := math.Ceil(s.scale); whole != s.scale {
-		size := image.Pt(width*int(whole), height*int(whole))
+	whole, shrink := fitting(s.scale)
+	source, grow := s.canvas, s.scale
+	var place ebiten.DrawImageOptions
+	if shrink != 1 {
+		size := image.Pt(width*whole, height*whole)
 		if s.sharp == nil || s.sharp.Bounds().Size() != size {
 			if s.sharp != nil {
 				s.sharp.Deallocate()
@@ -132,19 +135,32 @@ func (s *Screen) present(room *ebiten.Image, width, height int) {
 			s.sharp = ebiten.NewImage(size.X, size.Y)
 		}
 		var enlarge ebiten.DrawImageOptions
-		enlarge.GeoM.Scale(whole, whole)
+		enlarge.GeoM.Scale(float64(whole), float64(whole))
 		s.sharp.DrawImage(s.canvas, &enlarge)
-		source, shrink = s.sharp, s.scale/whole
+		// Only this shrinking is smooth: the canvas itself is never enlarged
+		// smoothly, which blurred every pixel of it (increment 84).
+		source, grow = s.sharp, shrink
+		place.Filter = ebiten.FilterLinear
 	}
-	var place ebiten.DrawImageOptions
-	place.GeoM.Scale(shrink, shrink)
+	place.GeoM.Scale(grow, grow)
 	s.origin = image.Pt(int(math.Round((float64(bounds.Dx())-float64(width)*s.scale)/half)),
 		int(math.Round((float64(bounds.Dy())-float64(height)*s.scale)/half)))
 	place.GeoM.Translate(float64(s.origin.X), float64(s.origin.Y))
-	if shrink != 1 {
-		place.Filter = ebiten.FilterLinear
-	}
 	room.DrawImage(source, &place)
+}
+
+// fitting is how a canvas reaches a scale: the whole number it is enlarged
+// by with hard edges, and what that is then shrunk by to fit. A whole-number
+// scale is enlarged by itself and shrunk by nothing, which is 1, so no part
+// of it is smoothed; any other is enlarged by the next whole number and
+// shrunk by less than 1.
+func fitting(scale float64) (int, float64) {
+	whole := math.Ceil(scale)
+	if whole == scale {
+		return int(whole), 1
+	}
+
+	return int(whole), scale / whole
 }
 
 // CellAt is where a cell's top-left corner falls on the game's screen, in

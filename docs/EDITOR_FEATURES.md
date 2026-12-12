@@ -1295,7 +1295,11 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   per game, filling the tab while keeping its shape (2026-10-31), with the
   player always centred. NPC cues, ambient sounds placed on the map and a
   zone's own sounds are heard. The player and each NPC show one sprite. See
-  [increment 14](increments/0014-launch.md).
+  [increment 14](increments/0014-launch.md). Where the screen is drawn at
+  a whole number of times its size, as a game's own window is when it
+  opens, every pixel of the game is a block of one colour; at a size in
+  between only the pixels' edges soften
+  ([increment 84](increments/0084-hard-edges-at-a-whole-number-scale.md)).
 - **Agreed (2026-11-21):** Launch's game travels by portals, as a game's own
   window does: the zone left stops, the one entered starts, and the values
   and the clock carry over. A Map's Preview stays in its zone: stepping onto

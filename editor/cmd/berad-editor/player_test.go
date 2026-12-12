@@ -2,12 +2,16 @@ package main_test
 
 import (
 	"encoding/json"
+	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/play"
 	"github.com/bradhannah/berad-engine/engine/player"
 )
@@ -30,7 +34,10 @@ func buildPlayer(t *testing.T) string {
 // window of its own (increment 62): the walk TestLaunchPlaysTheSample takes
 // in the Play tab. The walls show brick, the player and the clerk their
 // figures, the tune and the hum play and the clerk rings the chime; the
-// player walks to the stairs and up them. Playing changes no file.
+// player walks to the stairs and up them. Playing changes no file. The
+// window opens at a whole number of times the game's screen, and upstairs,
+// where nobody speaks, it shows every pixel of the game as a block of one
+// colour, with hard edges (increment 84).
 func TestPlayerPlaysTheSampleFromItsFolder(t *testing.T) {
 	requireGUI(t)
 	project := filepath.Join(t.TempDir(), "project")
@@ -76,10 +83,63 @@ func TestPlayerPlaysTheSampleFromItsFolder(t *testing.T) {
 	if got := countColor(t, upstairs, brick, 0); got*4 >= bricks {
 		t.Fatalf("upstairs, family B's walls have no sprite, only the hero is that grey: %d pixels", got)
 	}
+	// What is said is drawn over the game's screen in the window's own
+	// pixels, so the picture with the clerk's and the customer's words in it
+	// is not looked at here.
+	width, height := game.DefaultColumns*art.DefaultTileSize, game.DefaultRows*art.DefaultTileSize
+	if soft, times := softPixels(t, upstairs, width, height); soft != 0 {
+		t.Fatalf("the window opens at %d times the game's screen and keeps every pixel's hard edges: upstairs, where nobody speaks, %d of the game's pixels are not one colour",
+			times, soft)
+	}
 	if after := folderFiles(t, project); !sameFiles(before, after) {
 		t.Fatalf("playing changes no file of the project:\nbefore %v\nafter  %v", before, after)
 	}
 	t.Logf("screenshots: %s %s", started, upstairs)
+}
+
+// softPixels counts the game's pixels that a screenshot of its window does
+// not show as a block of one colour, and says how many of the screen's
+// pixels across each of them takes. The window has to be a whole number of
+// times the game's screen, as it is when it opens.
+func softPixels(t *testing.T, path string, width, height int) (int, int) {
+	t.Helper()
+	file, err := os.Open(path) //nolint:gosec // The test's own screenshot.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close() //nolint:errcheck // Read only.
+	shot, err := png.Decode(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounds := shot.Bounds()
+	times := bounds.Dx() / width
+	if times < 1 || bounds.Dx() != width*times || bounds.Dy() != height*times {
+		t.Fatalf("the window is a whole number of times the game's screen of %d by %d: it is %d by %d", width, height, bounds.Dx(), bounds.Dy())
+	}
+	soft := 0
+	for row := range height {
+		for col := range width {
+			block := image.Rect(0, 0, times, times).Add(bounds.Min).Add(image.Pt(col*times, row*times))
+			if !oneColor(shot, block) {
+				soft++
+			}
+		}
+	}
+	return soft, times
+}
+
+// oneColor says whether every pixel of a part of a picture is the same.
+func oneColor(picture image.Image, part image.Rectangle) bool {
+	first := color.RGBAModel.Convert(picture.At(part.Min.X, part.Min.Y))
+	for y := part.Min.Y; y < part.Max.Y; y++ {
+		for x := part.Min.X; x < part.Max.X; x++ {
+			if color.RGBAModel.Convert(picture.At(x, y)) != first {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // folderFiles lists every file under a folder with its size and when it was
