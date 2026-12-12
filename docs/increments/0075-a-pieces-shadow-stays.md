@@ -84,8 +84,9 @@ Not in a pull request yet.
   and finds nothing past it, with the other half still showing the shadow
   in its screenshot; a box painted above the shadow is painted, counted as
   15 pixels past it, and marked in red. `TestAWallsFourPieces` passes
-  unchanged. The whole real-window suite has not been run: at its author's
-  word it waits until he has tried this.
+  unchanged. The whole real-window suite waited for its author's word, and
+  was run on 2026-12-07 on `87e468f`, which holds increments 75 to 83: all
+  99 walks pass, with none skipped.
 
 ## Changed after its author tried it
 

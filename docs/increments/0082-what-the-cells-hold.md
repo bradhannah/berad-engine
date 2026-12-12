@@ -301,7 +301,8 @@ Not in a pull request yet.
   holds five walls: Select walls selects them, and a family clicked on
   the left changes those five and no other. The saved floor holds the
   water on Ground 2 over grass on Ground 1. The whole real-window suite
-  has not been run: it waits for its author's word.
+  waited for its author's word, and was run on 2026-12-07 on `87e468f`,
+  which holds increments 75 to 83: all 99 walks pass, with none skipped.
 
 ## Put right after a review of the build
 

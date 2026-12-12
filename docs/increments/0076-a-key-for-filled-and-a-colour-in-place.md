@@ -68,8 +68,9 @@ Not in a pull request yet.
   `TestAPiecesShadowStaysInAWindow` fills the Rectangle with F, and
   `TestPaletteEditorEditsAPalette` adds a colour at a ramp's end and finds
   it in the saved palette. `TestPixelEditorDrawsShapes` passes unchanged.
-  The whole real-window suite has not been run: at its author's word it
-  waits until he has tried this.
+  The whole real-window suite waited for its author's word, and was run on
+  2026-12-07 on `87e468f`, which holds increments 75 to 83: all 99 walks
+  pass, with none skipped.
 
 ## Changed after its author tried it
 

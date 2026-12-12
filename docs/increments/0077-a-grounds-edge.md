@@ -187,8 +187,9 @@ Not in a pull request yet.
   One run of `make check` while building printed a failure in a package
   whose name was not kept; it did not come back in the next runs, nor in
   three runs of every test of both modules with the race detector and no
-  cached results. It is not explained. The whole real-window suite has not
-  been run: it waits for its author's word.
+  cached results. It is not explained. The whole real-window suite waited
+  for its author's word, and was run on 2026-12-07 on `87e468f`, which
+  holds increments 75 to 83: all 99 walks pass, with none skipped.
 
 ## Changed after its author tried it
 
@@ -235,8 +236,8 @@ above, these hold.
   whole, with its banks and the grass and the road under them. No kept walk
   draws a ground shown by a wall's pieces, since the editor can no longer
   make one. `make check` passes, and so do the nine real-window walks
-  named under Checks, run again. The whole real-window suite still waits
-  for its author's word.
+  named under Checks, run again. The whole real-window suite still waited
+  for its author's word then: its result is under Checks, above.
 
 He tried that the same day, with his pond beside a road, and sent two
 pictures of a launched game, one with a wall on the road beside the pond
@@ -277,7 +278,8 @@ as more of the same ground. Changed the same day, for him to try.
   under it. `make check` passes, and so do the nine real-window walks named
   under Checks, run again: the pond of `TestAGroundsEdgeInAWindow` still
   runs up to the building's wall, which shows the water behind it on that
-  side. The whole real-window suite still waits for its author's word.
+  side. The whole real-window suite still waited for its author's word
+  then: its result is under Checks, above.
 
 ## Not in this increment
 

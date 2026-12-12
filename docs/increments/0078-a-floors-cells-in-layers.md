@@ -226,7 +226,8 @@ Not in a pull request yet.
   of sending a recording that this increment does not touch, on its
   deadline; it passed three times alone and in the next whole run. This may
   be the failure increment 77 could not name. The whole real-window suite
-  has not been run: it waits for its author's word.
+  waited for its author's word, and was run on 2026-12-07 on `87e468f`,
+  which holds increments 75 to 83: all 99 walks pass, with none skipped.
 
 ## Put right after a review of the build
 

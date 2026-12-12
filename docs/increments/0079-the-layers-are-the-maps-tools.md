@@ -200,8 +200,9 @@ Not in a pull request yet.
   editor and the World state, which this increment does not touch: each
   found the status bar back at Ready where it expected a message, while
   the machine was busy with other work. Both passed alone and in the three
-  whole runs after. The whole real-window suite has not been run: it waits
-  for its author's word.
+  whole runs after. The whole real-window suite waited for its author's
+  word, and was run on 2026-12-07 on `87e468f`, which holds increments 75
+  to 83: all 99 walks pass, with none skipped.
 
 ## Put right after a review of the build
 

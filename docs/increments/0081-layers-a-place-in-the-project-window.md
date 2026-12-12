@@ -180,7 +180,9 @@ Not in a pull request yet.
   as it was, and Move up puts it back above Ground 2. Edit layers… in the Map
   brings the place forward. The saved list holds the five layers in that
   order, and the floor's cells are on the new layer's ID. The whole
-  real-window suite has not been run: it waits for its author's word.
+  real-window suite waited for its author's word, and was run on 2026-12-07
+  on `87e468f`, which holds increments 75 to 83: all 99 walks pass, with
+  none skipped.
 
 ## Put right after a review of the build
 

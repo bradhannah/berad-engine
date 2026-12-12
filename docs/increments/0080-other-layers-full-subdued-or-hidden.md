@@ -169,7 +169,9 @@ Not in a pull request yet.
   the grass again, the Map is hidden as it was set when the Preview
   stops, and a launched game shows the grass. The walks that take a layer
   in hand by a click pass with the line it now says. The whole real-window
-  suite has not been run: it waits for its author's word.
+  suite waited for its author's word, and was run on 2026-12-07 on
+  `87e468f`, which holds increments 75 to 83: all 99 walks pass, with none
+  skipped.
 
 ## Put right after a review of the build
 
