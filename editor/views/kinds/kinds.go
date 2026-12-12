@@ -13,9 +13,11 @@ import (
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -57,10 +59,33 @@ func Documents(docs frame.Docs) []ids.ULID {
 func Arrived(docs frame.Docs) bool { return len(All(docs)) == len(entries(docs)) }
 
 // Watched lists the documents a view subscribes to so as to read floors by
-// the project's definitions: each definition, and the order they are
-// listed in.
+// the project's definitions and its layers: each definition, the order they
+// are listed in, and the list of layers.
 func Watched(docs frame.Docs) []ids.ULID {
-	return append(Documents(docs), definition.OrderID())
+	return append(Documents(docs), definition.OrderID(), floor.LayersID())
+}
+
+// Layers returns the project's layers (increment 78), or the layers every
+// project starts with until its own have arrived.
+func Layers(docs frame.Docs) floor.Layers {
+	layers, _ := LayersHeld(docs)
+
+	return layers
+}
+
+// LayersHeld returns the project's layers and whether the window holds
+// them: until they have arrived, and while they cannot be read, it gives
+// the layers every project starts with and says so, so a view can keep
+// the list it had.
+func LayersHeld(docs frame.Docs) (floor.Layers, bool) {
+	layers, arrived := floor.StartingLayers(), false
+	docs.View(floor.LayersID(), func(document client.Document) {
+		if held, ok := document.Model.(*tilefloor.LayersDocument); ok {
+			layers, arrived = held.Layers, true
+		}
+	})
+
+	return layers, arrived
 }
 
 // order returns the place each definition has in the order its author
@@ -158,6 +183,10 @@ func Blank(docs frame.Docs) art.Blank {
 // holds them (increment 73): how many of the four, and how many of the
 // other twelve by hand.
 func PiecesLine(sprite art.Sprite, empty art.Blank) string {
+	if sprite.Arrange == art.ArrangeGroundPieces {
+		// A ground's pieces are its five, none by hand (increment 77).
+		return strconv.Itoa(sprite.GroundPiecesDrawn(empty)) + " of the five drawn"
+	}
 	four, byHand := sprite.PiecesDrawn(empty)
 	line := strconv.Itoa(four) + " of the four drawn"
 	if byHand > 0 {

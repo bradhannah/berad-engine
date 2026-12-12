@@ -54,5 +54,6 @@ func (s *State) fitLists() {
 			list.Rect = list.Rect.Add(image.Pt(0, before-s.lists.Offset))
 		}
 		s.shiftKindParts(image.Pt(0, before-s.lists.Offset))
+		s.shiftLayers(image.Pt(0, before-s.lists.Offset))
 	}
 }

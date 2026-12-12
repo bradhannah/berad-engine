@@ -80,7 +80,10 @@ under consideration), **open** (undecided).
   or changes what it does. Built for the Map's left panel, the Project
   window's list, filters and inspector, the Map's inspector, the Workflow's
   palette and the window and status bars; the other views' inspectors wait.
-  See [increment 66](increments/0066-a-calmer-editor.md).
+  See [increment 66](increments/0066-a-calmer-editor.md). (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  Map's three tools are under one heading, and the project's layers are
+  listed under them.)
 - **Agreed (2026-11-11):** **a history that can be read.** Every change is a
   sentence saying what kind of change, to what, and where it went. The
   first is what Cmd+Z will undo, and Undo answers with it in place of
@@ -101,6 +104,10 @@ under consideration), **open** (undecided).
   Buttons, choices and pick
   on map still apply at once and can be undone. Selecting something else or
   closing a tab with unsaved changes asks: Save, Don't save or Cancel.
+  (Since [increment 83](increments/0083-a-typed-name-is-asked-about.md), in a
+  Map so does whatever else lets go of an anchor whose name is typed and
+  not saved: Escape, another floor, another tab asking the Map to show
+  something, and the stairs a Preview takes.)
 - **Agreed (2026-11-13):** **keys in a field do only what the field shows.**
   Esc leaves the field and keeps what was typed, waiting for Save, as a
   click elsewhere does; throwing typing away is Revert's. Cmd+Z in a field
@@ -112,7 +119,11 @@ under consideration), **open** (undecided).
   takes keys only once its field is clicked, and Esc or a click outside
   closes it. (Rejected: Esc asking Save, Don't save or Cancel; Esc
   dropping the typing for Cmd+Z to bring back; Tab wrapping round; keys
-  following the pointer; a modal clock.)
+  following the pointer; a modal clock.) (Esc in a field is still so. In
+  a Map the Escape after it, pressed with the keyboard off the field,
+  selects nothing, and since
+  [increment 83](increments/0083-a-typed-name-is-asked-about.md) asks about an
+  anchor's typed name first.)
 - **Agreed (2026-11-13):** **the files are shared,** with git, agents and
   the author's own hands, and the editor never overwrites what it has not
   seen. Before writing a document it checks the file is as it read it. A
@@ -286,6 +297,10 @@ under consideration), **open** (undecided).
   made in the folder in hand; Home and a search's matches offer everything
   New ▾ makes; World state and Settings offer nothing. New ▾ is unchanged.
   See [increment 74](increments/0074-a-right-click-for-the-place.md).
+  (Changed in
+  [increment 81](increments/0081-layers-a-place-in-the-project-window.md):
+  Layers, the place added there, offers nothing either, on a row or below
+  the rows.)
 
 ## Maps and tiles
 
@@ -316,7 +331,10 @@ under consideration), **open** (undecided).
   doorway is a cell), not cell edges.
 - **Agreed:** a cell has its **ground** and at most **one thing on top** (a
   wall, a door, stairs or a pickup stand-in). Objects and placements come
-  later.
+  later. (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): a cell
+  holds a ground on each ground layer, what stands on it, and a pickup,
+  each apart.)
 - **Agreed (2026-11-29):** **behind a wall, each quarter of its cell shows
   the ground of the cell beside it**: the open cell above or below that
   quarter; failing that, the one beside it; failing that, the one at its
@@ -324,7 +342,9 @@ under consideration), **open** (undecided).
   outside's ground on their outer half and the room's floor on their inner
   half, and a wall with clear pixels never puts grass indoors. Its author
   raised it: "you could have grass indoors", and asked for "a quadrant
-  notion". A door keeps its own ground. The Map and a game draw it from one
+  notion". A door keeps its own ground. (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): a door is
+  drawn by quarter as a wall is.) The Map and a game draw it from one
   plan. (Rejected: walls that must fill their cell, which any wall can
   still do by having no clear pixels; and a wall told which side of its
   cell it favours.) See
@@ -388,7 +408,11 @@ under consideration), **open** (undecided).
   first nine of the list. The inspector says what is in hand: its name,
   what it does and its sprite. Walls, and doors, stairs and pickups, have
   the same list under their own tools. See
-  [increment 72](increments/0072-definitions-in-the-map.md).
+  [increment 72](increments/0072-definitions-in-the-map.md). (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  list is of what the layer in hand is painted with, and Alt-click takes
+  what a cell holds on its top layer that holds something, with that
+  layer.)
 - **Agreed (2026-11-29):** **a wall is drawn as four pieces.** Of five
   ideas drawn for walls its author chose "2 and 4 yes": the ground behind a
   wall, and this. The four are Alone, Straight across, Straight down and
@@ -404,6 +428,177 @@ under consideration), **open** (undecided).
   wall's inspector counts the pieces drawn, with Open its pieces. Mirrored
   pieces, walls set to one side of their cell and a check of the cuts are
   left out. See [increment 73](increments/0073-a-walls-four-pieces.md).
+- **Agreed (2026-12-06):** **a piece's shadow stays.** Its author asked:
+  "don't get rid of the shadow tiles we use as guides when drawing walls
+  once a wall has a pixel drawn, keep it visible on non assigned tiles,
+  also find a way to make it more visually obvious when we are past the
+  shadow (went too far)". The shadow is the pale shape behind a piece in
+  the Pixel editor: a middle half the tile across with an arm to each side
+  the piece joins. It is drawn under the piece's own pixels, so it shows
+  wherever nothing is painted. A pixel painted outside it is past the
+  shadow: outlined in red with the shadow's edge, counted under the canvas
+  and marked on the piece's card. It is painted all the same; the shadow
+  is a guide. Shadow, in the toolbar, puts it away. How it is marked was
+  chosen while building, for its author to check. See
+  [increment 75](increments/0075-a-pieces-shadow-stays.md).
+- **Agreed (2026-12-06):** **a ground's edge.** Its author asked: "water
+  needs to have angles like walls", imagining "something underneath it for
+  the parts that don't take the whole tile", for "a fountain, or a stream
+  or river". Shown his own pond three ways, he chose the rule for areas:
+  "Yes, build it". A ground is drawn as five pieces, set as Ground pieces
+  in the Pixel editor: the wall's four, named by which of its sides have
+  more of the same ground, and Middle, with more of it all round. Each
+  quarter of a cell comes from the one of the five that fits the neighbour
+  above or below it, the one beside it and the one at its corner. Where a
+  piece is clear, the ground of the cell beside shows under it. The
+  floor's edge counts as more of the same ground, so water runs off a map.
+  Beside a wall a ground goes by the ground that shows behind the wall: it
+  keeps its edge where another ground shows there, and runs up to the wall
+  where its own does. Until Middle is drawn a map shows the middle of Cross
+  there, so a lake is whole from the four; and a ground shown by a wall's
+  pieces, as a project made before may hold, is read as a ground's. These
+  three were changed the same day, after he ran it and said: "I just ran
+  it but water still looks wrong", and then: "Close - looks like when next
+  to a wall it is incorrect". The Map, a Preview and a game draw it alike. A
+  wall's pieces are kept to walls and a ground's to grounds, in the Pixel
+  editor as in the Project window. What counts as more of the same, what
+  shows under, the shadows and the changes between a wall's pieces and a
+  ground's were chosen while building, for its author to check. See
+  [increment 77](increments/0077-a-grounds-edge.md). (Changed in
+  [increment 78](increments/0078-a-floors-cells-in-layers.md): nothing is
+  worked out under an edge; what shows there is what is painted on the
+  layer below.)
+- **Agreed (2026-12-06):** **a floor's cells are in layers, and a project
+  has one list of them.** Its author's pond showed the road under its bank:
+  "I want grass underneath - BUT if I put grass down then it gets rid of
+  the water", and his room's floor showed outside its door: "the floor tile
+  is bleeding into the outside - this is incorrect too". He asked to "stop
+  inferring when possible and give control - except where we have inside
+  and outside like on walls". A cell holds a ground on each ground layer,
+  what stands on it, and a pickup, each apart. A project starts with
+  Things, Walls and doors, Ground 2 and Ground 1, top first, the same on
+  every floor: "I would think universal right". Grounds are drawn lowest
+  first, so water on Ground 2 lies over grass on Ground 1, and under an
+  edge with nothing painted below it nothing shows: he chose "Nothing" over
+  working it out. Walking goes by the highest ground a cell holds. A pickup
+  is on the layer of things, so it can lie in a doorway. Behind a wall the
+  ground is still worked out, and a door now follows the same rule, so a
+  room's floor stops at its door. The Map, a Preview and a game draw it
+  alike. A floor saved before is read as it was and its pickups are moved
+  when the project opens; edits an editor from before left unsaved are
+  replayed as that editor meant them. The starting four, the IDs, the
+  saved format, the limits and what the Map's tools do until the layers
+  replace them were chosen while building, for its author to check. See
+  [increment 78](increments/0078-a-floors-cells-in-layers.md).
+- **Agreed (2026-12-06):** **the layers are the Map's tools.** Shown five
+  ways to lay layers out, its author said "I see more of a riff of 2 and
+  3.. A list top to bottom, but easily accessible." and "I do want
+  painting of the layers to still be easy."; of a second pass he chose its
+  first sample: "Yes, go with A". Under Select, Erase and Resize floor the
+  left panel lists the project's layers, top first, each with the paint it
+  last had. A click takes a layer in hand and it is the brush: a drag
+  paints on that layer alone, with its own paint, and Erase rubs out that
+  layer alone. [ and ] step down and up the list. Under the layers is what
+  the layer in hand is painted with: a ground layer's grounds; the walls,
+  doors and stairs of Walls and doors; the pickups, the anchor and the
+  NPCs of Things. The Ground, Walls, Doors, Anchors and NPC tools are
+  gone, with their keys G, W, O, A and N. Alt-click takes what a cell
+  holds on its top layer that holds something, with that layer. The status
+  bar, a stroke's sentence and the lines under the pointer name layers.
+  How the layer in hand looks, what [ and ] do at the ends and to the tool
+  in hand, the heading over two lines in a narrow panel, the order of
+  Things' list and the sentences were chosen while building, for its
+  author to check. See
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md).
+  (Changed in
+  [increment 80](increments/0080-other-layers-full-subdued-or-hidden.md):
+  a layer taken in hand by a click says so in the status bar, as [ and ]
+  did.)
+- **Agreed (2026-12-06):** **the Map can draw the other layers pale, or
+  leave them out.** Asked for by its author: "could we have a layer filter
+  in map mode where it subdues or hides the unselected layers? then it
+  would be easier to see what is where". At the head of the list of
+  layers, under OTHER LAYERS, a switch has three settings, and H steps
+  them: Full draws every layer as a game shows it; Subdued draws the layer
+  in hand at full strength and the others pale; Hidden draws the layer in
+  hand alone. An eye at the left of each row hides that one layer,
+  whatever the switch says. Things covers pickups, NPCs, anchors, sounds,
+  portals and the player's start. Both are the Map's alone: a Preview and
+  a game always show every layer, and neither is kept between sessions.
+  While the Map is not showing every layer in full the status bar says so.
+  A layer that is not drawn is not there to act on: nothing on it is
+  selected, taken by Alt-click, or added or removed from the right-click
+  menu, and the layer in hand is not painted on while its eye is shut; a
+  subdued layer is acted on as a full one is. How pale Subdued is, what
+  each press says, what a hidden layer leaves in the right-click menu,
+  that what is selected stays selected, and that a ground is still drawn
+  as it shows behind a hidden wall were chosen while building, for its
+  author to check. See
+  [increment 80](increments/0080-other-layers-full-subdued-or-hidden.md).
+- **Agreed (2026-12-06):** **the project's layers are set in Layers, a
+  place in the Project window.** Its author asked "for A, where do we
+  define where the Layers", and of whether they are the project's or a
+  zone's: "I would think universal right". Layers is beside Settings. It
+  lists the layers top first, each with what it holds and how much is on
+  it across every floor, as "Holds grounds · 12 cells on 1 floor". The
+  layer selected has its name in the inspector, which waits for Save;
+  Move up and Move down, which put a ground layer among the grounds at
+  once; and Delete layer. + Ground layer adds one above the ground layer
+  selected. Only ground layers are added, moved and deleted: Things and
+  Walls and doors keep their places above the grounds, and any layer can
+  be renamed. Delete layer is always offered and says why it does
+  nothing: a layer a floor holds something on is cleared first, and every
+  project keeps Things, Walls and doors and its first ground layer. Each
+  change sets the whole list as one step of undo, on every floor at once,
+  and an undo or a redo that would take out a layer in use is refused
+  too, as is a stroke, an undo or a redo that would put cells on a layer
+  that is gone. A change made from a list another window has since
+  changed is refused, and says so. Edit
+  layers… under the Map's list opens the place with the layer in hand
+  selected, and an open Map follows the list as it changes. That Layers
+  is a place of its own, where + Ground layer is and what it calls the
+  layer, what a row and each press say, how often the counts are asked,
+  and that a row has no right-click menu were chosen while building, for
+  its author to check. See
+  [increment 81](increments/0081-layers-a-place-in-the-project-window.md).
+  (Changed in [increment 82](increments/0082-what-the-cells-hold.md):
+  what a layer holds is cleared, or moved to another layer, from a
+  Map's cards, and Delete layer says so.)
+- **Agreed (2026-12-06):** **cells are selected, and the inspector says
+  what each layer holds in them.** Its author's pond had lost the grass
+  under its bank: "I want grass underneath - BUT if I put grass down then
+  it gets rid of the water"; and shown a drawing of this, he chose "Yes,
+  after A". With Select, a click on a cell with nothing to select, or a
+  box dragged from one, selects cells; a click on a thing still selects
+  the thing. The inspector then has a card for each of the project's
+  layers, top first, that says what the layer holds in the cells: "Water
+  in 12", "nothing". A card's buttons act on its layer in those cells
+  alone, at once, each as one step of undo: Fill… paints it with one of
+  the layer's paints, Clear rubs it out, and Move to… lifts a ground
+  layer's cells onto another ground layer, refused where that one already
+  holds something in them. Select those narrows the cells to the ones a
+  layer holds something in, by kind where it holds several; on Walls and
+  doors the button is Select walls, which selects the walls among the
+  cells so that a family clicked on the left changes them. A click on a
+  layer's name on its card takes the layer in hand. Cells are never
+  selected together with a thing or with walls, and stay selected while
+  tools and layers are taken in hand. A hidden layer's card still counts,
+  and its buttons say how to show it. That Select those narrows by kind,
+  Select walls, Fill… on every card, the limit of 65,536 cells, what a
+  card and each press say, and that the drawing's note about Alt-click is
+  left out were chosen while building, for its author to check. A box
+  follows the pointer and stops at the floor's edge; over the bar of
+  tabs, the inspector's heading and foot and the strip of a folded
+  inspector, which keep the pointer for themselves, and once a key has
+  brought another tab or quick open in front of the Map, it is selected
+  there and then as it was. What is being dragged with a tool, a
+  box, a move, a stroke of paint or an edge of the floor, ends when the
+  button is let go, also while the map is being moved about, and is let
+  go where it is broken off before that, by the key of a tool, another
+  floor, a menu, the sheet of keys, a question, a pick for another tab or
+  the start of a preview, and a box or a move by Escape too: it then
+  selects nothing, moves nothing, paints no further and resizes nothing.
+  See [increment 82](increments/0082-what-the-cells-hold.md).
 - **Agreed:** a Map opens a **zone** and shows one floor at a time, with
   the **floor below shown faintly** (it can be turned off). All views of a zone
   share one undo list.
@@ -424,12 +619,40 @@ under consideration), **open** (undecided).
   with Select never adds or changes anything. Its author's reason: "an
   anchor should not be configured entirely with right click menu - it
   should have an inspector after I selected it". See [increment
-  65](increments/0065-select-then-inspect.md).
+  65](increments/0065-select-then-inspect.md). (Changed in
+  [increment 82](increments/0082-what-the-cells-hold.md): a click on a
+  cell with nothing to select, or a box dragged from one, selects
+  cells, and the walls in a box are selected from the card of Walls and
+  doors.)
+- **Agreed (2026-12-07):** **an anchor's name that is typed and not saved
+  is asked about before the anchor is let go of,** whatever lets go of
+  it. A press on the map, a choice from a cell's menu and the closing of
+  the tab asked already: `Save changes to “Desk”?`, with Save, Don't save
+  and Cancel. Escape, Page Up, Page Down, a click in the list of floors,
+  another tab asking the Map to show an NPC or an anchor (Show on map in
+  the Project window, Open on a portal) and the stairs a Preview takes
+  now ask the same, where the name was lost with no question. Save and
+  Don't save carry on with what was pressed. Cancel changes nothing: the
+  same floor, the anchor selected, alone, with its name as typed. At a
+  Preview's stairs the Preview waits under the question, and after
+  Cancel it runs on with the player out of sight until its author goes
+  to their floor. (Rejected: the key or click doing nothing while the
+  name is unsaved, with the status bar saying why.) A line in History
+  and Back still keep what is selected in a tab that has something
+  waiting for Save, and say so. In the same increment, what is painted
+  after an undo or a redo in the middle of a stroke counts its own cells
+  in its line of History, and Backspace on a thing held in the middle of
+  a move removes it and moves nothing. See
+  [increment 83](increments/0083-a-typed-name-is-asked-about.md).
 - **Agreed (2026-11-21):** the **right-click menu on a cell adds and
   removes only**; how a thing is set is in the inspector. The **Anchors and
   Place NPC tools only add**, and say so on a cell that already has one.
   This replaces the menu's Rename anchor, Select NPC, Open behaviour,
   Select walls, and its items that changed or moved a sound or a portal.
+  (Changed in
+  [increment 79](increments/0079-the-layers-are-the-maps-tools.md): the
+  two tools are the anchor and an NPC in hand on the layer of things; they
+  still only add.)
 - **Agreed:** the **zone origin**, cell 0,0, is fixed and shown on the map, and
   every floor of a zone shares it, so stairs line up. Floors grow or shrink on
   any side without moving what is already placed; cells left of or above the
@@ -520,6 +743,13 @@ under consideration), **open** (undecided).
   left out and counted. Select, thicker lines and a shape drawn from its
   middle are not built. See
   [increment 69](increments/0069-shapes-and-a-tool-rail.md).
+- **Agreed (2026-12-06):** **a key switches a tool's choice of two.** Its
+  author asked that "for rectange their should be a hotkey to change
+  between fill and outline". F switches the tool in hand to the other of
+  its two: a rectangle or an ellipse between outline and filled, the Eraser
+  between a pixel and a box. The key, and that it serves the Ellipse and
+  the Eraser too, were chosen while building, for its author to check. See
+  [increment 76](increments/0076-a-key-for-filled-and-a-colour-in-place.md).
 - **Agreed (2026-10-25):** art is drawn only in the built-in pixel editor.
   Nothing is imported from, or round-tripped with, other tools such as
   Aseprite. (Changed on 2026-11-01: art may be **imported one way**, such
@@ -632,6 +862,17 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
 - **Agreed (2026-10-30):** a colour is chosen with a colour picker as well as
   by its hex value; the editor draws the picker, so it is the same on every
   system.
+- **Agreed (2026-12-06):** **a colour is added one at a time, in place.**
+  Its author said: "In palette - I don't see a clear way to add simple
+  colours one by one". A square with a plus follows each ramp's last
+  colour; pressed, it adds one colour at the ramp's end, a mid grey, and
+  chooses it, to be set in the inspector. Where it is and what it adds
+  were chosen while building, for its author to check. See
+  [increment 76](increments/0076-a-key-for-filled-and-a-colour-in-place.md).
+- **Candidate:** **VGA colours to choose from** when adding to a palette.
+  Its author asked on 2026-12-06 for "helping to select VGA colours as well
+  to add to palette". Which colours, and where they are offered, are not
+  settled.
 
 ### Drawing
 

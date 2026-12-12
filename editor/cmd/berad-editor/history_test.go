@@ -21,9 +21,9 @@ func TestUndoSaysWhatItTookBack(t *testing.T) {
 	)
 	mapScript := script(
 		must("state:loaded", 600), wait(30), keys("3"), drag("cell:4,8", "cell:5,8"), wait(10),
-		must("state:hand:Ground floor · Ground · Road · cell 5, 8: Road", 60),
-		must("state:said:Painted 2 cells of Road on Ground floor", 120), keys("Cmd+Z"),
-		must("state:said:Undid: Painted 2 cells of Road on Ground floor", 120),
+		must("state:hand:Ground floor · Ground 1 · Road · cell 5, 8: Road", 60),
+		must("state:said:Painted 2 cells of Road on Ground 1 of Ground floor", 120), keys("Cmd+Z"),
+		must("state:said:Undid: Painted 2 cells of Road on Ground 1 of Ground floor", 120),
 		click("ui:history"), must("state:history-open", 60), step{Repeat: 2, Screenshot: shot, Front: false},
 		keys("Escape"), wait(5), keys("Cmd+W"), wait(30),
 	)

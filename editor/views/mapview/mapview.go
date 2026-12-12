@@ -43,11 +43,13 @@ const (
 	// tool paints with is one chip to a line at this width, and two once
 	// the panel is dragged wide enough for the longest name (increment 66).
 	PanelWidth = 190
-	// toolRows is the tools and the headings of their four groups.
-	toolRows     = 12
+	// toolRows is the three tools and their heading.
+	toolRows     = 4
 	floorRows    = 5
 	panelGap     = 10
 	headingSpace = 22
+	// headingLine is the pitch of a heading that runs over two lines.
+	headingLine = 14
 	// floorsHeading heads the list of the zone's floors.
 	floorsHeading = "FLOORS (TOP FIRST)"
 	// numberedTiles have a number key; anchorRows of details sit between
@@ -59,16 +61,13 @@ const (
 // Tool is what dragging on the map does.
 type Tool string
 
-// Tools.
+// Tools. ToolPaint is a layer in hand (increment 79): it is not listed with
+// the tools, since the layer's own row is what shows it.
 const (
-	ToolGround  Tool = "ground"
-	ToolWalls   Tool = "walls"
-	ToolObjects Tool = "objects"
-	ToolErase   Tool = "erase"
-	ToolAnchor  Tool = "anchor"
-	ToolNPC     Tool = "npc"
-	ToolSelect  Tool = "select"
-	ToolResize  Tool = "resize"
+	ToolSelect Tool = "select"
+	ToolPaint  Tool = "paint"
+	ToolErase  Tool = "erase"
+	ToolResize Tool = "resize"
 )
 
 // toolInfo is a tool: its name in the status bar and the inspector, its key
@@ -84,32 +83,24 @@ type toolInfo struct {
 	icon  ui.Icon
 }
 
-// The tools' groups, by job.
+// The tools' one group, and the prefix of its heading row in the tool list.
 const (
-	groupSelect = "SELECT"
-	groupPaint  = "PAINT"
-	groupAdd    = "ADD"
-	groupFloor  = "FLOOR"
-	// toolGroup prefixes a group's heading row in the tool list.
-	toolGroup = "tool-group:"
+	groupTools = "TOOLS"
+	toolGroup  = "tool-group:"
+	// selectHelp says what Select does: cells first, since most of a floor
+	// is cells with nothing on them to select (increment 82).
+	selectHelp = "Click a cell, or drag a box round several, to see what each layer holds there. " +
+		"Click a thing to select it; drag it to move it. A wall selects its run."
 )
 
+// tools lists the Map's tools. The layers under them do the painting.
 func tools() []toolInfo {
 	return []toolInfo{
 		{
-			ToolSelect, "Select", "S", "Click a thing to select it; drag it to move it. A wall selects its run.",
-			groupSelect, "Select", ui.IconSelect,
+			ToolSelect, "Select", "S", selectHelp, groupTools, "Select", ui.IconSelect,
 		},
-		{ToolGround, "Ground", "G", "Drag to paint the ground.", groupPaint, "Ground", ui.IconGround},
-		{ToolWalls, "Walls", "W", "Drag to draw walls in the current family.", groupPaint, "Walls", ui.IconWalls},
-		{
-			ToolObjects, "Doors, stairs, pickups", "O", "Drag to place a door, stairs or a pickup.",
-			groupPaint, "Doors, stairs, pickups", ui.IconDoor,
-		},
-		{ToolErase, "Erase", "E", "Drag to clear what sits on the ground.", groupPaint, "Erase", ui.IconErase},
-		{ToolAnchor, "Anchors", "A", "Click to add an anchor, a place NPCs go to.", groupAdd, "Anchor", ui.IconPlace},
-		{ToolNPC, "Place NPC", "N", "Click to place the NPC chosen on the left.", groupAdd, "NPC", ui.IconNPC},
-		{ToolResize, "Resize floor", "R", "Drag an edge or corner of the floor.", groupFloor, "Resize floor", ui.IconResize},
+		{ToolErase, "Erase", "E", "Drag to rub out the layer in hand.", groupTools, "Erase", ui.IconErase},
+		{ToolResize, "Resize floor", "R", "Drag an edge or corner of the floor.", groupTools, "Resize floor", ui.IconResize},
 	}
 }
 
@@ -131,15 +122,19 @@ func toolListRows() []ui.Row {
 	return rows
 }
 
-// useKinds takes the project's definitions from the window's documents and
-// gives them to the zone's floors, which are then read by them: what is a
-// wall, what walls join, where stairs lead.
+// useKinds takes the project's definitions and its layers from the window's
+// documents and gives them to the zone's floors, which are then read by
+// them: what is a wall, what walls join, where stairs lead, and which
+// ground lies over which.
 func (s *State) useKinds(docs frame.Docs) {
 	s.kinds = kinds.Of(docs)
+	s.useLayers(docs)
+	grounds := s.layers.Grounds()
 	for _, floorID := range s.floors {
 		docs.View(floorID, func(document client.Document) {
 			if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
 				floorDoc.Floor.Use(s.kinds)
+				floorDoc.Floor.UseLayers(grounds)
 			}
 		})
 	}
@@ -203,8 +198,32 @@ type State struct {
 	// yet: while any is on its way a preview's world waits (increment 63).
 	arriving map[ids.ULID]bool
 	tool     Tool
-	tile     map[Tool]string
-	camera   camera
+	// layer is the layer in hand, by its ID, and paints what each layer was
+	// last painted with (increment 79): a definition, the anchor, or an NPC
+	// by its ID. npc is the NPC last chosen there, which a right-click
+	// offers to place. layerRows is the list of layers as laid out and
+	// layerOver the one under the pointer.
+	layer     string
+	paints    map[string]string
+	npc       string
+	layerRows []layerRow
+	layerOver string
+	// others is how the layers not in hand are drawn, and unseen the
+	// layers whose eye is shut (increment 80); neither is kept between
+	// sessions. otherBns is the switch, othersTop where its heading is,
+	// and veiled the image the layer of things is drawn on when it is pale.
+	others   showing
+	unseen   map[string]bool
+	otherBns [showings]*ui.Button
+	// editLayers, under the list of layers, opens the Layers place of the
+	// Project window, where layers are named and ordered (increment 81).
+	editLayers *ui.Button
+	// selectHint is where the list says, under Edit layers… and while
+	// Select is in hand, how cells are selected (increment 82).
+	selectHint image.Rectangle
+	othersTop  int
+	veiled     veil
+	camera     camera
 	// sprites is the art drawn for stand-ins that sprites show.
 	sprites *spriteArt
 	size    image.Point
@@ -219,8 +238,18 @@ type State struct {
 	// selected, the anchor, the NPC placement, the ambient sound, the
 	// portal, or the player start when startPicked. moving is a press with
 	// Select that may become a drag of the selected thing.
-	moving      *thingDrag
-	selected    []Cell
+	moving *thingDrag
+	// dragHeld says that the button is held and the tool in hand had this
+	// frame of input, or that it went to moving the map about: what is
+	// being dragged with a tool lasts only while that is so (endFrame).
+	dragHeld bool
+	selected []Cell
+	// cells is the cells selected (increment 82), never together with a
+	// thing or with walls; cellCount numbers each selection made, and
+	// cards is the inspector's card for each layer of what the cells hold.
+	cells       *cellSel
+	cellCount   int
+	cards       cellCards
 	anchor      ids.ULID
 	sound       ids.ULID
 	portal      ids.ULID
@@ -275,6 +304,12 @@ type State struct {
 	// by: its own, or the built-in stand-ins while it has none (increment
 	// 71). It is taken from the window's documents each frame.
 	kinds *tiles.Set
+	// layers is the project's layers, top first, which the zone's floors
+	// are drawn by (increment 78). layersHeld says the list is the
+	// project's own, not the layers every project starts with, which
+	// stand in until the project's have come.
+	layers     floor.Layers
+	layersHeld bool
 	// left is the left panel's width as dragged, zero for PanelWidth
 	// (increment 53).
 	left int
@@ -320,11 +355,15 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		ambient: ambientSounds{library: nil, asking: false, changing: ids.ULID{}}, theme: theme,
 		portals: newPortalParts(window), inspect: newInspectParts(),
 		floors: nil, floor: ids.ULID{}, subs: map[ids.ULID]bool{}, playing: false, arriving: map[ids.ULID]bool{},
-		tool: ToolGround, tile: map[Tool]string{ToolGround: "grass", ToolWalls: tiles.UnassignedWall, ToolObjects: "door"},
+		tool: ToolPaint, layer: floor.LayerGround, npc: "", layerRows: nil, layerOver: "",
+		others: showFull, unseen: map[string]bool{}, otherBns: newOtherButtons(), othersTop: 0, veiled: veil{image: nil},
+		editLayers: ui.NewQuietButton("edit-layers", "Edit layers…"), selectHint: ui.Zero(),
+		paints: map[string]string{floor.LayerGround: "grass", floor.LayerTop: tiles.UnassignedWall},
 		camera: newCamera(), sprites: newSpriteArt(), size: image.Pt(0, 0), hover: image.Pt(0, 0), hovering: false,
 		outside: false,
 		stroke:  stroke{active: false, count: 0, last: image.Pt(0, 0), left: false, cells: 0, under: 0},
-		rect:    nil, moving: nil, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
+		rect:    nil, moving: nil, dragHeld: false, selected: nil, anchor: ids.ULID{}, placement: ids.ULID{},
+		cells: nil, cellCount: 0, cards: newCellCards(),
 		sound: ids.ULID{}, portal: ids.ULID{}, startPicked: false,
 		names: project.NewIndex(nil), resizeAsked: nil, placedNPC: ids.ULID{}, zoneNPCs: map[ids.ULID]int{},
 		homes: map[ids.ULID]ids.ULID{}, watchedFloor: ids.ULID{}, floorsOf: 0,
@@ -333,7 +372,8 @@ func New(window, zone ids.ULID, theme *ui.Theme) *State {
 		pick: nil, picking: newPickParts(), wheel: 0, lastPan: image.Pt(0, 0), panning: false, framed: false, resizing: nil,
 		cursor:   image.Pt(0, 0),
 		choosing: false, starting: false, preview: nil, remote: nil,
-		toolList: ui.NewList("tools", string(ToolGround)), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		toolList: ui.NewList("tools", ""), fold: frame.NewRail(railTools()), kinds: tiles.BuiltIn(), left: 0,
+		layers: floor.StartingLayers(), layersHeld: false,
 		defs:      newKindList(theme),
 		tileList:  ui.NewList("tiles", "grass"),
 		floorList: ui.NewList("floors", ""),
@@ -493,15 +533,22 @@ func (s *State) attend(update client.Update, ctx *frame.Context) {
 const PlacementItem = "placement:"
 
 // showPlacement shows the floor a placement is on and selects it, with
-// Select in hand.
+// Select in hand, as Show on map asks from the Project window, once its
+// author has decided about an anchor's name that is typed and not saved
+// (leaveAnchor).
 func (s *State) showPlacement(item string, ctx *frame.Context) {
 	floorID, placementID, ok := s.floorAndID(item, PlacementItem)
 	if !ok {
 		return
 	}
-	s.switchFloor(floorID, ctx)
-	s.setTool(ToolSelect)
-	s.selectPlacement(placementID)
+	s.leaveAnchor(func() {
+		if indexOf(s.floors, floorID) < 0 {
+			return
+		}
+		s.switchFloor(floorID, ctx)
+		s.setTool(ToolSelect)
+		s.selectPlacement(placementID)
+	})
 }
 
 func labelOr(value, fallback string) string {
@@ -546,7 +593,7 @@ func (s *State) syncZone(ctx *frame.Context) {
 		}
 	})
 	if len(s.floors) == 0 {
-		s.floor = ids.ULID{}
+		s.floor, s.cells = ids.ULID{}, nil
 
 		return
 	}
@@ -571,14 +618,36 @@ func indexOf(floors []ids.ULID, id ids.ULID) int {
 	return -1
 }
 
+// showFloor shows another floor of the zone, as its author asks with Page
+// Up, Page Down or the list of floors, and as a preview does that follows
+// the player or the NPC watched up the stairs. Another floor lets go of
+// what is selected, so an anchor's name that is typed and not saved is asked
+// about first (increment 83): after Cancel the floor shown stays.
+func (s *State) showFloor(floorID ids.ULID, ctx *frame.Context) {
+	if floorID == s.floor {
+		return
+	}
+	s.leaveAnchor(func() {
+		// The floor may have left the zone while the question was up.
+		if indexOf(s.floors, floorID) >= 0 {
+			s.switchFloor(floorID, ctx)
+		}
+	})
+}
+
+// switchFloor shows another floor and lets go of what is selected, asking
+// nothing: what its author asks for goes by showFloor.
 func (s *State) switchFloor(id ids.ULID, ctx *frame.Context) {
 	if id == s.floor {
 		return
 	}
 	s.floor = id
-	s.selected, s.anchor, s.rect, s.moving = nil, ids.ULID{}, nil, nil
-	s.sound, s.portal, s.startPicked = ids.ULID{}, ids.ULID{}, false
-	s.stroke.active = false
+	s.selected, s.anchor = nil, ids.ULID{}
+	s.sound, s.portal, s.startPicked, s.cells = ids.ULID{}, ids.ULID{}, false, nil
+	// What was being dragged on the floor left is not carried to this
+	// one: an edge of that floor would resize this one where the two are
+	// of a size.
+	s.dropDrags()
 	s.focus.Set(nil)
 	s.subscribeVisible(ctx)
 }
@@ -620,25 +689,25 @@ func onStage(point image.Point) image.Point { return pen.CanvasPoint(point) }
 
 // layoutWidgets places the panel widgets for the window size.
 func (s *State) layoutWidgets(docs frame.Docs) {
+	// The project's list is read before each layer's paint is settled,
+	// since a paint that is an NPC is kept only while the list has it.
+	s.refreshNPCs(docs)
 	s.useKinds(docs)
 	s.camera.setTile(projectTileSize(docs))
-	s.refreshNPCs(docs)
 	rowY := ui.Half*ui.Gap - s.lists.Offset
 	s.toolList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+toolRows*ui.RowHeight)
-	rowY = s.layoutFind(s.toolList.Rect.Max.Y + panelGap + headingSpace)
+	rowY = s.layoutLayers(s.toolList.Rect.Max.Y + panelGap + headingSpace)
+	rowY = s.layoutFind(rowY + panelGap + headingSpace + s.headingRise())
 	s.tileList.Rows = s.tileRows()
-	switch {
-	case s.tool == ToolSelect:
-		s.tileList.Selected = ""
-	case paints(s.tool):
-		s.tileList.Selected = s.tile[s.tool]
+	s.tileList.Selected = ""
+	if s.tool == ToolPaint {
+		s.tileList.Selected = s.paints[s.layer]
 	}
 	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY)
-	tilesHeight := s.layoutTiles()
-	// With no NPCs to list, the list's place holds the hint's lines.
-	tilesHeight = max(tilesHeight, ui.Gap+len(s.npcHintLines())*ui.LineHeight)
-	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+tilesHeight)
-	rowY = s.layoutNew(s.tileList.Rect.Max.Y) + panelGap + headingSpace
+	s.tileList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+s.layoutTiles())
+	// With no NPCs to list, the hint's lines follow the list.
+	s.defs.hintTop = s.layoutNew(s.tileList.Rect.Max.Y) + ui.Gap
+	rowY = s.defs.hintTop + len(s.npcHintLines())*ui.LineHeight + panelGap + headingSpace - ui.Gap
 	s.floorList.Rows = s.floorRows(docs)
 	s.floorList.Selected = s.floor.String()
 	s.floorList.Rect = image.Rect(0, rowY, s.panelFull(), rowY+floorRows*ui.RowHeight)
@@ -662,21 +731,18 @@ func (s *State) layoutWidgets(docs frame.Docs) {
 	s.body.Body = image.Rect(inspector.Min.X, bodyTop(inspector), inspector.Max.X,
 		max(bodyTop(inspector), footTop(inspector)-ui.ButtonH-ui.Inset-s.previewHeight(docs)-ui.Gap))
 	s.layoutInspector()
+	s.layoutCards(docs)
 	s.layoutZonePalettes(docs)
 	inspector = frame.Inspector(s.size)
 	s.layoutHand(inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset)
 }
 
-// layoutTiles chooses how the list of what the tool paints with is laid
-// out, and returns its height: a grid of chips, two to a line when every
-// name fits and one when not; the NPCs to place stay a list under their
-// headings.
+// layoutTiles chooses how the list of what the layer in hand is painted
+// with is laid out, and returns its height: a grid of chips, two to a line
+// when every name fits and one when not.
 func (s *State) layoutTiles() int {
 	s.tileList.Grid = 0
-	switch {
-	case s.tool == ToolNPC:
-		return min(max(len(s.tileList.Rows), 1), npcRows) * ui.RowHeight
-	case len(s.tileList.Rows) == 0:
+	if len(s.tileList.Rows) == 0 {
 		return ui.RowHeight
 	}
 	s.tileList.Grid = 1
@@ -727,8 +793,16 @@ func (s *State) down(top int) int { return top - s.body.Offset }
 func bodyTop(inspector image.Rectangle) int { return inspector.Min.Y + ui.Inset + ui.LineHeight }
 
 // inspecting names what the inspector shows, so another thing starts at its
-// top: the anchor or NPC selected, the walls selected, or the tool.
+// top: the anchor or NPC selected, the walls selected, the cells selected,
+// or the tool. Cells that Select those narrows are the same selection, and
+// they stay in the inspector whatever tool is then taken in hand, so the
+// card pressed stays where it is, and so does the card whose layer's name
+// was clicked.
 func (s *State) inspecting() string {
+	if s.cells != nil {
+		return cellsState + strconv.Itoa(s.cells.serial)
+	}
+
 	return s.anchor.String() + s.placement.String() + s.sound.String() + s.portal.String() +
 		strconv.FormatBool(s.startPicked) + strconv.Itoa(len(s.selected)) + string(s.tool)
 }
@@ -747,16 +821,14 @@ const (
 	familyListTop     = replaceTop + ui.ButtonH + ui.LineHeight
 )
 
+// tileRows lists what the layer in hand is painted with, or the wall
+// families Select offers for the walls it has selected.
 func (s *State) tileRows() []ui.Row {
-	if s.tool == ToolNPC {
-		return s.npcRows()
-	}
-	if s.tool == ToolSelect && len(s.selected) == 0 {
-		// Select offers the wall families only for walls it has selected.
-		return nil
+	if s.tool == ToolPaint || (s.tool == ToolSelect && len(s.selected) > 0) {
+		return s.kindRows()
 	}
 
-	return s.kindRows()
+	return nil
 }
 
 func (s *State) floorRows(docs frame.Docs) []ui.Row {
@@ -799,7 +871,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layoutWidgets(ctx.Docs)
 	// The status bar names what is in hand once the frame has moved it.
-	defer func() { ctx.Frame.SetHand(s.handLine(ctx.Docs)) }()
+	defer s.endFrame(ctx)
 	if s.updateOver(input, ctx) {
 		return
 	}
@@ -819,7 +891,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 		ctx.Requests.Open(ViewName, s.zone, true)
 		ctx.Frame.Status("Opened a new view of this zone")
 	}
-	frame.CommonKeys(input, ctx)
+	s.commonKeys(input, ctx)
 	if s.zonePalettes.Update(input, ctx) {
 		return
 	}
@@ -855,6 +927,36 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	}
 	s.finishResize(ctx)
 	s.guardAnchor()
+}
+
+// endFrame ends a frame of input. What is being dragged with a tool is
+// let go unless the button is held and the tool had this frame of it:
+// whatever else took the frame broke the drag off, a menu, the sheet of
+// keys, a question, the start of a preview or a pick for another window.
+// What is broken off selects nothing, moves nothing, paints no further
+// and resizes nothing, so that nothing is done long after by a drag its
+// author had left (increment 82). A tool ends its own drag in the frame
+// the button is let go in, and what no tool ended there is let go here, as
+// a stroke is whose paint was changed for one that is no stroke's, so
+// nothing is left being dragged after that frame either. The status bar
+// then names what is in hand.
+func (s *State) endFrame(ctx *frame.Context) {
+	if !s.dragHeld {
+		s.dropDrags()
+	}
+	s.dragHeld = false
+	ctx.Frame.SetHand(s.handLine(ctx.Docs))
+}
+
+// dropDrags lets go of whatever is being dragged with a tool: a box or a
+// move with Select, a stroke of paint, an edge of the floor.
+func (s *State) dropDrags() {
+	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+}
+
+// dragging reports whether something is being dragged with a tool.
+func (s *State) dragging() bool {
+	return s.stroke.active || s.rect != nil || s.moving != nil || s.resizing != nil
 }
 
 // updateOver gives a frame of input to whatever lies over the window: the
@@ -940,14 +1042,16 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	case input.Consume(ui.KeyBackspace, plain), input.Consume(ui.KeyDelete, plain):
 		s.deleteSelection(ctx)
 	case s.pick == nil && input.Consume(ui.KeyEscape, plain):
-		s.clearSelection()
 		s.rect, s.moving = nil, nil
+		s.leaveAnchor(s.clearSelection)
 	}
 }
 
 // deleteSelection deletes the selected anchor, or removes the selected NPC,
 // ambient sound or portal. The player start and walls are not removed this
-// way.
+// way. What is removed is not moved as well: a press that holds it in the
+// middle of a move is let go, so that the button let go next does not ask
+// for a thing to be moved that the project no longer has (increment 83).
 func (s *State) deleteSelection(ctx *frame.Context) {
 	switch {
 	case !s.anchor.IsZero():
@@ -958,15 +1062,27 @@ func (s *State) deleteSelection(ctx *frame.Context) {
 		s.removeSound(ctx, s.sound)
 	case !s.portal.IsZero():
 		s.removePortal(ctx, s.portal)
+	default:
+		return
 	}
+	s.moving = nil
 }
 
-// toolAndTileKeys chooses a tool by its letter and a tile by its number.
+// toolAndTileKeys chooses a tool by its letter, the layer below or above
+// the one in hand by [ and ], and a tile by its number.
 func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	for _, info := range tools() {
 		if input.Consume(info.key, ui.Plain()) {
 			s.setTool(info.tool)
 		}
+	}
+	switch {
+	case input.Consume(ui.KeyBracketLeft, ui.Plain()):
+		s.stepLayer(1, ctx)
+	case input.Consume(ui.KeyBracketRight, ui.Plain()):
+		s.stepLayer(-1, ctx)
+	case input.Consume(othersKey, ui.Plain()):
+		s.setOthers((s.others+1)%showings, ctx)
 	}
 	for number := 1; number <= numberedTiles; number++ {
 		if input.Consume(ui.Key(strconv.Itoa(number)), ui.Plain()) {
@@ -977,11 +1093,15 @@ func (s *State) toolAndTileKeys(input *ui.Input, ctx *frame.Context) {
 	}
 }
 
+// setTool takes a tool in hand, or a layer with ToolPaint, which the tool
+// list does not show.
 func (s *State) setTool(tool Tool) {
 	s.tool = tool
-	s.toolList.Selected = string(tool)
-	s.tileList.Selected = s.tile[tool]
-	s.stroke.active, s.rect, s.moving, s.resizing = false, nil, nil, nil
+	s.toolList.Selected, s.tileList.Selected = string(tool), ""
+	if tool == ToolPaint {
+		s.toolList.Selected, s.tileList.Selected = "", s.paints[s.layer]
+	}
+	s.dropDrags()
 	s.defs.find.Field.Revert()
 	s.closeForm()
 }
@@ -989,20 +1109,24 @@ func (s *State) setTool(tool Tool) {
 func (s *State) stepFloor(delta int, ctx *frame.Context) {
 	index := indexOf(s.floors, s.floor) + delta
 	if index >= 0 && index < len(s.floors) {
-		s.switchFloor(s.floors[index], ctx)
+		s.showFloor(s.floors[index], ctx)
 	}
 }
 
-// chooseTile selects a tile for the tool, or applies a family to the selected
-// walls with the Select tool.
+// chooseTile takes a paint for the layer in hand, or applies a family to
+// the selected walls with the Select tool.
 func (s *State) chooseTile(tileID string, ctx *frame.Context) {
-	if s.tool == ToolSelect {
+	switch s.tool {
+	case ToolSelect:
 		s.applyFamily(tileID, ctx)
-
-		return
+	case ToolPaint:
+		s.paints[s.layer] = tileID
+		s.tileList.Selected = tileID
+		if s.onThings() && s.isNPC(tileID) {
+			s.npc = tileID
+		}
+	case ToolErase, ToolResize:
 	}
-	s.tile[s.tool] = tileID
-	s.tileList.Selected = tileID
 }
 
 func (s *State) updatePanels(input *ui.Input, ctx *frame.Context) {
@@ -1019,6 +1143,7 @@ func (s *State) updatePanels(input *ui.Input, ctx *frame.Context) {
 		s.togglePreview(ctx)
 	}
 	s.updateInspectorButtons(input, ctx)
+	s.updateCards(input, ctx)
 }
 
 // listsInput is the input the left panel's lists take: none of the pointer
@@ -1039,6 +1164,7 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	if s.toolList.Update(input).Changed {
 		s.setTool(Tool(s.toolList.Selected))
 	}
+	s.updateLayers(input, ctx)
 	result := s.tileList.Update(input)
 	if result.Changed || (s.tool == ToolSelect && s.tileList.Selected != "") {
 		s.chooseTile(s.tileList.Selected, ctx)
@@ -1051,7 +1177,7 @@ func (s *State) updateLists(input *ui.Input, ctx *frame.Context) {
 	}
 	if s.floorList.Update(input).Changed {
 		if id, err := ids.Parse(s.floorList.Selected); err == nil {
-			s.switchFloor(id, ctx)
+			s.showFloor(id, ctx)
 		}
 	}
 }
@@ -1106,18 +1232,31 @@ func (s *State) updateGrid(input *ui.Input, ctx *frame.Context, floorData *floor
 	cell, inGrid := s.camera.cellAt(onStage(input.Cursor), s.stage())
 	onFloor := inGrid && floorData.In(cell.X, cell.Y)
 	s.hover, s.hovering, s.outside = cell, onFloor, inGrid && !onFloor && !s.zoom.contains(input.Cursor)
-	if s.panning || input.Space || s.updateGridMode(input, ctx, floorData, cell, inGrid) {
+	// A frame in which the button is up in the middle of a drag is the
+	// tool's, also while the map is being moved about, so that the drag
+	// ends where the button is let go and not when the space bar is.
+	if (s.panning || input.Space) && (input.Down || !s.dragging()) {
+		// Moving the map about in the middle of a drag leaves the drag as
+		// it is, unless a click is awaited for where a preview starts:
+		// that breaks a drag off, as it does with the map still.
+		s.dragHeld = !s.choosing
+
 		return
 	}
+	if s.updateGridMode(input, ctx, floorData, cell, inGrid) {
+		return
+	}
+	// The tool in hand has this frame, so what it is dragging lasts while
+	// the button is held: a tool ends its own drag once it is let go, and
+	// a stroke left by a paint that is no stroke's ends there too.
+	s.dragHeld = input.Down
 	switch s.tool {
-	case ToolGround, ToolWalls, ToolObjects, ToolErase:
-		if !s.takes(input, ctx, floorData, cell, onFloor) {
+	case ToolPaint:
+		s.updateBrush(input, ctx, floorData, cell, onFloor)
+	case ToolErase:
+		if !s.pressesHidden(input, ctx, onFloor) {
 			s.updatePaint(input, ctx, floorData, cell, onFloor)
 		}
-	case ToolAnchor:
-		s.updateAnchor(input, ctx, floorData, cell, onFloor)
-	case ToolNPC:
-		s.updateNPCTool(input, ctx, floorData, cell, onFloor)
 	case ToolSelect:
 		s.updateSelect(input, ctx, floorData, cell, onFloor)
 	case ToolResize:
@@ -1173,20 +1312,34 @@ func (s *State) panAndZoom(input *ui.Input, grid image.Rectangle) {
 	s.lastPan = cursor
 }
 
-// paintValue returns the layer and tile the current tool paints.
+// updateBrush handles a layer in hand: Alt-click takes what a cell holds,
+// and otherwise a press paints the layer's cells, adds an anchor or places
+// an NPC, as the layer's paint says.
+func (s *State) updateBrush(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) {
+	if s.takes(input, ctx, floorData, cell, onFloor) || s.pressesHidden(input, ctx, onFloor) ||
+		s.pressesUnpainted(input, ctx, onFloor) {
+		return
+	}
+	switch s.brush() {
+	case brushAnchor:
+		s.updateAnchor(input, ctx, floorData, cell, onFloor)
+	case brushNPC:
+		s.updateNPCTool(input, ctx, floorData, cell, onFloor)
+	case brushCells:
+		s.updatePaint(input, ctx, floorData, cell, onFloor)
+	case brushNone:
+	}
+}
+
+// paintValue returns the layer a stroke changes and the tile it puts
+// there: the layer in hand and its paint, or nothing with Erase, which
+// rubs out that layer alone (increment 79).
 func (s *State) paintValue() (string, string) {
-	switch s.tool {
-	case ToolGround:
-		return tilefloor.LayerGround, s.tile[ToolGround]
-	case ToolWalls:
-		return tilefloor.LayerTop, s.tile[ToolWalls]
-	case ToolObjects:
-		return tilefloor.LayerTop, s.tile[ToolObjects]
-	case ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
-		return tilefloor.LayerTop, ""
+	if s.tool == ToolErase {
+		return s.layer, ""
 	}
 
-	return tilefloor.LayerTop, ""
+	return s.layer, s.paints[s.layer]
 }
 
 // updatePaint paints a stroke: the cell pressed, then the cells between
@@ -1217,38 +1370,60 @@ func (s *State) updatePaint(input *ui.Input, ctx *frame.Context, floorData *floo
 func (s *State) paint(ctx *frame.Context, floorData *floor.Floor, cells []Cell) {
 	layer, tile := s.paintValue()
 	changed := make([]tilefloor.Cell, 0, len(cells))
+	painted := 0
+	grounds := s.holds(layer) == floor.HoldsGrounds
 	for _, cell := range cells {
-		current, err := floorData.Ground(cell.X, cell.Y)
-		if layer == tilefloor.LayerTop {
-			current, err = floorData.Top(cell.X, cell.Y)
-		}
-		if err != nil || current == tile {
+		if current, err := floorData.On(layer, cell.X, cell.Y); err != nil || current == tile {
 			continue
 		}
 		changed = append(changed, tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: layer, Tile: tile})
-		if layer == tilefloor.LayerGround && !floorData.ShowsOwnGround(cell.X, cell.Y) {
+		painted++
+		// A ground painted under a wall shows nowhere; one rubbed out
+		// there is not hidden, it is gone.
+		if grounds && tile != "" && !floorData.ShowsOwnGround(cell.X, cell.Y) {
 			s.stroke.under++
 		}
 	}
 	if len(changed) == 0 {
 		return
 	}
-	s.stroke.cells += len(changed)
+	s.stroke.cells += painted
 	gesture := s.window.String() + "-" + strconv.Itoa(s.stroke.count)
-	says := s.paintSentence(tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
+	says := s.paintSentence(layer, tile, s.stroke.cells, s.names.Name(s.floor, "this floor")) +
 		underWall(s.stroke.cells, s.stroke.under)
 	s.commandSaying(ctx, s.floor, tilefloor.PaintEdit, gesture, says, tilefloor.PaintArgs{Cells: changed}, nil)
 }
 
+// commonKeys hands the keys every view has to the frame: undo, redo and
+// closing the tab. Before it does, what a stroke paints from here on is
+// made a step of its own, which counts its own cells, where its author
+// undoes or redoes by key in the middle of it with the button held
+// (increment 83). The undo takes back the cells painted so far as one step,
+// and what is painted after it was a step of its own already, since the
+// project joins a command only to the latest step of its gesture. Its
+// sentence went on counting the cells taken back, "Painted 4 cells" where
+// two were painted.
+func (s *State) commonKeys(input *ui.Input, ctx *frame.Context) {
+	if s.stroke.active && (input.Has(ui.KeyZ, ui.Cmd()) || input.Has(ui.KeyZ, ui.CmdShift())) {
+		s.stroke.count++
+		s.stroke.cells, s.stroke.under = 0, 0
+	}
+	frame.CommonKeys(input, ctx)
+}
+
 // paintSentence says a stroke: how many cells it painted, with what, on
-// which floor (increment 51).
-func (s *State) paintSentence(tile string, cells int, floorName string) string {
+// which floor (increment 51), and for a ground on which layer; or how many
+// cells of which layer it cleared (increment 79).
+func (s *State) paintSentence(layer, tile string, cells int, floorName string) string {
 	counted := strconv.Itoa(cells) + " cells"
 	if cells == 1 {
 		counted = "1 cell"
 	}
-	if tile == "" {
-		return "Cleared " + counted + " on " + floorName
+	switch {
+	case tile == "":
+		return "Cleared " + counted + " of " + s.layerName(layer) + " on " + floorName
+	case s.holds(layer) == floor.HoldsGrounds:
+		return "Painted " + counted + " of " + s.tileName(tile) + " on " + s.layerName(layer) + " of " + floorName
 	}
 
 	return "Painted " + counted + " of " + s.tileName(tile) + " on " + floorName
@@ -1326,7 +1501,7 @@ func (s *State) addAnchor(ctx *frame.Context, floorData *floor.Floor, cell Cell)
 	says := fmt.Sprintf("Added %s at %d, %d on %s", anchorName(name), cell.X, cell.Y, s.names.Name(s.floor, "this floor"))
 	s.commandSaying(ctx, s.floor, tilefloor.AddAnchorEdit, "", says, args, func(result protocol.Result) {
 		s.anchor = result.Created
-		s.placement, s.selected = ids.ULID{}, nil
+		s.placement, s.selected, s.cells = ids.ULID{}, nil, nil
 		if s.nameField.Field.Unsaved() {
 			// The guard asks about the other anchor's unsaved name first.
 			return
@@ -1364,8 +1539,12 @@ func (s *State) selectAnchor(anchorID ids.ULID) {
 }
 
 // syncAnchorField keeps the name field showing the selected anchor, and drops
-// the selection if the anchor is gone. The guard has already asked about an
-// unsaved name before the selection moved.
+// the selection if the anchor is gone. An unsaved name has been asked about
+// by then: before the anchor was let go of by Escape, another floor, a
+// thing the Map was asked to show or the stairs of a preview (leaveAnchor),
+// and once a press or a choice from a cell's menu had selected something
+// else (guardAnchor). What comes here unasked is the name of an anchor that
+// is gone, with its floor or alone.
 func (s *State) syncAnchorField(floorData *floor.Floor) {
 	if s.anchor != s.named {
 		s.nameField.Field.Revert()
@@ -1385,18 +1564,57 @@ func (s *State) syncAnchorField(floorData *floor.Floor) {
 	s.nameField.Field.SetSaved(anchor.Name)
 }
 
-// guardAnchor asks about an unsaved anchor name before the inspector moves
-// to another anchor or none: the selection goes back until the author
-// decides.
+// picked is the one thing selected that has an inspector of its own: an
+// anchor, an NPC placement, an ambient sound, a portal or the player start.
+type picked struct {
+	anchor, placement, sound, portal ids.ULID
+	start                            bool
+}
+
+// guardAnchor asks about an unsaved anchor name once a press, or a choice
+// from a cell's menu, has selected something else: the selection goes back
+// to the anchor, alone, until the author decides, and what was pressed is
+// selected after Save or Don't save. One thing is selected at a time
+// (increment 65), so after Cancel the thing pressed is not selected beside
+// the anchor (increment 83).
 func (s *State) guardAnchor() {
 	if s.named.IsZero() || s.anchor == s.named || !s.nameField.Field.Unsaved() {
 		return
 	}
-	wanted := s.anchor
+	wanted := picked{
+		anchor: s.anchor, placement: s.placement, sound: s.sound, portal: s.portal, start: s.startPicked,
+	}
+	// What the press that is asked about selected goes too: the walls,
+	// and the cells of a press let go in the frame it was made in, as an
+	// input script may send one. A move or a box it began is let go here
+	// and not left to the question's first frame (endFrame), so that no
+	// box is drawn under the question.
+	s.clearSelection()
 	s.anchor = s.named
-	s.selected, s.moving = nil, nil
+	s.moving, s.rect = nil, nil
 	s.focus.Set(nil)
-	s.guard.Ask(1, s.nameField.Field.Saved(), func() { s.anchor = wanted })
+	s.guard.Ask(1, s.nameField.Field.Saved(), func() {
+		s.clearSelection()
+		s.anchor, s.placement, s.sound, s.portal, s.startPicked = wanted.anchor, wanted.placement, wanted.sound,
+			wanted.portal, wanted.start
+	})
+}
+
+// leaveAnchor runs then once its author has decided about an anchor's name
+// that is typed and not saved: at once where none is, after Save or Don't
+// save, and never after Cancel, which leaves the anchor selected with its
+// name as typed. It is asked before whatever lets go of the anchor other
+// than a press: Escape, another floor, a thing another tab asks the Map to
+// show and the stairs of a preview (increment 83). What is being dragged
+// ends with the question, and is not left to its first frame. The keyboard
+// stays where it is: another tab or the stairs may ask while the name is
+// being typed, and after Cancel the typing goes on.
+func (s *State) leaveAnchor(then func()) {
+	unsaved := s.Unsaved(nil)
+	if unsaved > 0 {
+		s.dropDrags()
+	}
+	s.guard.Ask(unsaved, s.nameField.Field.Saved(), then)
 }
 
 // Unsaved counts the anchor name's unsaved change.
@@ -1533,7 +1751,7 @@ func plural(count int, one, many string) string {
 // applyFamily changes the family of every selected wall in one undo step.
 func (s *State) applyFamily(family string, ctx *frame.Context) {
 	if len(s.selected) == 0 {
-		ctx.Frame.Refuse("Select walls first: click a wall, double-click a room or drag an area")
+		ctx.Frame.Refuse("Select walls first: click a wall, double-click a room, or drag a box and press Select walls")
 
 		return
 	}
@@ -1559,7 +1777,7 @@ func (s *State) applyFamily(family string, ctx *frame.Context) {
 			ctx.Frame.Status(fmt.Sprintf("Changed %d walls to %s", len(cells), name))
 		})
 	})
-	s.tile[ToolWalls] = family
+	s.paints[tilefloor.LayerTop] = family
 }
 
 // paintTogether paints any number of cells as one undo step: in as many
@@ -1756,7 +1974,7 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 		return image.Pt(rect.Min.X+rect.Dx()/2, rect.Min.Y+rect.Dy()/2), true
 	case "edge":
 		return s.locateEdge(value, docs)
-	case "tool", "tile", "npc", "floor":
+	case "tool", "tile", "npc", "floor", layerPart, eyePart:
 		return s.locateInLists(kind, value, docs)
 	case "ui":
 		if s.inLeftPanel(value) {
@@ -1785,6 +2003,10 @@ func (s *State) locateInLists(kind, value string, docs frame.Docs) (image.Point,
 			return s.locateTile(value)
 		case "npc":
 			return s.locateNPC(value)
+		case layerPart:
+			return s.locateLayer(value)
+		case eyePart:
+			return s.locateEye(value)
 		case "ui":
 			return s.locateKindPart(value)
 		}
@@ -1870,7 +2092,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "bounds:"):
 		return s.hasBounds(strings.TrimPrefix(state, "bounds:"), docs)
 	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
-		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"):
+		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"),
+		strings.HasPrefix(state, groundPieceState+":"), strings.HasPrefix(state, onState+":"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)
@@ -1883,7 +2106,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "placement:"):
 		return s.hasPlacement(strings.TrimPrefix(state, "placement:"), docs)
 	case strings.HasPrefix(state, "ambient:"), strings.HasPrefix(state, "portal:"),
-		strings.HasPrefix(state, "selected:"):
+		strings.HasPrefix(state, "selected:"), strings.HasPrefix(state, cellsState), strings.HasPrefix(state, cardPart):
 		return s.hasMark(state, docs)
 	case strings.HasPrefix(state, "clock:"):
 		return s.clockShows(strings.TrimPrefix(state, "clock:"))
@@ -1991,6 +2214,9 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		return at, true
 	}
 	if at, found := s.save.Locate(widget); found {
+		return at, true
+	}
+	if at, found := s.locateCard(widget); found {
 		return at, true
 	}
 

@@ -19,14 +19,22 @@ import (
 // RailWidth is how wide the folded panel's rail is.
 const RailWidth = frame.RailWidth
 
-// railTools lists the Map's tools for its rail, each by its key.
+// The rail's two buttons that step the layer in hand, by their keys.
+const (
+	railBelow = "layer-below"
+	railAbove = "layer-above"
+)
+
+// railTools lists the Map's tools for its rail, each by its key, and after
+// them the keys that take the layer below or above in hand.
 func railTools() []frame.RailTool {
-	rail := make([]frame.RailTool, 0, len(tools()))
+	rail := make([]frame.RailTool, 0, len(tools())+ui.Half)
 	for _, each := range tools() {
 		rail = append(rail, frame.RailTool{ID: string(each.tool), Key: string(each.key)})
 	}
 
-	return rail
+	return append(rail, frame.RailTool{ID: railBelow, Key: string(ui.KeyBracketLeft)},
+		frame.RailTool{ID: railAbove, Key: string(ui.KeyBracketRight)})
 }
 
 // panelWidth is how wide the left panel is: its rail while folded.
@@ -47,6 +55,7 @@ func (s *State) layoutFold() {
 		return
 	}
 	s.toolList.Rect, s.tileList.Rect, s.floorList.Rect = ui.Zero(), ui.Zero(), ui.Zero()
+	s.foldLayers()
 	s.below.Rect, s.previewBn.Rect = ui.Zero(), ui.Zero()
 }
 
@@ -54,7 +63,13 @@ func (s *State) layoutFold() {
 // from the rail. It reports whether the press was the fold's.
 func (s *State) updateFold(input *ui.Input, ctx *frame.Context) bool {
 	tool, taken := s.fold.Update(input, ctx)
-	if tool != "" {
+	switch tool {
+	case "":
+	case railBelow:
+		s.stepLayer(1, ctx)
+	case railAbove:
+		s.stepLayer(-1, ctx)
+	default:
 		s.setTool(Tool(tool))
 	}
 

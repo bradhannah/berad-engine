@@ -21,12 +21,15 @@ type Arrangement string
 // the tiles in a grid that repeats across the map. Random picks one for
 // each cell by the cell's position, so it is the same every time. Pieces
 // are a wall's: a cell shows the piece for what the wall joins there
-// (increment 73).
+// (increment 73). Ground pieces are a ground's: a cell shows the piece for
+// which of its eight neighbours hold the same ground, so the ground has an
+// edge (increment 77).
 const (
-	ArrangeOne     Arrangement = ""
-	ArrangePattern Arrangement = "pattern"
-	ArrangeRandom  Arrangement = "random"
-	ArrangePieces  Arrangement = "pieces"
+	ArrangeOne          Arrangement = ""
+	ArrangePattern      Arrangement = "pattern"
+	ArrangeRandom       Arrangement = "random"
+	ArrangePieces       Arrangement = "pieces"
+	ArrangeGroundPieces Arrangement = "ground-pieces"
 )
 
 // Limits on a sprite's tiles: a pattern is at most MaxPattern tiles across
@@ -109,7 +112,7 @@ func (s Sprite) IndexAt(col, row int) int {
 		return wrap(row, s.Down())*s.Across + wrap(col, s.Across)
 	case ArrangeRandom:
 		return s.pick(col, row)
-	case ArrangeOne, ArrangePieces:
+	case ArrangeOne, ArrangePieces, ArrangeGroundPieces:
 	}
 
 	return 0
@@ -186,7 +189,7 @@ func (s Sprite) Validate() error {
 		return fmt.Errorf("%w: sprite has a tile with no ID", ErrData)
 	case count > MaxTiles:
 		return fmt.Errorf("%w: sprite has %d tiles, more than %d", ErrData, count, MaxTiles)
-	case s.Arrange == ArrangePieces || len(s.Pieces) > 0:
+	case s.Pieced() || len(s.Pieces) > 0:
 		return s.validatePieces()
 	}
 
@@ -216,7 +219,7 @@ func (s Sprite) validateArranged(count int) error {
 		}
 
 		return nil
-	case ArrangePieces:
+	case ArrangePieces, ArrangeGroundPieces:
 	}
 
 	return fmt.Errorf("%w: sprite arranged %q", ErrData, s.Arrange)

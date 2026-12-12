@@ -402,3 +402,52 @@ func TestLoadReadsTheProjectsOwnDefinitions(t *testing.T) {
 		t.Fatal("a definition that has not arrived is waited for")
 	}
 }
+
+// TestLoadReadsTheProjectsLayers gives the project's layers to its floors
+// (increment 78): which ground lies over which is the project's to say, and
+// until it holds a list its floors are read by the layers every project
+// starts with. A pickup a floor still keeps where walls stand is moved to
+// the layer of things in the game's copy, and the project's own floor is
+// left as it is. The list is waited for like any other document.
+func TestLoadReadsTheProjectsLayers(t *testing.T) {
+	t.Parallel()
+	project := town(t)
+	ground, ok := project[id(groundID)].value.(*tilefloor.Floor)
+	if !ok {
+		t.Fatal("the ground floor is a floor")
+	}
+	if _, err := ground.SetGroundOn(tilefloor.SecondGround, 2, 2, "water"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ground.SetTop(3, 2, "pickup.small"); err != nil {
+		t.Fatal(err)
+	}
+	loaded, ready := gameload.Load(project, nil)
+	played := loaded.Project.Floors[id(groundID)]
+	want := []string{tilefloor.LayerGround, tilefloor.SecondGround}
+	if counts, _ := played.Ground(2, 2); !ready || counts != "water" || !slices.Equal(played.GroundLayers(), want) { //nolint:errcheck // On the floor.
+		t.Fatalf("with no list, a floor is read by the starting layers: %v %q %v", ready, counts, played.GroundLayers())
+	}
+	top, _ := played.Top(3, 2)       //nolint:errcheck // On the floor.
+	pickup, _ := played.Pickup(3, 2) //nolint:errcheck // On the floor.
+	kept, _ := ground.Top(3, 2)      //nolint:errcheck // On the floor.
+	if top != "" || pickup != "pickup.small" || kept != "pickup.small" {
+		t.Fatalf("the game's copy has the pickup on the layer of things: %q %q, the project's %q", top, pickup, kept)
+	}
+	layers := tilefloor.StartingLayers()
+	layers.Listed[2], layers.Listed[3] = layers.Listed[3], layers.Listed[2]
+	project[tilefloor.LayersID()] = held{
+		name: tilefloor.LayersName, format: tilefloor.LayersFormatName, value: layers, waiting: false,
+	}
+	loaded, ready = gameload.Load(project, nil)
+	played = loaded.Project.Floors[id(groundID)]
+	if counts, _ := played.Ground(2, 2); !ready || counts != "grass" { //nolint:errcheck // On the floor.
+		t.Fatalf("by the project's own order the grass lies over the water: %v %q", ready, counts)
+	}
+	waiting := project[tilefloor.LayersID()]
+	waiting.waiting = true
+	project[tilefloor.LayersID()] = waiting
+	if _, ready := gameload.Load(project, nil); ready {
+		t.Fatal("a list of layers that has not arrived is waited for")
+	}
+}

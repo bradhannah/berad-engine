@@ -93,9 +93,12 @@ type State struct {
 	// the tiles' strip under the canvas.
 	current   int
 	sheetSize image.Point
-	spot      image.Point
-	shots     map[ids.ULID]*tileart.Picture
-	strip     tileStrip
+	// sheetArrange is how the sprite's tiles were arranged when the sheet
+	// was last laid out.
+	sheetArrange art.Arrangement
+	spot         image.Point
+	shots        map[ids.ULID]*tileart.Picture
+	strip        tileStrip
 	// tileSubs is the tiles subscribed to as the sprite's. One the sprite no
 	// longer holds is forgotten, so that a tile deleted and then made again,
 	// as undo and redo do, is subscribed to afresh: the orchestrator drops a
@@ -119,6 +122,10 @@ type State struct {
 	// the canvas starts below it.
 	toolbarBottom int
 	grid          *ui.Toggle
+	// shadowBox shows or hides the shadow behind a wall's piece and the
+	// marks on what is painted past it (increment 75). It is in the toolbar
+	// only for a sprite arranged as a wall's pieces.
+	shadowBox *ui.Toggle
 	// marks outlines the pixels the readout warns about.
 	marks *ui.Toggle
 	panel panelLayout
@@ -147,16 +154,18 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
-		current: 0, sheetSize: image.Pt(1, 1), spot: image.Pt(0, 0), shots: map[ids.ULID]*tileart.Picture{},
+		current: 0, sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, spot: image.Pt(0, 0),
+		shots: map[ids.ULID]*tileart.Picture{},
 		strip: newTileStrip(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
 		zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
 		zoomFit: ui.NewButton("zoom-fit", "Fit"), toolbarBottom: 0,
-		grid:  &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
-		marks: &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
-		panel: newPanelLayout(), scroll: 0, edit: ui.NewButton("edit-palette", "Edit palette…"),
+		grid:      &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
+		shadowBox: &ui.Toggle{ID: "shadow", Label: "Shadow", Rect: ui.Zero(), On: true},
+		marks:     &ui.Toggle{ID: "show-them", Label: "Show them", Rect: ui.Zero(), On: false},
+		panel:     newPanelLayout(), scroll: 0, edit: ui.NewButton("edit-palette", "Edit palette…"),
 		templateChoice: ui.NewButton("template-choice", "None"), templateMenu: ui.Menu{Items: nil, Width: 0},
 		overlay:   &ui.Toggle{ID: "template", Label: "Template", Rect: ui.Zero(), On: true},
 		clearThem: ui.NewButton("clear-them", "Clear them"),
@@ -472,6 +481,9 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 			s.setTool(info.tool)
 		}
 	}
+	if hasChoice(s.tool) && input.Consume(choiceKey, ui.Plain()) {
+		s.switchChoice(ctx)
+	}
 	switch {
 	case input.Consume(ui.KeyEqual, ui.Cmd()):
 		s.zoomBy(1)
@@ -493,6 +505,7 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 		s.fit(ctx.Docs)
 	}
 	s.grid.Update(input)
+	s.shadowBox.Update(input)
 	s.overlay.Update(input)
 }
 

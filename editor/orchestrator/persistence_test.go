@@ -201,7 +201,7 @@ func nextVersionPlugin() plugin.Plugin {
 	migrations[floor.FormatVersion] = func(data json.RawMessage) (json.RawMessage, error) { return data, nil }
 	documentType.Format.Current = floor.FormatVersion + 1
 	documentType.Format.Migrations = migrations
-	base.Documents = []model.DocumentType{documentType}
+	base.Documents = append([]model.DocumentType{documentType}, base.Documents[1:]...)
 	return base
 }
 

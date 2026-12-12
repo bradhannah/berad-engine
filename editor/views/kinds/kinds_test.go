@@ -6,9 +6,11 @@ import (
 
 	"github.com/bradhannah/berad-engine/editor/plugins/definition"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
+	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
 	"github.com/bradhannah/berad-engine/editor/views/frame/frametest"
 	"github.com/bradhannah/berad-engine/editor/views/kinds"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -58,7 +60,25 @@ func TestDefinitionsComeInTheirAuthorsOrder(t *testing.T) {
 	if held, found := set.Lookup(moss.String()); !found || held.Name != "Moss" || !set.Passable(moss.String()) {
 		t.Fatalf("a definition its author made is known by its document: %+v %v", held, found)
 	}
-	if !slices.Contains(kinds.Watched(docs), definition.OrderID()) || len(kinds.Watched(docs)) != 4 {
-		t.Fatalf("a view watches each definition and their order: %v", kinds.Watched(docs))
+	watched := kinds.Watched(docs)
+	if !slices.Contains(watched, definition.OrderID()) || !slices.Contains(watched, floor.LayersID()) || len(watched) != 5 {
+		t.Fatalf("a view watches each definition, their order and the layers: %v", watched)
+	}
+}
+
+// TestAViewReadsTheProjectsLayers gives a view the project's layers
+// (increment 78): the ones every project starts with until its own have
+// arrived, then its own.
+func TestAViewReadsTheProjectsLayers(t *testing.T) {
+	t.Parallel()
+	docs := frametest.NewDocs()
+	if got := kinds.Layers(docs).Grounds(); !slices.Equal(got, []string{floor.LayerGround, floor.SecondGround}) {
+		t.Fatalf("until the project's layers arrive, a view reads floors by the starting ones: %v", got)
+	}
+	own := floor.StartingLayers()
+	own.Listed = append(own.Listed[:2:2], own.Listed[3], own.Listed[2])
+	docs.Put(floor.LayersID(), floor.LayersName, &tilefloor.LayersDocument{Layers: own})
+	if got := kinds.Layers(docs).Grounds(); !slices.Equal(got, []string{floor.SecondGround, floor.LayerGround}) {
+		t.Fatalf("a view reads floors by the project's own layers: %v", got)
 	}
 }

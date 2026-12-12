@@ -84,13 +84,17 @@ func TestTheListGroupsDefinitionsByFolder(t *testing.T) {
 	if !f.has("in-hand=Tiles") {
 		t.Fatal("4 takes the fourth as listed, the first of a folder")
 	}
-	f.keys("W")
-	if !f.has("listed=Brick") || !f.has("in-hand=Brick") || !f.has("hand-does=Blocks walking · blocks sight") {
-		t.Fatal("Walls lists the project's walls, and a tool whose stand-in is gone holds the first")
+	f.press("layer:top", false)
+	if !f.has("listed=Brick,Door") || !f.has("in-hand=Brick") || !f.has("hand-does=Blocks walking · blocks sight") {
+		t.Fatal("Walls and doors lists the project's, and a layer whose stand-in is gone holds the first")
 	}
-	f.keys("O")
-	if !f.has("listed=Door") || !f.has("hand-does=Walked through · blocks sight") {
-		t.Fatal("the third tool lists doors, stairs and pickups")
+	f.press("tile:door", false)
+	if !f.has("in-hand=Door") || !f.has("hand-does=Walked through · blocks sight") {
+		t.Fatal("a door is taken in hand from the same list")
+	}
+	f.press("layer:things", false)
+	if !f.has("listed=[Anchors],Anchor") || !f.has("paint-of=things:Anchor") {
+		t.Fatal("with no pickups, Things offers the anchor and holds it")
 	}
 }
 
@@ -129,7 +133,7 @@ func TestFindNarrowsALongList(t *testing.T) {
 	if !f.has("listed=Grass,Floor,Sand,Moss,Mud,Snow,Ash,Clay,Peat,Moor,Unassigned") {
 		t.Fatal("Escape clears Find")
 	}
-	f.keys("W")
+	f.press("layer:top", false)
 	if f.has("find") {
 		t.Fatal("a tool with few to list has no Find")
 	}
@@ -212,16 +216,16 @@ func TestADefinitionMadeInPlace(t *testing.T) {
 	}
 }
 
-// TestTheThirdToolAsksWhichToMake opens + New under Doors, stairs,
-// pickups, which asks which of the three, then shows the fields without
-// Can be walked on.
-func TestTheThirdToolAsksWhichToMake(t *testing.T) {
+// TestWallsAndDoorsAsksWhichToMake opens + New with Walls and doors in
+// hand, which asks which of the three it holds, then shows the fields
+// without Can be walked on.
+func TestWallsAndDoorsAsksWhichToMake(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withOwn()
-	f.keys("O")
+	f.press("layer:top", false)
 	f.click("ui:new-definition")
-	if got := f.menu(); got != "new-definition:door, new-definition:stairs, new-definition:pickup" {
+	if got := f.menu(); got != "new-definition:wall, new-definition:door, new-definition:stairs" {
 		t.Fatalf("+ New asks which of the three: %q", got)
 	}
 	f.click("menu:new-definition:stairs")
@@ -273,31 +277,33 @@ func TestMovingADefinitionInTheList(t *testing.T) {
 	}
 }
 
-// TestAltClickTakesWhatACellHolds takes a cell's ground in hand with the
-// Ground tool, its wall with Walls, and says so when there is none; no
-// cell is painted.
+// TestAltClickTakesWhatACellHolds takes in hand what a cell holds on its
+// top layer that holds something, with that layer: the ground of a bare
+// cell, whatever layer was in hand, and the wall or the door of a cell
+// with one. No cell is painted.
 func TestAltClickTakesWhatACellHolds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withOwn()
 	f.keys("2")
 	f.altClick("cell:9,8")
-	if got := f.status(); !f.has("in-hand=Grass") || got != "Took Grass from 9, 8 in hand" {
+	if got := f.status(); !f.has("in-hand=Grass") || got != "Took Grass from 9, 8 in hand, to paint on Ground 1" {
 		t.Fatalf("Alt-click takes the cell's ground in hand: %q", got)
 	}
-	f.keys("W")
+	f.press("layer:top", false)
 	f.altClick("cell:9,8")
-	if got := f.status(); got != "No wall at 9, 8 to take" {
-		t.Fatalf("a cell with no wall says so: %q", got)
+	if !f.has("layer=ground") || !f.has("in-hand=Grass") {
+		t.Fatalf("on a cell with no wall it takes the ground, and its layer with it: %q", f.status())
 	}
 	f.altClick("cell:2,3")
-	if got := f.status(); !f.has("in-hand=Brick") || got != "Took Brick from 2, 3 in hand" {
-		t.Fatalf("Alt-click with Walls takes the cell's wall: %q", got)
+	if got := f.status(); !f.has("layer=top") || !f.has("in-hand=Brick") ||
+		got != "Took Brick from 2, 3 in hand, to paint on Walls and doors" {
+		t.Fatalf("on a wall it takes the wall, and the layer of walls: %q", got)
 	}
-	f.keys("O")
+	f.press("layer:ground-2", false)
 	f.altClick("cell:4,6")
-	if got := f.status(); got != "Took Door from 4, 6 in hand" {
-		t.Fatalf("Alt-click with the third tool takes the cell's door: %q", got)
+	if got := f.status(); !f.has("layer=top") || got != "Took Door from 4, 6 in hand, to paint on Walls and doors" {
+		t.Fatalf("on a door it takes the door: %q", got)
 	}
 	if len(f.requests.Of(tilefloor.PaintEdit)) != 0 {
 		t.Fatal("Alt-click paints nothing")
@@ -316,7 +322,7 @@ func TestADefinitionGoneGivesWayToTheFirst(t *testing.T) {
 	}
 	f.withOwn()
 	if !f.has("in-hand=Grass") {
-		t.Fatal("with Sand gone, the Ground tool holds the first in its list")
+		t.Fatal("with Sand gone, the layer holds the first in its list")
 	}
 }
 

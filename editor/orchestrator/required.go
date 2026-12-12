@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bradhannah/berad-engine/editor/model"
+	projectindex "github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
@@ -20,6 +21,10 @@ var ErrRequired = errors.New("every project holds this document")
 // ErrInUse reports an edit that would remove something other documents still
 // refer to.
 var ErrInUse = errors.New("still in use")
+
+// ErrGone reports an edit that would put something on an item another
+// document no longer holds, such as a ground on a layer that was deleted.
+var ErrGone = errors.New("no longer there")
 
 // ErrReadOnly reports an edit to a document the engine makes, which nothing
 // changes.
@@ -247,22 +252,99 @@ func (o *Orchestrator) users(documentID ids.ULID, item string, users []string) [
 	return users
 }
 
-// refusedRemoval reports a step whose undo or redo would remove something
-// still in use. Undo and redo check before changing anything, so a refused
-// step stays where it was and can be tried again once nothing uses it.
-func (o *Orchestrator) refusedRemoval(actions []action, undoing bool) error {
+// checkNeeds refuses an edit that would put something on items another
+// document no longer holds, naming them.
+func (o *Orchestrator) checkNeeds(document model.Document, needer model.Needer, args json.RawMessage) error {
+	needs, err := needer.Needs(document, args)
+	if err != nil {
+		return fmt.Errorf("needs: %w", err)
+	}
+
+	return o.refuseGone(needs)
+}
+
+// checkMade refuses making a document that keeps something on items
+// another document no longer holds: a floor that was deleted, then a layer
+// its cells are on, comes back by the undo of its deletion only once the
+// layer is back. A new document names nothing that is gone.
+func (o *Orchestrator) checkMade(args json.RawMessage) error {
+	var create projectindex.DocumentArgs
+	if err := json.Unmarshal(args, &create); err != nil {
+		return fmt.Errorf("%w: %w", model.ErrArgs, err)
+	}
+	documentType, ok := o.cfg.Registry.Document(create.Format)
+	if !ok {
+		return nil
+	}
+	document, err := documentType.DecodeWithLayout(create.Data, create.Layout)
+	if err != nil {
+		return fmt.Errorf("%w: %w", model.ErrArgs, err)
+	}
+	if dependent, ok := document.(model.Dependent); ok {
+		return o.refuseGone(dependent.Needs())
+	}
+
+	return nil
+}
+
+// refuseGone refuses for the items, of those named, that their document no
+// longer holds, naming them. A document that is not in the project, or
+// that cannot say what it holds, refuses nothing.
+func (o *Orchestrator) refuseGone(needs []model.Reference) error {
+	var gone []string
+	for _, need := range needs {
+		entry, found := o.docs[need.Document]
+		if !found {
+			continue
+		}
+		if holder, ok := entry.document.(model.Holder); ok && !holder.Holds(need.Item) {
+			gone = append(gone, need.Label+" of "+entry.info.Name)
+		}
+	}
+	if len(gone) > 0 {
+		return fmt.Errorf("%w: %s", ErrGone, strings.Join(gone, ", "))
+	}
+
+	return nil
+}
+
+// refuses reports why an edit may not be applied to a document as things
+// stand: it would remove something still in use, put something on what is
+// gone, or make a document that keeps something on what is gone.
+func (o *Orchestrator) refuses(
+	documentID ids.ULID, document model.Document, kind model.EditKind, args json.RawMessage,
+) error {
+	if remover, ok := kind.(model.Remover); ok {
+		if err := o.checkRemoval(documentID, document, remover, args); err != nil {
+			return err
+		}
+	}
+	if needer, ok := kind.(model.Needer); ok {
+		return o.checkNeeds(document, needer, args)
+	}
+	if isIndex(documentID) && kind.Name() == projectindex.CreateEdit {
+		return o.checkMade(args)
+	}
+
+	return nil
+}
+
+// refusedStep reports a step whose undo or redo would remove something
+// still in use, or put something on what is gone. Undo and redo check
+// before changing anything, so a refused step stays where it was and can
+// be tried again once nothing stands in its way.
+func (o *Orchestrator) refusedStep(actions []action, undoing bool) error {
 	for _, step := range actions {
 		editName, args := step.edit, step.forward
 		if undoing {
 			editName, args = step.inverseEdit(), step.back
 		}
 		kind, known := o.cfg.Registry.Edit(editName)
-		remover, removes := kind.(model.Remover)
 		entry, found := o.docs[step.document]
-		if !known || !removes || !found {
+		if !known || !found {
 			continue
 		}
-		if err := o.checkRemoval(step.document, entry.document, remover, args); err != nil {
+		if err := o.refuses(step.document, entry.document, kind, args); err != nil {
 			return fmt.Errorf("%s refused: %w", editName, err)
 		}
 	}

@@ -23,12 +23,12 @@ import (
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
-// The list of what a tool paints with (increment 72) holds every definition
-// of the project that the tool in hand paints with, under its folder's
-// name, each showing its sprite or its flat colour. Find narrows it once
-// there are more than nine, + New makes one in place, a right-click moves
-// one up or down or shows it in the Project window, and Alt-click on a cell
-// takes what is there in hand. The inspector says what is in hand.
+// The list of what a layer is painted with (increments 72 and 79) holds
+// every definition of the project that the layer in hand holds, under its
+// folder's name, each showing its sprite or its flat colour. Find narrows
+// it once there are more than nine, + New makes one in place, a right-click
+// moves one up or down or shows it in the Project window, and Alt-click on
+// a cell takes what is there in hand. The inspector says what is in hand.
 const (
 	// findAfter is how many definitions a tool lists before Find appears.
 	findAfter = 9
@@ -55,8 +55,6 @@ const (
 	// in hand has above its button: a heading, a name, what it does and
 	// its sprite.
 	handLines = 4
-	// handHints is how many lines follow the button.
-	handHints = 2
 )
 
 // kindList is the Map's parts for the definitions a tool paints with.
@@ -76,8 +74,10 @@ type kindList struct {
 	// made is the definition Make has just made and taken in hand, by its
 	// document, until it arrives among the project's.
 	made string
-	// handTop is where the inspector's part for what is in hand starts.
+	// handTop is where the inspector's part for what is in hand starts,
+	// and hintTop where the left panel says the project has no NPCs yet.
 	handTop int
+	hintTop int
 }
 
 // kindForm is the few fields that make a definition in place.
@@ -110,7 +110,7 @@ func newKindList(theme *ui.Theme) *kindList {
 			make:   ui.NewButton("make-definition", "Make"), cancel: ui.NewQuietButton("cancel-definition", "Cancel"),
 			top: 0, swatch: ui.Zero(),
 		},
-		made: "", handTop: 0,
+		made: "", handTop: 0, hintTop: 0,
 	}
 	list.form.name.Placeholder, list.form.colour.Placeholder = "Name", "#RRGGBB"
 	list.form.make.Primary = true
@@ -118,34 +118,21 @@ func newKindList(theme *ui.Theme) *kindList {
 	return list
 }
 
-// kindsOf returns the kinds of definition a tool paints with.
-func kindsOf(tool Tool) []tiles.Kind {
-	switch tool {
-	case ToolGround:
-		return []tiles.Kind{tiles.KindGround}
-	case ToolWalls, ToolSelect:
-		return []tiles.Kind{tiles.KindWall}
-	case ToolObjects:
-		return []tiles.Kind{tiles.KindDoor, tiles.KindStairs, tiles.KindPickup}
-	case ToolErase, ToolAnchor, ToolNPC, ToolResize:
-	}
-
-	return nil
-}
-
-// nounOf names what a tool paints with, as "ground".
-func nounOf(tool Tool) string {
-	switch tool {
-	case ToolGround:
+// nounOf names what a list of those kinds of definition offers, as
+// "ground".
+func nounOf(fits []tiles.Kind) string {
+	switch {
+	case len(fits) == 0:
+		return ""
+	case fits[0] == tiles.KindGround:
 		return "ground"
-	case ToolWalls, ToolSelect:
+	case fits[0] == tiles.KindPickup:
+		return "pickup"
+	case len(fits) == 1:
 		return "wall"
-	case ToolObjects:
-		return "door, stairs or pickup"
-	case ToolErase, ToolAnchor, ToolNPC, ToolResize:
 	}
 
-	return ""
+	return "wall, door or stairs"
 }
 
 // takeDefinitions takes the project's definitions for the lists: its own
@@ -163,33 +150,53 @@ func (s *State) takeDefinitions(docs frame.Docs) {
 	if !defs.arrived {
 		return
 	}
-	for _, tool := range []Tool{ToolGround, ToolWalls, ToolObjects} {
-		offered := s.offered(tool)
-		held := slices.ContainsFunc(offered, func(each kinds.Held) bool { return each.Definition.ID == s.tile[tool] })
-		switch {
-		case held && s.tile[tool] == defs.made:
-			defs.made = ""
-		case !held && s.tile[tool] == defs.made:
-			// Just made: the project's list of what it holds has not yet
-			// come with it.
-		case !held && len(offered) > 0:
-			s.tile[tool] = offered[0].Definition.ID
-		}
+	for _, layer := range s.layers.Listed {
+		s.keepPaint(layer)
 	}
 }
 
-// offered returns the definitions a tool paints with, in the order its
-// list shows them: those in no folder, then each folder's, every group in
-// its author's order. The Ground tool also offers no ground at all.
-func (s *State) offered(tool Tool) []kinds.Held {
+// keepPaint leaves a layer the paint it has while its list still offers
+// that, and gives it the first of its list when the paint is gone or the
+// layer has not been painted on yet.
+func (s *State) keepPaint(layer floor.Layer) {
+	defs := s.defs
+	offered := s.offeredOn(layer.ID)
+	chosen, painted := s.paints[layer.ID]
+	held := painted && slices.ContainsFunc(offered, func(each kinds.Held) bool { return each.Definition.ID == chosen })
+	if layer.Holds == floor.HoldsThings && (chosen == thingAnchor || s.isNPC(chosen)) {
+		held = true
+	}
+	switch {
+	case held && chosen == defs.made:
+		defs.made = ""
+	case !held && chosen == defs.made && defs.made != "":
+		// Just made: the project's list of what it holds has not yet
+		// come with it.
+	case !held && len(offered) > 0:
+		s.paints[layer.ID] = offered[0].Definition.ID
+	case !held && layer.Holds == floor.HoldsThings:
+		s.paints[layer.ID] = thingAnchor
+	}
+}
+
+// offered returns the definitions the list offers now: those of the layer
+// in hand, or the walls Select offers for the walls it has selected.
+func (s *State) offered() []kinds.Held { return s.offeredOf(s.listedKinds()) }
+
+// offeredOn returns the definitions a layer is painted with.
+func (s *State) offeredOn(layer string) []kinds.Held { return s.offeredOf(kindsOn(s.holds(layer))) }
+
+// offeredOf returns the definitions of some kinds, in the order a list
+// shows them: those in no folder, then each folder's, every group in its
+// author's order. Grounds end with no ground at all.
+func (s *State) offeredOf(fits []tiles.Kind) []kinds.Held {
 	var offered []kinds.Held
-	fits := kindsOf(tool)
 	for _, each := range s.defs.held {
 		if slices.Contains(fits, each.Definition.Category.Kind()) {
 			offered = append(offered, each)
 		}
 	}
-	if tool == ToolGround {
+	if slices.Contains(fits, tiles.KindGround) {
 		offered = append(offered, kinds.Held{Document: ids.ULID{}, Folder: "", Definition: tiles.Definition{
 			ID: "", Name: "Unassigned", Layer: tiles.LayerGround, Category: tiles.CategoryGround,
 			Color: s.kinds.ColorOf(""), Passable: true, BlocksSight: false, Gettable: false, Sprite: ids.ULID{},
@@ -200,13 +207,14 @@ func (s *State) offered(tool Tool) []kinds.Held {
 	return offered
 }
 
-// inHand returns the definition the tool in hand paints with.
+// inHand returns the definition the layer in hand is painted with, if it
+// is painted with one: the layer of things may hold the anchor or an NPC.
 func (s *State) inHand() (kinds.Held, bool) {
-	if !paints(s.tool) {
+	if s.brush() != brushCells {
 		return noDefinition(), false
 	}
-	for _, each := range s.offered(s.tool) {
-		if each.Definition.ID == s.tile[s.tool] {
+	for _, each := range s.offeredOn(s.layer) {
+		if each.Definition.ID == s.paints[s.layer] {
 			return each, true
 		}
 	}
@@ -223,10 +231,18 @@ func noDefinition() kinds.Held {
 	}}
 }
 
-// findShown reports whether the list has Find above it: the tool paints
-// with more definitions than Find appears after.
+// findShown reports whether the list has Find above it: the layer in hand
+// offers more than Find appears after.
 func (s *State) findShown() bool {
-	return paints(s.tool) && len(s.offered(s.tool)) > findAfter
+	if s.tool != ToolPaint {
+		return false
+	}
+	offered := len(s.offered())
+	if s.onThings() {
+		offered += s.thingCount()
+	}
+
+	return offered > findAfter
 }
 
 // narrowing is what Find narrows the list to, in lower case, or "".
@@ -238,11 +254,12 @@ func (s *State) narrowing() string {
 	return strings.ToLower(strings.TrimSpace(s.defs.find.Field.Value()))
 }
 
-// kindRows lists the definitions the tool in hand paints with as chips,
-// each folder's under its name, narrowed by Find. The first nine of the
-// whole list keep their number keys however it is narrowed.
+// kindRows lists what the layer in hand is painted with as chips: its
+// definitions, each folder's under its name, and for the layer of things
+// the anchor and the NPCs, narrowed by Find. The first nine of the whole
+// list keep their number keys however it is narrowed.
 func (s *State) kindRows() []ui.Row {
-	offered := s.offered(s.tool)
+	offered := s.offered()
 	narrow, folder := s.narrowing(), ""
 	rows := make([]ui.Row, 0, len(offered))
 	for index, each := range offered {
@@ -261,25 +278,26 @@ func (s *State) kindRows() []ui.Row {
 		row.Swatch, row.Picture = &swatch, s.sprites.chip(each.Definition.ID)
 		rows = append(rows, row)
 	}
+	if s.onThings() {
+		rows = s.thingRows(rows, narrow, len(offered))
+	}
 
 	return rows
 }
 
-// numbered returns what the number keys choose: the first of the tool's
-// whole list, whatever Find narrows it to, or the NPCs listed.
+// numbered returns what the number keys choose: the first of the whole
+// list of the layer in hand, whatever Find narrows it to, or of the wall
+// families Select offers.
 func (s *State) numbered() []string {
 	var chosen []string
-	if !paints(s.tool) {
-		for _, row := range s.tileRows() {
-			if !row.Heading {
-				chosen = append(chosen, row.ID)
-			}
-		}
-
-		return chosen
-	}
-	for _, each := range s.offered(s.tool) {
+	for _, each := range s.offered() {
 		chosen = append(chosen, each.Definition.ID)
+	}
+	if s.onThings() {
+		chosen = append(chosen, s.thingChoices()...)
+	}
+	if s.tool == ToolSelect && len(s.selected) == 0 {
+		return nil
 	}
 
 	return chosen
@@ -298,7 +316,10 @@ func (s *State) layoutFind(rowY int) int {
 
 		return rowY
 	}
-	find.Placeholder = "Find a " + nounOf(s.tool)
+	find.Placeholder = "Find a " + nounOf(s.listedKinds())
+	if s.onThings() {
+		find.Placeholder += " or NPC"
+	}
 	find.Rect = image.Rect(ui.Gap, rowY, s.panelFull()-ui.Gap, rowY+ui.ButtonH)
 
 	return find.Rect.Max.Y + ui.Gap
@@ -312,7 +333,7 @@ func (s *State) layoutNew(rowY int) int {
 	form := &defs.form
 	defs.add.Rect, form.name.Rect, form.colour.Rect, form.walk.Rect = ui.Zero(), ui.Zero(), ui.Zero(), ui.Zero()
 	form.make.Rect, form.cancel.Rect, form.swatch = ui.Zero(), ui.Zero(), ui.Zero()
-	if !paints(s.tool) || !defs.owned {
+	if s.tool != ToolPaint || !defs.owned {
 		s.closeForm()
 
 		return rowY
@@ -320,7 +341,7 @@ func (s *State) layoutNew(rowY int) int {
 	rowY += ui.Gap
 	left, right := ui.Gap, s.panelFull()-ui.Gap
 	if !form.open {
-		defs.add.Label = "+ New " + newNoun(s.tool) + "…"
+		defs.add.Label = "+ New " + newNoun(s.listedKinds()) + "…"
 		defs.add.Rect = image.Rect(left, rowY, right, rowY+ui.ButtonH)
 
 		return defs.add.Rect.Max.Y
@@ -343,14 +364,14 @@ func (s *State) layoutNew(rowY int) int {
 	return form.make.Rect.Max.Y
 }
 
-// newNoun is what + New makes under a tool: a ground, a wall, or one of
-// three that it asks about, so its button names none.
-func newNoun(tool Tool) string {
-	if tool == ToolObjects {
-		return "door, stairs, pickup"
+// newNoun is what + New makes for a layer: a ground, a pickup, or one of
+// three that it asks about, so its button lists them.
+func newNoun(fits []tiles.Kind) string {
+	if len(fits) > 1 {
+		return "wall, door, stairs"
 	}
 
-	return nounOf(tool)
+	return nounOf(fits)
 }
 
 // shiftKindParts moves the list's own parts with the left panel's lists as
@@ -366,6 +387,7 @@ func (s *State) shiftKindParts(shift image.Point) {
 		}
 	}
 	form.top += shift.Y
+	s.defs.hintTop += shift.Y
 }
 
 // updateKindParts handles + New and the fields that make a definition.
@@ -400,7 +422,7 @@ func (s *State) fieldOutcome(field *ui.TextField, outcome textedit.Outcome, ctx 
 // startNew opens the fields for a new definition of the kind the tool in
 // hand paints with, asking which first when it paints with several.
 func (s *State) startNew(where image.Point) {
-	fits := kindsOf(s.tool)
+	fits := s.listedKinds()
 	if len(fits) == 1 {
 		s.openForm(fits[0])
 
@@ -410,7 +432,7 @@ func (s *State) startNew(where image.Point) {
 	for _, kind := range fits {
 		items = append(items, menuItem(menuNewKind+string(kind), definition.KindName(kind), false))
 	}
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: image.Pt(0, 0), row: ""}
+	s.menu = s.newMenu(items, image.Pt(0, 0), "", "")
 	s.menu.OpenAt(where, image.Rectangle{Min: image.Pt(0, 0), Max: s.size})
 }
 
@@ -491,19 +513,19 @@ func (s *State) makeDefinition(ctx *frame.Context) {
 		ID: ids.ULID{}, Format: tiles.FormatName, Name: name, Version: 0, Revision: 0, Scope: ids.ULID{}, Folder: "",
 		Tags: nil, Kind: "", Data: data, Layout: nil, Changed: time.Time{},
 	}
-	tool, one := s.tool, strings.ToLower(definition.KindName(form.kind))
+	layer, one := s.layer, strings.ToLower(definition.KindName(form.kind))
 	s.command(ctx, project.IndexID(), project.CreateEdit, "", args, func(result protocol.Result) {
-		s.tile[tool], s.defs.made = result.Created.String(), result.Created.String()
+		s.paints[layer], s.defs.made = result.Created.String(), result.Created.String()
 		s.closeForm()
 		ctx.Frame.Status("Made “" + name + "”, a " + one + ", and took it in hand. Its sprite is set in the Project window.")
 	})
 }
 
-// group returns the definitions listed with one: those the tool in hand
-// paints with that are kept in the same folder, in their order.
+// group returns the definitions listed with one: those the layer in hand
+// is painted with that are kept in the same folder, in their order.
 func (s *State) group(of kinds.Held) []kinds.Held {
 	var group []kinds.Held
-	for _, each := range s.offered(s.tool) {
+	for _, each := range s.offered() {
 		if each.Folder == of.Folder && !each.Document.IsZero() {
 			group = append(group, each)
 		}
@@ -512,10 +534,10 @@ func (s *State) group(of kinds.Held) []kinds.Held {
 	return group
 }
 
-// heldAs finds a definition the tool in hand paints with by the name floors
-// hold for it.
+// heldAs finds a definition the layer in hand is painted with by the name
+// floors hold for it.
 func (s *State) heldAs(name string) (kinds.Held, bool) {
-	for _, each := range s.offered(s.tool) {
+	for _, each := range s.offered() {
 		if each.Definition.ID == name && !each.Document.IsZero() {
 			return each, true
 		}
@@ -529,7 +551,7 @@ func (s *State) heldAs(name string) (kinds.Held, bool) {
 // Find narrows the list.
 func (s *State) openChipMenu(row string, where image.Point) {
 	held, ok := s.heldAs(row)
-	if !ok || !paints(s.tool) {
+	if !ok || s.tool != ToolPaint {
 		return
 	}
 	group := s.group(held)
@@ -541,7 +563,7 @@ func (s *State) openChipMenu(row string, where image.Point) {
 		menuItem(menuMoveDown, "Move down", narrowed || place == len(group)-1),
 	}
 	items[1].Rule = true
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: image.Pt(0, 0), row: row}
+	s.menu = s.newMenu(items, image.Pt(0, 0), row, "")
 	s.menu.OpenAt(where, image.Rectangle{Min: image.Pt(0, 0), Max: s.size})
 }
 
@@ -598,42 +620,16 @@ func (s *State) moveDefinition(ctx *frame.Context, held kinds.Held, places int) 
 		func(protocol.Result) { ctx.Frame.Status(says + " in the list, on every map") })
 }
 
-// takes reports whether a press is an Alt-click on a cell with a tool that
-// paints with definitions, and if so takes what the cell holds in hand:
-// nothing is painted.
+// takes reports whether a press is an Alt-click on a cell with a layer in
+// hand, and if so takes what the cell holds on its top layer that holds
+// something in hand, with that layer: nothing is painted.
 func (s *State) takes(input *ui.Input, ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool) bool {
-	if !input.Pressed || !onFloor || !input.Held.Alt || !paints(s.tool) {
+	if !input.Pressed || !onFloor || !input.Held.Alt || s.tool != ToolPaint {
 		return false
 	}
-	s.takeFrom(ctx, floorData, cell)
+	s.takeTop(ctx, floorData, cell)
 
 	return true
-}
-
-// takeFrom takes what a cell holds in hand, as Alt-click asks: its ground
-// with the Ground tool, its wall with Walls, and its door, stairs or pickup
-// with the tool that places those. A cell with none says so.
-func (s *State) takeFrom(ctx *frame.Context, floorData *floor.Floor, cell Cell) {
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
-	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // The cell is on the floor.
-	taken, found := ground, true
-	switch s.tool {
-	case ToolWalls:
-		taken, found = top, s.kinds.IsWall(top)
-	case ToolObjects:
-		taken, found = top, top != "" && !s.kinds.IsWall(top)
-	case ToolGround, ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
-	}
-	offered := slices.ContainsFunc(s.offered(s.tool), func(each kinds.Held) bool { return each.Definition.ID == taken })
-	switch {
-	case !found:
-		ctx.Frame.Status(fmt.Sprintf("No %s at %d, %d to take", nounOf(s.tool), cell.X, cell.Y))
-	case !offered:
-		ctx.Frame.Status(fmt.Sprintf("What is at %d, %d is no longer one of the project's definitions", cell.X, cell.Y))
-	default:
-		s.tile[s.tool] = taken
-		ctx.Frame.Status(fmt.Sprintf("Took %s from %d, %d in hand", s.tileName(taken), cell.X, cell.Y))
-	}
 }
 
 // drawKindParts draws Find, and + New or the fields that make a
@@ -665,9 +661,9 @@ func (s *State) drawKindParts(screen *ebiten.Image) {
 }
 
 // handShown reports whether the inspector describes what is in hand: a
-// tool that paints with definitions, and nothing selected or picked.
+// layer, and nothing selected or picked.
 func (s *State) handShown() bool {
-	return paints(s.tool) && s.pick == nil && !s.anySelected()
+	return s.tool == ToolPaint && s.pick == nil && !s.anySelected()
 }
 
 // layoutHand places the inspector's part for what is in hand, under the
@@ -680,12 +676,13 @@ func (s *State) layoutHand(left, width int) {
 		return
 	}
 	// What is above it: the zone and its palettes, the floor and its
-	// revision, half a line, then the tool's name and what it does.
+	// revision, half a line, then the layer in hand, its name and the two
+	// lines of what it holds.
 	top := s.down(bodyTop(frame.Inspector(s.size))) + ui.LineHeight
 	if s.zonePalettesShown() {
 		top = s.zoneListFoot + ui.Inset
 	}
-	const linesAbove = 4
+	const linesAbove = 4 + layerLineCount
 	defs.handTop = top + linesAbove*ui.LineHeight + ui.LineHeight
 	if !held.Document.IsZero() {
 		buttonTop := defs.handTop + handLines*ui.LineHeight + ui.Gap/ui.Half
@@ -742,6 +739,8 @@ func (s *State) handSprite(held kinds.Held) string {
 	switch sprite.Arrange {
 	case art.ArrangePieces:
 		return kinds.PiecesLine(sprite, s.sprites.blank)
+	case art.ArrangeGroundPieces:
+		return line + " · " + kinds.PiecesLine(sprite, s.sprites.blank)
 	case art.ArrangePattern:
 		return fmt.Sprintf("%s, a pattern, %d tiles", line, len(sprite.Tiles()))
 	case art.ArrangeRandom:
@@ -760,7 +759,7 @@ func (s *State) drawHand(screen *ebiten.Image, textX int, textY *int) {
 		return
 	}
 	top := s.defs.handTop
-	s.theme.Heading(screen, strings.ToUpper(nounOf(s.tool))+" IN HAND", textX, top)
+	s.theme.Heading(screen, "PAINT IN HAND", textX, top)
 	top += ui.LineHeight
 	s.theme.DrawStrong(screen, held.Definition.Name, textX, top, ui.ColorInk())
 	top += ui.LineHeight
@@ -785,32 +784,34 @@ func (s *State) drawHand(screen *ebiten.Image, textX int, textY *int) {
 	}
 }
 
-// handHints are the two ways to take another in hand without the list.
+// handHints say what a drag does, and the ways to take another paint or
+// another layer in hand without the lists.
 func (s *State) handHints() []string {
-	what := "ground"
-	switch s.tool {
-	case ToolWalls:
-		what = "wall"
-	case ToolObjects:
-		what = "door, stairs or pickup"
-	case ToolGround, ToolErase, ToolAnchor, ToolNPC, ToolSelect, ToolResize:
-	}
-	hints := make([]string, 0, handHints)
-	hints = append(hints, "Alt-click a cell to take its "+what+" in hand.",
-		"1 to 9 take the first nine in the list.")
+	layer := s.layerName(s.layer)
 
-	return hints
+	return []string{
+		"Drag to paint on " + layer + ".", "Erase (E) rubs out " + layer + " only.",
+		"Alt-click a cell to take what is on top.", "1 to 9 take the first nine in the list.",
+		"[ and ] step through the layers.",
+	}
 }
 
 // inLeftPanel reports whether a widget is one of the list's own in the left
 // panel, which scrolls with its lists.
 func (s *State) inLeftPanel(widget string) bool {
 	form := &s.defs.form
-	left := []string{
-		s.defs.find.ID, s.defs.add.ID, form.name.ID, form.colour.ID, form.walk.ID, form.make.ID, form.cancel.ID,
+	for _, button := range s.otherBns {
+		if button.ID == widget {
+			return true
+		}
+	}
+	if widget == s.editLayers.ID {
+		return true
 	}
 
-	return slices.Contains(left, widget)
+	return slices.Contains([]string{
+		s.defs.find.ID, s.defs.add.ID, form.name.ID, form.colour.ID, form.walk.ID, form.make.ID, form.cancel.ID,
+	}, widget)
 }
 
 // listedNames is the list's chips in order, joined by commas, a folder's
@@ -836,7 +837,8 @@ func (s *State) locateKindPart(widget string) (image.Point, bool) {
 			return field.Center(), true
 		}
 	}
-	for _, button := range []*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel} {
+	buttons := []*ui.Button{s.defs.add, s.defs.show, s.defs.pieces, form.make, form.cancel, s.editLayers}
+	for _, button := range append(buttons, s.otherBns[:]...) {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
 		}
@@ -849,11 +851,13 @@ func (s *State) locateKindPart(widget string) (image.Point, bool) {
 }
 
 // kindState answers the list's states for input scripts: "in-hand=<name>",
-// what the tool in hand paints with; "find", Find shown above the list;
-// "making=<kind>", the fields for a new definition open, as Ground;
-// "listed=<names>", the list's chips in order, a folder's name in square
-// brackets before its own; "hand-does=<line>" and "hand-sprite=<line>",
-// what the inspector says of what is in hand.
+// the definition the layer in hand is painted with; "layer=<id or name>",
+// the layer in hand while it is the brush; "paint-of=<layer>:<name>", the
+// paint a layer last had;
+// "find", Find shown above the list; "making=<kind>", the fields for a new
+// definition open, as Ground; "listed=<names>", the list's chips in order,
+// a folder's name in square brackets before its own; "hand-does=<line>"
+// and "hand-sprite=<line>", what the inspector says of what is in hand.
 func (s *State) kindState(state string) (bool, bool) {
 	key, want, _ := strings.Cut(state, "=")
 	held, inHand := s.inHand()
@@ -865,7 +869,9 @@ func (s *State) kindState(state string) (bool, bool) {
 	case "making":
 		return s.defs.form.open && definition.KindName(s.defs.form.kind) == want, true
 	case "listed":
-		return paints(s.tool) && s.listedNames() == want, true
+		return s.tool == ToolPaint && s.listedNames() == want, true
+	case layerState, layersState, paintOfState, othersState, drawnState:
+		return s.layerSays(key, want), true
 	case "hand-does":
 		return inHand && s.handShown() && handDoes(held.Definition) == want, true
 	case "hand-sprite":

@@ -113,6 +113,7 @@ func Load(source Source, from *game.Start) (Loaded, bool) {
 	load.values(&loaded.Project)
 	load.zone(&loaded.Project)
 	load.definitions(&loaded.Project)
+	load.layers(&loaded.Project)
 	load.npcs(&loaded)
 	loaded.TileSize = load.art()
 	loaded.Tiles, loaded.Sprites = load.tiles(loaded)
@@ -203,6 +204,23 @@ func (l *loader) definitions(project *game.Project) {
 	project.Definitions = tiles.NewSet(held)
 	for _, floor := range project.Floors {
 		floor.Use(project.Definitions)
+	}
+}
+
+// layers gives the project's layers to its floors, which are then drawn
+// and walked by them, and moves a pickup a floor still keeps where walls
+// stand to the layer of things (increment 78). A project that holds no
+// list is read by the layers every project starts with.
+func (l *loader) layers(project *game.Project) {
+	layers := tilefloor.StartingLayers()
+	l.need(tilefloor.LayersID(), func(document Document) {
+		if held, ok := document.Value.(tilefloor.Layers); ok {
+			layers = held
+		}
+	})
+	for _, floor := range project.Floors {
+		floor.UseLayers(layers.Grounds())
+		floor.SettlePickups(nil)
 	}
 }
 

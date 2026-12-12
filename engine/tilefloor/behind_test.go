@@ -79,11 +79,11 @@ func TestGroundBehindAWall(t *testing.T) {
 		{"the dividing wall's end, floor below it", 5, 3, [...]string{inside, inside, inside, inside}},
 		{"a wall beside the door", 3, 5, [...]string{inside, inside, grass, grass}},
 		{"the bottom-right corner", 7, 5, [...]string{inside, grass, grass, grass}},
-		{"a door keeps its own ground", 4, 5, [...]string{inside, inside, inside, inside}},
+		{"a door shows the ground either side of it, as a wall does", 4, 5, [...]string{inside, inside, grass, grass}},
 		{"open grass", 0, 0, [...]string{grass, grass, grass, grass}},
 		{"open floor", 3, 3, [...]string{inside, inside, inside, inside}},
 	} {
-		if got := floor.GroundBehind(check.col, check.row); got != check.want {
+		if got := floor.GroundBehind(tilefloor.LayerGround, check.col, check.row); got != check.want {
 			t.Errorf("%s, at %d,%d: %v, want %v", check.name, check.col, check.row, got, check.want)
 		}
 	}
@@ -108,16 +108,16 @@ func TestGroundBehindAWallAtTheEdgeAndAllRound(t *testing.T) {
 	}
 	setGround(t, floor, 0, 0, "water")
 	setGround(t, floor, 2, 2, "grass")
-	if got, want := floor.GroundBehind(0, 0), [...]string{"water", "water", "water", "water"}; got != want {
+	if got, want := floor.GroundBehind(tilefloor.LayerGround, 0, 0), [...]string{"water", "water", "water", "water"}; got != want {
 		t.Fatalf("walls and the floor's edge all round: %v, want its own, %v", got, want)
 	}
 	if !floor.ShowsOwnGround(0, 0) {
 		t.Fatal("a wall with walls all round shows its own ground")
 	}
-	if got, want := floor.GroundBehind(1, 1), [...]string{"road", "road", "road", "grass"}; got != want {
+	if got, want := floor.GroundBehind(tilefloor.LayerGround, 1, 1), [...]string{"road", "road", "road", "grass"}; got != want {
 		t.Fatalf("the middle wall, open only at one corner: %v, want %v", got, want)
 	}
-	if got, want := floor.GroundBehind(2, 1), [...]string{"road", "road", "grass", "grass"}; got != want {
+	if got, want := floor.GroundBehind(tilefloor.LayerGround, 2, 1), [...]string{"road", "road", "grass", "grass"}; got != want {
 		t.Fatalf("a wall on the right edge, open below: %v, want %v", got, want)
 	}
 	if !floor.ShowsOwnGround(2, 1) {
@@ -135,10 +135,10 @@ func TestGroundBehindAWallAtTheEdgeAndAllRound(t *testing.T) {
 func TestOneGround(t *testing.T) {
 	t.Parallel()
 	floor := room(t)
-	if ground, one := tilefloor.OneGround(floor.GroundBehind(5, 2)); !one || ground != "floor" {
+	if ground, one := tilefloor.OneGround(floor.GroundBehind(tilefloor.LayerGround, 5, 2)); !one || ground != "floor" {
 		t.Fatalf("the dividing wall shows one ground: %q %v", ground, one)
 	}
-	if _, one := tilefloor.OneGround(floor.GroundBehind(3, 1)); one {
+	if _, one := tilefloor.OneGround(floor.GroundBehind(tilefloor.LayerGround, 3, 1)); one {
 		t.Fatal("a wall along the top shows two grounds")
 	}
 }
@@ -173,7 +173,7 @@ func TestGroundParts(t *testing.T) {
 		{Rect: image.Rect(100, 224, 124, 248), Source: image.Rect(0, 12, 12, 24), Ground: "floor"},
 		{Rect: image.Rect(124, 224, 148, 248), Source: image.Rect(12, 12, 24, 24), Ground: "floor"},
 	}
-	got := floor.GroundParts(3, 1, cell, 24)
+	got := floor.GroundParts(tilefloor.LayerGround, 3, 1, cell, 24)
 	if len(got) != len(want) {
 		t.Fatalf("a wall along the top, drawn at twice its size: %v", got)
 	}
@@ -182,11 +182,11 @@ func TestGroundParts(t *testing.T) {
 			t.Fatalf("part %d: %v, want %v", index, got[index], want[index])
 		}
 	}
-	whole := floor.GroundParts(0, 0, cell, 24)
+	whole := floor.GroundParts(tilefloor.LayerGround, 0, 0, cell, 24)
 	if len(whole) != 1 || whole[0] != (tilefloor.GroundPart{Rect: cell, Source: image.Rect(0, 0, 24, 24), Ground: "grass"}) {
 		t.Fatalf("open ground is drawn whole: %v", whole)
 	}
-	odd := floor.GroundParts(3, 1, image.Rect(0, 0, 25, 25), 25)
+	odd := floor.GroundParts(tilefloor.LayerGround, 3, 1, image.Rect(0, 0, 25, 25), 25)
 	if odd[0].Source != image.Rect(0, 0, 12, 12) || odd[3].Source != image.Rect(12, 12, 25, 25) {
 		t.Fatalf("an odd tile is cut at half, rounded down: %v", odd)
 	}

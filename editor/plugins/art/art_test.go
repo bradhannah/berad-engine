@@ -146,6 +146,14 @@ func TestOtherEditsMeetUndoContract(t *testing.T) {
 		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
 			Tiles: []ids.ULID{id(1), id(2), id(4)}, Arrange: art.ArrangePieces, Pieces: []int{5, 15},
 		})},
+		// A ground's pieces add Middle, which joins all eight neighbours
+		// (increment 77), and going back to a wall's takes it away.
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2), id(4), id(5)}, Arrange: art.ArrangeGroundPieces, Pieces: []int{5, 15, 255},
+		})},
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2), id(4)}, Arrange: art.ArrangePieces, Pieces: []int{5, 15},
+		})},
 	})
 	verify(t, &artplugin.StandInsDocument{Sprites: art.NewStandInSprites()}, []check{
 		{artplugin.SetStandIn{}, encode(t, artplugin.StandInArgs{StandIn: "pickup.small", Sprite: id(9)})},

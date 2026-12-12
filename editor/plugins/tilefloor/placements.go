@@ -29,13 +29,14 @@ func PlacementKey(id ids.ULID) string {
 func PlacementOfKey(key string) (ids.ULID, bool) { return idOfKey(key, placementPrefix) }
 
 // CellsLabel starts the label of a floor's reference to a definition its
-// cells name; the count of those cells follows it.
+// cells name, or to a layer its cells are on; the count of those cells
+// follows it.
 const CellsLabel = "cells: "
 
 // References lists the NPCs the floor places, the cues of its ambient
-// sounds, the anchors its portals lead to and the definitions its cells
-// name, so deleting an NPC, a cue, an anchor or a definition shows where it
-// is.
+// sounds, the anchors its portals lead to, the definitions its cells name
+// and the layers they are on, so deleting an NPC, a cue, an anchor, a
+// definition or a layer shows where it is.
 func (d *Document) References() []model.Reference {
 	placements, sounds, portals := d.Floor.Placements(), d.Floor.Sounds(), d.Floor.Portals()
 	references := make([]model.Reference, 0, len(placements)+len(sounds)+len(portals))
@@ -67,8 +68,29 @@ func (d *Document) References() []model.Reference {
 			})
 		}
 	}
+	held := d.Floor.CellsOn()
+	for _, layer := range slices.Sorted(maps.Keys(held)) {
+		references = append(references, model.Reference{
+			Document: floor.LayersID(), Item: layer, Label: CellsLabel + strconv.Itoa(held[layer]),
+		})
+	}
 
 	return references
+}
+
+// Needs names the ground layers the floor holds cells on, as a paint names
+// the layer of each cell it sets, so that a floor deleted and brought back
+// by an undo does not come back on a layer the project no longer lists.
+func (d *Document) Needs() []model.Reference {
+	held := d.Floor.CellsOn()
+	needed := make([]model.Reference, 0, len(held))
+	for _, layer := range slices.Sorted(maps.Keys(held)) {
+		if floor.IsGroundLayer(layer) {
+			needed = append(needed, layerNeeded(layer))
+		}
+	}
+
+	return needed
 }
 
 // AddPlacementArgs puts an NPC on the floor at a position in its placement

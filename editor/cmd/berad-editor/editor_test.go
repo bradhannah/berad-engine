@@ -73,11 +73,7 @@ func readFloor(t *testing.T, project, name string) (*floor.Floor, content.Envelo
 
 func cellOf(t *testing.T, fl *floor.Floor, layer string, col, row int) string {
 	t.Helper()
-	read := fl.Ground
-	if layer == tilefloor.LayerTop {
-		read = fl.Top
-	}
-	tile, err := read(col, row)
+	tile, err := fl.On(layer, col, row)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,8 +473,8 @@ func browseZone() []step {
 }
 
 // TestMapPaintsDrawsAndUndoes drives a real Map: a drag paints the
-// ground through the orchestrator, a drag with the Walls tool draws walls in
-// the chosen family, undo takes the walls back in one step, and the result is
+// ground through the orchestrator, a drag with Walls and doors in hand draws
+// walls in the family chosen, undo takes the walls back in one step, and the result is
 // in the saved file. Then the Resize tool adds a row on top with its button,
 // drags the bottom edge down two rows, and undo takes the drag back. Last, a
 // right-click on a cell adds an anchor there from its menu, and the Keys
@@ -492,7 +488,8 @@ func TestMapPaintsDrawsAndUndoes(t *testing.T) {
 	mapScript := script(
 		expect("state:loaded", 600), wait(5), click("ui:zoom-fit"), wait(5),
 		keys("3"), drag("cell:4,8", "cell:5,8", "cell:6,8", "cell:7,8"), wait(5),
-		keys("W"), keys("3"), drag("cell:4,10", "cell:5,10", "cell:6,10"), wait(10),
+		click("layer:top"), click("tile:wall.b"), wait(5),
+		drag("cell:4,10", "cell:5,10", "cell:6,10"), wait(10), must("state:on:top@5,10=wall.b", 300),
 		keys("Cmd+Z"), wait(60),
 		keys("R"), click("ui:grow-top"), expect("state:bounds:-16,-13,32,25", 300), wait(5),
 		drag("edge:bottom", "cell:0,13"), expect("state:bounds:-16,-13,32,27", 300), wait(5),
@@ -582,7 +579,7 @@ func TestQuitAsksThenClosesEveryTab(t *testing.T) {
 	shot := shotPath(t, "quit.png")
 	mapScript := script(
 		expect("state:loaded", 600), wait(5),
-		keys("A"), click("cell:4,6"), wait(30), typed("Well"), wait(1200), quit(),
+		click("layer:things"), click("tile:Anchor"), click("cell:4,6"), wait(30), typed("Well"), wait(1200), quit(),
 	)
 	browserScript := script(
 		openZone(), wait(300), keys("Cmd+Q"), must("ui:quit-save", 300),
@@ -1122,7 +1119,7 @@ func TestNPCPlacedWithBehaviour(t *testing.T) {
 		shoot(browserShot), wait(10), quitWhenAlone(),
 	)
 	mapScript := script(
-		expect("state:loaded", 600), wait(5), keys("N"), expect("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		expect("state:loaded", 600), wait(5), click("layer:things"), expect("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), expect("state:placement:1,1=NPC 1", 300), wait(120),
 		shoot(mapShot), wait(10), quit(),
 	)
@@ -1175,7 +1172,7 @@ func TestNPCFollowsItsWorkflow(t *testing.T) {
 		drag("port:move:2:next", "entry:wait:1"), must("state:entries:wait:1=2", 300), wait(10), quit(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(5), keys("N"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		must("state:loaded", 600), wait(5), click("layer:things"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), must("state:placement:1,1=NPC 1", 300), wait(400),
 		keys("P"), click("cell:2,-2"), must("state:previewing", 300), must("state:npcs-moved", 900),
 		click("live-npc:NPC 1"), wait(5), click("live-npc:NPC 1"), must("state:watching", 300), wait(10),
@@ -1235,7 +1232,7 @@ func TestSoundsInWorkflows(t *testing.T) {
 		keys("Enter"), wait(10), click("ui:duration-seconds"), wait(10), quit(),
 	)
 	mapScript := script(
-		must("state:loaded", 600), wait(5), keys("N"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
+		must("state:loaded", 600), wait(5), click("layer:things"), must("npc:NPC 1", 1800), click("npc:NPC 1"), wait(5),
 		click("cell:1,1"), must("state:placement:1,1=NPC 1", 300), wait(400),
 		keys("P"), click("cell:2,-2"), must("state:previewing", 300), must("state:heard:sample/chime", 900),
 		wait(30), shoot(previewShot), keys("P"), wait(30), quit(),
@@ -1293,9 +1290,10 @@ func TestCrashedTabLeavesAReport(t *testing.T) {
 
 // TestPaletteEditorEditsAPalette makes a palette from the Palettes section's
 // [+], which opens in a Palette Editor. There it copies Default's slate
-// ramp, labels a colour, adds a ramp, drags slate's first colour into it and
-// adds a gradient. The saved palette holds all of it, with a shadow record of
-// the moved colour's old place.
+// ramp, labels a colour, adds a ramp, drags slate's first colour into it,
+// adds one more colour at that ramp's end with the place after its last
+// (increment 76), and adds a gradient. The saved palette holds all of it,
+// with a shadow record of the moved colour's old place.
 func TestPaletteEditorEditsAPalette(t *testing.T) {
 	requireGUI(t)
 	binary := buildEditor(t)
@@ -1315,6 +1313,7 @@ func TestPaletteEditorEditsAPalette(t *testing.T) {
 		click("ui:save"), must("state:colour:slate 2:#FF0000", 120),
 		click("ui:add-ramp"), must("state:ramps:slate,new ramp", 120),
 		drag("swatch:slate 1", "ramp:new ramp"), must("state:colour:new ramp 2:#090D17", 120),
+		click("add:new ramp"), must("state:colour:new ramp 3:#808080", 120), must("state:chosen:new ramp 3", 60),
 		click("ui:gradient"),
 		click("ui:left"), keys("Cmd+A"), typed("#2E2C33"), click("ui:right"), keys("Cmd+A"), typed("#E1E3E6"),
 		click("ui:steps"), keys("Cmd+A"), typed("5"), click("ui:apply-gradient"),
@@ -1330,7 +1329,8 @@ func TestPaletteEditorEditsAPalette(t *testing.T) {
 	ramps := palette.Ramps()
 	if len(ramps) != 3 || ramps[0].Name != "slate" || len(ramps[0].Shades) != 14 || ramps[0].Shades[0].Label != "dusk" ||
 		ramps[0].Shades[0].Color != 0xFF0000 || ramps[0].Shades[0].Opacity != 50 ||
-		ramps[1].Name != "new ramp" || len(ramps[1].Shades) != 2 || ramps[1].Shades[1].Color != 0x090D17 ||
+		ramps[1].Name != "new ramp" || len(ramps[1].Shades) != 3 || ramps[1].Shades[1].Color != 0x090D17 ||
+		ramps[1].Shades[2].Color != 0x808080 ||
 		ramps[2].Name != "gradient" || len(ramps[2].Shades) != 5 || ramps[2].Shades[2].Color != 0x828187 {
 		t.Fatalf("the saved palette: %+v", ramps)
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/gameload"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -101,11 +102,28 @@ func (a *Art) ImageAt(key string, col, row int) (*ebiten.Image, bool) {
 	return picture, drawn
 }
 
-// Part is a part of a picture drawn in a cell: a rectangle of the picture,
-// which goes in the same place of the cell.
+// GroundPlain returns what shows a ground drawn as pieces where it has no
+// neighbours to go by, behind a wall or under another ground's edge
+// (increment 77): as much as lies in a rectangle of the cell of what a cell
+// with more of the same all round shows.
+func (a *Art) GroundPlain(key string, within image.Rectangle, tileSize int) ([]Part, bool) {
+	sprite, ok := a.shown[key]
+	if !ok || !sprite.Pieced() {
+		return nil, false
+	}
+
+	return a.parts(art.PartsWithin(sprite.PlainParts(tileSize, a.empty), within))
+}
+
+// empty reports whether a tile drawn has nothing painted on it.
+func (a *Art) empty(tile ids.ULID) bool { return a.blank[tile] }
+
+// Part is a part of a picture drawn in a cell: a rectangle of the cell, and
+// where in the picture that much is taken from.
 type Part struct {
 	Picture *ebiten.Image
 	Rect    image.Rectangle
+	From    image.Point
 }
 
 // Pieces returns what a cell of a wall shows for what it joins, when a
@@ -117,14 +135,32 @@ func (a *Art) Pieces(key string, joins tiles.Mask, tileSize int) ([]Part, bool) 
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
-	pieces := sprite.PieceParts(joins, tileSize, func(tile ids.ULID) bool { return a.blank[tile] })
+
+	return a.parts(sprite.PieceParts(joins, tileSize, a.empty))
+}
+
+// GroundPieces returns what a cell of a ground shows for the neighbours
+// that are more of it, when a sprite arranged as pieces shows the key
+// (increment 77): one of its five pieces whole, or four quarters of them.
+// A wall's pieces shown by a ground are read as a ground's.
+func (a *Art) GroundPieces(key string, around [tilefloor.Quarters]tiles.Mask, tileSize int) ([]Part, bool) {
+	sprite, ok := a.shown[key]
+	if !ok || !sprite.Pieced() {
+		return nil, false
+	}
+
+	return a.parts(sprite.GroundQuarterParts(around, tileSize, a.empty))
+}
+
+// parts returns the pictures of a cell's pieces, when all are drawn.
+func (a *Art) parts(pieces []art.PiecePart) ([]Part, bool) {
 	parts := make([]Part, 0, len(pieces))
 	for _, piece := range pieces {
 		picture, drawn := a.drawn[piece.Tile]
 		if !drawn {
 			return nil, false
 		}
-		parts = append(parts, Part{Picture: picture, Rect: piece.Rect})
+		parts = append(parts, Part{Picture: picture, Rect: piece.Rect, From: piece.From})
 	}
 
 	return parts, true

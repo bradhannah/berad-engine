@@ -11,7 +11,11 @@ import (
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
 
-const journalVersion = 1
+// journalVersion is the version of the entries this program writes. Since
+// 2, floors keep their cells in layers (increment 78): an entry of version
+// 1 was written by an editor from before, and an edit kind may bring its
+// arguments up to date before it is replayed (model.Upgrader).
+const journalVersion = 2
 
 // ErrJournalVersion reports a journal written by a newer program.
 var ErrJournalVersion = errors.New("journal is newer than this program supports")

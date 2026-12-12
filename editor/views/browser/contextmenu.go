@@ -125,6 +125,10 @@ func (s *State) contextItems(docs frame.Docs, row string) []ui.MenuItem {
 	if audioItem(row) {
 		return s.audioContextItems()
 	}
+	if _, isLayer := strings.CutPrefix(row, layerRowPrefix); isLayer || row == "" && s.place == sectionLayers {
+		// A layer is changed in its inspector alone.
+		return nil
+	}
 	if row == "" {
 		return s.belowItems(docs)
 	}

@@ -36,7 +36,9 @@ type placedTile struct {
 
 // layoutSheet works out which tiles the canvas shows: a pattern's grid, or
 // the tile in hand alone. A sheet of another size is fitted to the canvas
-// again.
+// again, and so is one whose tiles are arranged another way: the strip
+// under the canvas is then of another height, and a tile fitted before
+// would run off the canvas or sit small in it (increment 77).
 func (s *State) layoutSheet(docs frame.Docs) {
 	before := s.sheetSize
 	s.sheetSize, s.spot = image.Pt(1, 1), image.Pt(0, 0)
@@ -50,9 +52,10 @@ func (s *State) layoutSheet(docs frame.Docs) {
 		s.sheetSize = image.Pt(sprite.Across, sprite.Down())
 		s.spot = image.Pt(s.current%sprite.Across, s.current/sprite.Across)
 	}
-	if s.sheetSize != before {
+	if s.sheetSize != before || sprite.Arrange != s.sheetArrange {
 		s.zoom = 0
 	}
+	s.sheetArrange = sprite.Arrange
 }
 
 // span is how many tiles the sheet is along its longer side.
@@ -110,14 +113,28 @@ func (s *State) sheetTiles(sprite art.Sprite) []placedTile {
 
 // drawOne draws a tile over its checkerboard, magnified, at a rectangle.
 func (s *State) drawOne(area *ebiten.Image, tileID ids.ULID, rect image.Rectangle, strength float32) {
-	shown, made := s.shots[tileID]
-	if !made || shown.Image() == nil {
+	if shown, made := s.shots[tileID]; !made || shown.Image() == nil {
 		return
 	}
+	s.drawBoard(area, rect, strength)
+	s.drawArt(area, tileID, rect, strength)
+}
+
+// drawBoard draws the checkerboard a tile is shown over, at a rectangle.
+func (s *State) drawBoard(area *ebiten.Image, rect image.Rectangle, strength float32) {
 	var place ebiten.DrawImageOptions
 	place.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
 	place.ColorScale.ScaleAlpha(strength)
 	pen.DrawImage(area, s.checkerboard(rect.Size()), &place)
+}
+
+// drawArt draws a tile's own pixels, magnified, at a rectangle, over
+// whatever is there.
+func (s *State) drawArt(area *ebiten.Image, tileID ids.ULID, rect image.Rectangle, strength float32) {
+	shown, made := s.shots[tileID]
+	if !made || shown.Image() == nil {
+		return
+	}
 	var magnify ebiten.DrawImageOptions
 	zoom := float64(max(s.zoom, 1))
 	magnify.GeoM.Scale(zoom, zoom)
@@ -130,7 +147,7 @@ func (s *State) drawOne(area *ebiten.Image, tileID ids.ULID, rect image.Rectangl
 // again on every side, as it repeats, or for a tile picked at random the
 // tiles its eight neighbours pick. None of it can be painted on.
 func (s *State) drawRepeats(area *ebiten.Image, sprite art.Sprite, size int) {
-	if sprite.Arrange == art.ArrangeOne || sprite.Arrange == art.ArrangePieces {
+	if sprite.Arrange == art.ArrangeOne || sprite.Pieced() {
 		return
 	}
 	for down := -1; down <= 1; down++ {
@@ -207,7 +224,7 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return strings.Join(weights, ",") == value
 	case "in-hand":
 		return strconv.Itoa(s.current+1) == value
-	case piecesState, pieceState:
+	case piecesState, pieceState, pastState:
 		return s.hasPieces(kind, value, docs)
 	}
 	count := strconv.Itoa(1 + len(sprite.More))
@@ -218,6 +235,8 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return value == "random:"+count
 	case art.ArrangePieces:
 		return value == "pieces:"+count
+	case art.ArrangeGroundPieces:
+		return value == "ground-pieces:"+count
 	case art.ArrangeOne:
 	}
 

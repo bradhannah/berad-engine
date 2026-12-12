@@ -38,11 +38,11 @@ func TestAFloorIsReadByItsOwnDefinitions(t *testing.T) {
 	if got := floor.Joins(1, 1); got != tiles.East|tiles.West {
 		t.Fatalf("the middle wall joins the wall and the door beside it: %04b", got)
 	}
-	if floor.ShowsOwnGround(1, 1) || floor.GroundBehind(1, 1) != [...]string{"moss", "moss", "moss", "moss"} {
+	if floor.ShowsOwnGround(1, 1) || floor.GroundBehind(tilefloor.LayerGround, 1, 1) != [...]string{"moss", "moss", "moss", "moss"} {
 		t.Fatal("a wall of the project's own takes its ground from the cells beside it")
 	}
-	if !floor.ShowsOwnGround(2, 1) {
-		t.Fatal("a door of the project's own keeps its ground")
+	if floor.ShowsOwnGround(2, 1) {
+		t.Fatal("a door of the project's own takes its ground from the cells beside it, as a wall does")
 	}
 	if copied := floor.Clone(); copied.Joins(1, 1) != tiles.East|tiles.West || !copied.Equal(floor) {
 		t.Fatal("a copy of a floor is read by the same definitions")

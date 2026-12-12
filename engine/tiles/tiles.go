@@ -58,6 +58,11 @@ type Definition struct {
 // IsWall reports whether the tile is a wall of some family.
 func (d Definition) IsWall() bool { return d.Category == CategoryWall }
 
+// IsPickup reports whether the tile is a pickup of some size.
+func (d Definition) IsPickup() bool {
+	return d.Category == CategoryPickupSmall || d.Category == CategoryPickupMedium
+}
+
 // Joins reports whether walls connect to this tile when their variants are
 // chosen. Doors sit in wall runs, so walls join them too.
 func (d Definition) Joins() bool {
@@ -175,6 +180,18 @@ const (
 	South
 	West
 )
+
+// Corner bits. A wall joins only the four neighbours at its sides; a ground
+// drawn as pieces looks at the four at its corners too (increment 77).
+const (
+	NorthEast Mask = 16 << iota
+	SouthEast
+	SouthWest
+	NorthWest
+)
+
+// Sides is the four neighbours at a cell's sides.
+const Sides = North | East | South | West
 
 // MaskOf builds a mask from the four neighbours.
 func MaskOf(north, east, south, west bool) Mask {

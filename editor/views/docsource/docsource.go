@@ -111,6 +111,8 @@ func valueOf(document model.Document) any {
 		return held.Zone
 	case *tilefloor.Document:
 		return held.Floor
+	case *tilefloor.LayersDocument:
+		return held.Layers
 	case *definition.Document:
 		return held.Definition
 	case *npcplugin.Document:

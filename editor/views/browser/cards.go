@@ -49,33 +49,50 @@ type cardText struct {
 	warn bool
 }
 
-// minimap is a floor drawn small, a pixel a cell, kept until it changes.
+// minimap is a floor drawn small, a pixel a cell, kept until it changes:
+// the floor itself, or the order of the project's ground layers, which
+// says which ground shows in a cell (increment 78). While the project's
+// list cannot be read the order is not known, and the picture drawn by the
+// order before is kept.
 type minimap struct {
 	revision uint64
+	grounds  string
 	image    *ebiten.Image
 }
 
 // floorMap returns a floor drawn a pixel a cell, from its tiles' colours.
 func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool) {
 	defined := kinds.Of(docs)
+	layers, held := kinds.LayersHeld(docs)
+	grounds, order := layers.Grounds(), ""
+	if held {
+		order = strings.Join(grounds, " ")
+	}
 	docs.View(floorID, func(document client.Document) {
 		floorDoc, ok := document.Model.(*tilefloorplugin.Document)
-		if cached := s.maps[floorID]; !ok || cached != nil && cached.revision == document.Revision {
+		if !ok {
+			return
+		}
+		cached := s.maps[floorID]
+		if cached != nil && cached.revision == document.Revision && (!held || cached.grounds == order) {
 			return
 		}
 		bounds := floorDoc.Floor.Bounds()
+		if held {
+			floorDoc.Floor.UseLayers(grounds)
+		}
 		drawn := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 		for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 			for col := bounds.Min.X; col < bounds.Max.X; col++ {
 				drawn.SetRGBA(col-bounds.Min.X, row-bounds.Min.Y, ui.Hex(defined.ColorOf(cellTile(floorDoc.Floor, col, row))))
 			}
 		}
-		if cached := s.maps[floorID]; cached != nil {
+		if cached != nil {
 			cached.image.Deallocate()
 		}
 		picture := ebiten.NewImage(bounds.Dx(), bounds.Dy())
 		picture.WritePixels(drawn.Pix)
-		s.maps[floorID] = &minimap{revision: document.Revision, image: picture}
+		s.maps[floorID] = &minimap{revision: document.Revision, grounds: order, image: picture}
 	})
 	cached := s.maps[floorID]
 	if cached == nil {
@@ -85,18 +102,9 @@ func (s *State) floorMap(docs frame.Docs, floorID ids.ULID) (*ebiten.Image, bool
 	return cached.image, true
 }
 
-// cellTile returns the tile a floor's map shows at a cell: its top, or its
-// ground where it has none.
-func cellTile(level *floor.Floor, col, row int) string {
-	if top, err := level.Top(col, row); err == nil && top != "" {
-		return top
-	}
-	if ground, err := level.Ground(col, row); err == nil {
-		return ground
-	}
-
-	return ""
-}
+// cellTile returns the tile a floor's map shows at a cell: its pickup, else
+// what stands on it, else its ground.
+func cellTile(level *floor.Floor, col, row int) string { return level.Shown(col, row) }
 
 // syncCards asks for the floors the cards draw: each zone's ground floor,
 // and each floor shown.

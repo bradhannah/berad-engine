@@ -189,6 +189,42 @@ type Remover interface {
 	Removes(document Document, args json.RawMessage) ([]string, error)
 }
 
+// Needer is implemented by edit kinds that put something in a document that
+// belongs to an item of another document, such as a ground on one of the
+// project's layers. It names those items, as references name them, each
+// with a Label that says what it is. The orchestrator refuses the edit, and
+// an undo or redo that would apply it, while the document named does not
+// hold one of them: the other half of Remover, so what is used is not taken
+// out and nothing is put on what has been.
+type Needer interface {
+	Needs(document Document, args json.RawMessage) ([]Reference, error)
+}
+
+// Holder is implemented by documents that can say whether they hold an item
+// a reference names, such as a project's layers asked for one layer.
+type Holder interface {
+	Holds(item string) bool
+}
+
+// Dependent is implemented by documents that keep something on items of
+// another document, such as a floor's cells on the project's layers. It
+// names those items as a Needer does. The orchestrator refuses to make such
+// a document, as the undo of deleting it does, while the document named
+// does not hold one of them: a document does not come back on what was
+// taken out while it was gone.
+type Dependent interface {
+	Needs() []Reference
+}
+
+// Upgrader is implemented by edit kinds whose arguments meant something
+// else to an editor built before. It brings arguments journalled by that
+// editor up to date, so that replaying them leaves the document as that
+// editor left it; journal is the version of the journal's entry. Arguments
+// that need no change are returned as they are.
+type Upgrader interface {
+	Upgrade(args json.RawMessage, journal int) (json.RawMessage, error)
+}
+
 // RequiredDocument is a document every project holds, with a fixed ID, such
 // as the art settings. The orchestrator adds it, from Data, to a project
 // that lacks it when the project opens, before replaying the journal, and

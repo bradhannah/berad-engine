@@ -37,10 +37,10 @@ const (
 	placementButtonsTop = ui.Inset + 10*ui.LineHeight
 )
 
-// npcRows lists the project's NPCs for the Place NPC tool: those that live
-// in the map's zone, those that live nowhere yet, and those that live
-// elsewhere, each under its heading, the last with the zone they live in.
-// The first two are numbered for the number keys.
+// npcRows lists the project's NPCs for the layer of things: those that
+// live in the map's zone, those that live nowhere yet, and those that live
+// elsewhere, each under its heading, the last with the zone they live in,
+// which is how the list tells them from those that can be placed here.
 func (s *State) npcRows() []ui.Row {
 	entries := s.names.OfFormat(npc.FormatName)
 	groups := map[string][]project.Entry{}
@@ -48,7 +48,6 @@ func (s *State) npcRows() []ui.Row {
 		groups[s.homeGroup(entry.ID)] = append(groups[s.homeGroup(entry.ID)], entry)
 	}
 	rows := make([]ui.Row, 0, len(entries)+len(groups))
-	number := 0
 	for _, group := range []string{homeHere, homeNone, homeElsewhere} {
 		if len(groups[group]) == 0 {
 			continue
@@ -58,12 +57,8 @@ func (s *State) npcRows() []ui.Row {
 		rows = append(rows, heading)
 		for _, entry := range groups[group] {
 			row := ui.NewRow(entry.ID.String(), entry.Name)
-			switch {
-			case group == homeElsewhere:
+			if group == homeElsewhere {
 				row.Detail = s.names.Name(s.homes[entry.ID], "another zone")
-			case number < numberedTiles:
-				number++
-				row.Detail = strconv.Itoa(number)
 			}
 			rows = append(rows, row)
 		}
@@ -249,9 +244,10 @@ func (s *State) updateNPCTool(input *ui.Input, ctx *frame.Context, floorData *fl
 
 // placeNPC puts the NPC chosen on the left on a cell.
 func (s *State) placeNPC(ctx *frame.Context, floorData *floor.Floor, cell Cell) {
-	npcID, err := ids.Parse(s.tile[ToolNPC])
+	npcID, err := ids.Parse(s.npc)
 	if err != nil {
-		ctx.Frame.Refuse("Choose an NPC on the left first. New NPC in the project browser makes one.")
+		ctx.Frame.Refuse("Choose an NPC first: take Things in hand and pick one on the left. " +
+			"New NPC in the project browser makes one.")
 
 		return
 	}

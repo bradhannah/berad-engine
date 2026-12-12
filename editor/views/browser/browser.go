@@ -147,6 +147,8 @@ type State struct {
 	definition *definitionPanel
 	// audio is the Audio section's cues.
 	audio *audioState
+	// layers is the inspector's part for the Layers place (increment 81).
+	layers *layersPanel
 
 	dialog     *ui.Dialog
 	dialogKind dialogKind
@@ -248,7 +250,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 		moveMenu: ui.Menu{Items: nil, Width: 0}, tagBns: nil, save: ui.NewSaveBar(),
 		guard:       frame.Guard{},
 		contextMenu: ui.Menu{Items: nil, Width: 0}, contextAt: image.Pt(0, 0), context: noContextClick(),
-		npc: newNPCPanel(theme), definition: newDefinitionPanel(theme), audio: newAudioState(),
+		npc: newNPCPanel(theme), definition: newDefinitionPanel(theme), audio: newAudioState(), layers: newLayersPanel(),
 		dialog: nil, dialogKind: dialogNone, deleting: ids.ULID{}, gestures: 0,
 		zonePalettes: zonepalettes.New(theme), spritePalettes: nil,
 		zones: nil, zonesFor: ids.ULID{}, recentZones: nil, zoneNotes: newZoneNotes(theme), zoneNoted: ids.ULID{},
@@ -352,6 +354,7 @@ func (s *State) Start(ctx *frame.Context) {
 	s.subscribe(game.SettingsID(), ctx)
 	s.subscribe(worldstate.ID(), ctx)
 	s.subscribe(viewsplugin.ID(), ctx)
+	s.subscribe(floor.LayersID(), ctx)
 	s.askAudio(ctx)
 }
 
@@ -378,6 +381,10 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	}
 	if update.Session != nil {
 		s.heardHome(update.Session)
+	}
+	if update.Attention && s.showLayer(ctx.Docs, update.Item) {
+		// The Map's Edit layers… asked for the Layers place (increment 81).
+		ctx.Frame.Status("The project's layers. A change here is on every floor")
 	}
 	if shown, err := ids.Parse(update.Item); update.Attention && err == nil {
 		// Another window asked for a thing to be shown here, as the Map's
@@ -630,6 +637,7 @@ func (s *State) sync(ctx *frame.Context) {
 	s.syncZoneNotes(ctx)
 	s.syncConstants(ctx)
 	s.syncCueUses(ctx)
+	s.syncLayers(ctx)
 }
 
 // updateFields handles the text fields: Enter saves a name or tags, and the
@@ -811,6 +819,7 @@ func (s *State) buttons(input *ui.Input, ctx *frame.Context) {
 		s.updateNPC(input, ctx)
 		s.updateDefinition(input, ctx)
 		s.updatePlayer(input, ctx)
+		s.updateLayers(input, ctx)
 		s.updateTagChips(input)
 	}
 }
@@ -1197,6 +1206,11 @@ func (s *State) moveFloor(ctx *frame.Context, delta int) {
 // (D4). Deleting a zone deletes its floors with it, as one undo step. A
 // folder is deleted when it is empty.
 func (s *State) deleteSelected(ctx *frame.Context) {
+	if layer, isLayer := s.selectedLayer(ctx.Docs); isLayer {
+		s.deleteLayer(ctx, layer)
+
+		return
+	}
 	if _, isCue := s.selectedCue(); isCue {
 		s.deleteCue(ctx)
 
@@ -1486,6 +1500,9 @@ func (s *State) hasState(docs frame.Docs, state string) bool {
 	if found, answered := s.hasZoneState(docs, state); answered {
 		return found
 	}
+	if found, answered := s.hasLayersState(docs, state); answered {
+		return found
+	}
 
 	return s.hasRowState(state)
 }
@@ -1588,7 +1605,7 @@ func (s *State) allButtons() []*ui.Button {
 		s.npc.chooseSprite, s.npc.openSprite, s.npc.showOnMap, s.loop.choose, s.loop.open,
 		s.definition.first, s.definition.second, s.definition.chooseSprite, s.definition.openSprite,
 		s.definition.pieces,
-		s.playerChoose, s.playerOpen,
+		s.playerChoose, s.playerOpen, s.layers.up, s.layers.down, s.layers.add,
 		s.audio.open, s.clearBn, s.saveViewBn, s.keepViewBn, s.deleteViewBn,
 	}, append(append(append(s.tagBns, s.facetButtons()...), s.viewButtons()...), s.preview.floorTabs...)...)
 }

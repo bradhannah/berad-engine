@@ -310,9 +310,10 @@ func (s *State) sendResize(ctx *frame.Context, resize pendingResize) {
 	})
 }
 
-// newCellGround returns the ground for cells a resize adds: the floor's most
-// common ground on the bottom floor, and unassigned ground on the floors
-// above it, as new floors there start.
+// newCellGround returns the ground for cells a resize adds, which they get
+// on the first ground layer: that layer's most common ground on the bottom
+// floor, and unassigned ground on the floors above it, as new floors there
+// start.
 func (s *State) newCellGround(floorData *floor.Floor) string {
 	if indexOf(s.floors, s.floor) > 0 {
 		return ""
@@ -321,7 +322,7 @@ func (s *State) newCellGround(floorData *floor.Floor) string {
 	bounds := floorData.Bounds()
 	for row := bounds.Min.Y; row < bounds.Max.Y; row++ {
 		for col := bounds.Min.X; col < bounds.Max.X; col++ {
-			ground, _ := floorData.Ground(col, row) //nolint:errcheck // Inside the floor.
+			ground, _ := floorData.GroundOn(tilefloor.LayerGround, col, row) //nolint:errcheck // Inside the floor.
 			counts[ground]++
 		}
 	}

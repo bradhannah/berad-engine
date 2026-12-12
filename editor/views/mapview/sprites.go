@@ -22,6 +22,7 @@ import (
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -97,7 +98,7 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 		}
 		sprite, has := shown[npcKey(npcID)]
 
-		return (!has && want == "none") || (has && s.names.Name(sprite, "") == want)
+		return (!has && want == stateNone) || (has && s.names.Name(sprite, "") == want)
 	}
 
 	return false
@@ -210,12 +211,18 @@ func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
 	return a.pictures[sprite.Tile].Image(), true
 }
 
-// piecePart is a part of a wall's cell: a rectangle of one of its sprite's
-// pictures, in the art's own pixels, which goes in the same place of the
-// cell.
+// piecePart is a part of a cell drawn from pieces: a rectangle of the
+// cell, in the art's own pixels, and where in one of its sprite's pictures
+// that much is taken from.
 type piecePart struct {
 	picture *ebiten.Image
 	rect    image.Rectangle
+	from    image.Point
+}
+
+// source is the rectangle of its picture a part shows.
+func (p piecePart) source() image.Rectangle {
+	return image.Rectangle{Min: p.from, Max: p.from.Add(p.rect.Size())}
 }
 
 // blank reports whether a tile's picture has nothing painted on it: a
@@ -233,17 +240,85 @@ func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]pi
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
-	pieces := sprite.PieceParts(joins, tileSize, a.blank)
+
+	return a.parts(sprite.PieceParts(joins, tileSize, a.blank))
+}
+
+// groundPieces returns what a cell of a ground shows for the neighbours
+// that are more of it, when a sprite arranged as pieces shows the stand-in
+// (increment 77). A wall's pieces shown by a ground are read as a
+// ground's.
+func (a *spriteArt) groundPieces(
+	standIn string, around [floor.Quarters]tiles.Mask, tileSize int,
+) ([]piecePart, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok || !sprite.Pieced() {
+		return nil, false
+	}
+
+	return a.parts(sprite.GroundQuarterParts(around, tileSize, a.blank))
+}
+
+// groundPlain returns what shows a ground drawn as pieces where it has no
+// neighbours to go by, behind a wall or under another ground's edge
+// (increment 77): as much as lies in a rectangle of the cell of what a cell
+// with more of the same all round shows.
+func (a *spriteArt) groundPlain(standIn string, within image.Rectangle, tileSize int) ([]piecePart, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok || !sprite.Pieced() {
+		return nil, false
+	}
+
+	return a.parts(art.PartsWithin(sprite.PlainParts(tileSize, a.blank), within))
+}
+
+// parts returns the pictures of a cell's pieces, when all are held.
+func (a *spriteArt) parts(pieces []art.PiecePart) ([]piecePart, bool) {
 	parts := make([]piecePart, 0, len(pieces))
 	for _, piece := range pieces {
 		picture, held := a.pictures[piece.Tile]
 		if !held {
 			return nil, false
 		}
-		parts = append(parts, piecePart{picture: picture.Image(), rect: piece.Rect})
+		parts = append(parts, piecePart{picture: picture.Image(), rect: piece.Rect, from: piece.From})
 	}
 
 	return parts, true
+}
+
+// groundPieceNames names which of its sprite's pieces each quarter of a
+// ground's cell shows, for input scripts, as pieceNames does for a wall:
+// one name for a piece used whole, or four. A quarter that shows the
+// middle of a piece, for a Middle not yet drawn, is named "mid-" and the
+// piece.
+func (a *spriteArt) groundPieceNames(standIn string, around [floor.Quarters]tiles.Mask, tileSize int) string {
+	sprite, ok := a.shown[standIn]
+	if !ok || !sprite.Pieced() {
+		return ""
+	}
+	var from []string
+	for _, part := range sprite.GroundQuarterParts(around, tileSize, a.blank) {
+		for piece, called := range pieceWords() {
+			if tile, drawn := sprite.PieceTile(piece); !drawn || tile != part.Tile {
+				continue
+			}
+			if part.From != part.Rect.Min {
+				called = "mid-" + called
+			}
+			from = append(from, called)
+		}
+	}
+
+	return strings.Join(from, ",")
+}
+
+// pieceWords is what input scripts call the pieces an author draws: a
+// wall's four, and a ground's Middle.
+func pieceWords() map[tiles.Mask]string {
+	return map[tiles.Mask]string{
+		art.PieceAlone: "alone", art.PieceAcross: "across", art.PieceDown: "down", art.PieceCross: "cross",
+		art.PieceMiddle: "middle",
+	}
 }
 
 // pieceNames names the pieces a wall's cell is put together from, for
@@ -254,13 +329,10 @@ func (a *spriteArt) pieceNames(standIn string, joins tiles.Mask, tileSize int) s
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return ""
 	}
-	names := map[tiles.Mask]string{
-		art.PieceAlone: "alone", art.PieceAcross: "across", art.PieceDown: "down", art.PieceCross: "cross",
-	}
 	var from []string
 	for _, part := range sprite.PieceParts(joins, tileSize, a.blank) {
 		name := "hand"
-		for piece, called := range names {
+		for piece, called := range pieceWords() {
 			if tile, drawn := sprite.PieceTile(piece); drawn && tile == part.Tile {
 				name = called
 			}
@@ -457,19 +529,98 @@ func (s *State) showsPiece(value string, docs frame.Docs) bool {
 	return shows
 }
 
-// showsBehind answers "behind:<col>,<row>=<four grounds>" for input
-// scripts: whether the cell shows those grounds in its quarters, top-left,
-// top-right, bottom-left then bottom-right, with commas between them.
-func (s *State) showsBehind(value string, docs frame.Docs) bool {
-	where, want, _ := strings.Cut(value, "=")
+// cellOf reads where an input script asks about: "<col>,<row>", or
+// "<layer>@<col>,<row>" for one layer by its ID.
+func cellOf(where string) (string, int, int, bool) {
+	layer, cell, named := strings.Cut(where, "@")
+	if !named {
+		layer, cell = "", where
+	}
 	var col, row int
-	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+	if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil {
+		return "", 0, 0, false
+	}
+
+	return layer, col, row, true
+}
+
+// showsEdge answers "ground-piece:<col>,<row>=<names>" for input scripts,
+// of a ground drawn as pieces: whether the cell shows the piece named, as
+// "middle", or the four named for its quarters, as
+// "alone,across,down,middle". It is asked of the ground that counts, on the
+// highest layer that holds one, or with "<layer>@" before the cell, of that
+// layer's.
+func (s *State) showsEdge(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	layer, col, row, ok := cellOf(where)
+	if !ok {
 		return false
 	}
 	shows := false
 	docs.View(s.floor, func(document client.Document) {
+		floorDoc, ok := document.Model.(*tilefloor.Document)
+		if !ok || !floorDoc.Floor.Open(col, row) {
+			return
+		}
+		if layer == "" {
+			layer = floorDoc.Floor.GroundLayerOf(col, row)
+		}
+		ground, err := floorDoc.Floor.GroundOn(layer, col, row)
+		if err != nil {
+			return
+		}
+		shows = s.sprites.groundPieceNames(ground, floorDoc.Floor.GroundJoins(layer, col, row), s.camera.tile) == want
+	})
+
+	return shows
+}
+
+// The states input scripts ask of a cell's layers: the piece a ground drawn
+// as pieces shows, and what a layer holds.
+const (
+	groundPieceState = "ground-piece"
+	onState          = "on"
+)
+
+// showsOn answers "on:<layer>@<col>,<row>=<what>" for input scripts:
+// whether the cell holds that on the layer with that ID (increment 78), a
+// ground on a ground layer, what stands on it on "top", or its pickup on
+// "things". Nothing after the "=" asks that the layer holds nothing there.
+func (s *State) showsOn(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	layer, col, row, ok := cellOf(where)
+	if !ok || layer == "" {
+		return false
+	}
+	shows := false
+	docs.View(s.floor, func(document client.Document) {
+		if floorDoc, isFloor := document.Model.(*tilefloor.Document); isFloor {
+			held, err := floorDoc.Floor.On(layer, col, row)
+			shows = err == nil && held == want
+		}
+	})
+
+	return shows
+}
+
+// showsBehind answers "behind:<col>,<row>=<four grounds>" for input
+// scripts: whether the cell shows those grounds in its quarters, top-left,
+// top-right, bottom-left then bottom-right, with commas between them. It is
+// asked of the first ground layer, or with "<layer>@" before the cell, of
+// that layer.
+func (s *State) showsBehind(value string, docs frame.Docs) bool {
+	where, want, _ := strings.Cut(value, "=")
+	layer, col, row, ok := cellOf(where)
+	if !ok {
+		return false
+	}
+	if layer == "" {
+		layer = tilefloor.LayerGround
+	}
+	shows := false
+	docs.View(s.floor, func(document client.Document) {
 		if floorDoc, ok := document.Model.(*tilefloor.Document); ok {
-			grounds := floorDoc.Floor.GroundBehind(col, row)
+			grounds := floorDoc.Floor.GroundBehind(layer, col, row)
 			shows = strings.Join(grounds[:], ",") == want
 		}
 	})
@@ -481,7 +632,8 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 // "sprite:<stand-in>" once a sprite's tile is drawn in its place,
 // "tile-at:<stand-in>:<col>,<row>=<number>" for the tile a cell shows,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
-// pixel, and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
+// pixel, "on:<layer>@<col>,<row>=<what>" for what a cell holds on a layer,
+// and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {
@@ -492,6 +644,12 @@ func (s *State) hasArt(state string, docs frame.Docs) bool {
 	}
 	if kind == "piece" {
 		return s.showsPiece(value, docs)
+	}
+	if kind == groundPieceState {
+		return s.showsEdge(value, docs)
+	}
+	if kind == onState {
+		return s.showsOn(value, docs)
 	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)

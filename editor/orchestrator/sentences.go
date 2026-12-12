@@ -26,6 +26,7 @@ func editPhrases() map[string]string {
 		"art.standin.set":    "Changed a stand-in in", "art.template.set": "Changed",
 		"art.tile.paint": "Painted", "definition.set": "Changed",
 		"definition.order.set": "Changed the order of", "game.settings.screen": "Changed the screen's size in",
+		"floor-layer.set":      "Changed the project's",
 		"game.settings.start":  "Changed where the game starts in",
 		"game.settings.player": "Changed the player's sprite in", "npc.behaviour.set": "Changed the behaviour of",
 		"npc.constant.set": "Changed a constant of", "npc.notes.set": "Changed the notes on",

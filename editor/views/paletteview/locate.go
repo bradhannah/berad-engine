@@ -80,23 +80,41 @@ func (s *State) locateRows(kind, value string) (image.Point, bool) {
 		}
 	case "slot":
 		return s.locateSlot(value)
+	case "add":
+		return s.locateAdd(value)
 	case "rampslot":
-		place, err := strconv.Atoi(value)
-		if err != nil || place < 1 || place > len(s.rows.rows)+1 {
-			break
-		}
-		if place <= len(s.rows.rows) {
-			row := s.rows.rows[place-1]
-
-			return image.Pt(row.name.Min.X+ui.Gap, row.top+ui.Gap), true
-		}
-
-		return image.Pt(s.rows.area.Min.X+ui.Gap, s.rows.movedTop-ui.Gap), true
+		return s.locateRampSlot(value)
 	case "source", "sourceramp":
 		return s.locateSource(kind, value)
 	}
 
 	return image.Pt(0, 0), false
+}
+
+// locateAdd finds the place that adds a colour to a ramp, by the ramp's
+// name.
+func (s *State) locateAdd(value string) (image.Point, bool) {
+	if row, found := s.rowNamed(value); found && !row.add.Empty() {
+		return ui.Center(s.revealRect(row.add)), true
+	}
+
+	return image.Pt(0, 0), false
+}
+
+// locateRampSlot finds the place before the ramp numbered from one, or
+// after the last.
+func (s *State) locateRampSlot(value string) (image.Point, bool) {
+	place, err := strconv.Atoi(value)
+	if err != nil || place < 1 || place > len(s.rows.rows)+1 {
+		return image.Pt(0, 0), false
+	}
+	if place <= len(s.rows.rows) {
+		row := s.rows.rows[place-1]
+
+		return image.Pt(row.name.Min.X+ui.Gap, row.top+ui.Gap), true
+	}
+
+	return image.Pt(s.rows.area.Min.X+ui.Gap, s.rows.movedTop-ui.Gap), true
 }
 
 // locateSlot finds the place before a ramp's colour n, or after its last.
@@ -163,7 +181,7 @@ func (s *State) rowNamed(name string) (rampRow, bool) {
 	}
 
 	return rampRow{ramp: art.Ramp{Name: "", ID: ids.ULID{}, Shades: nil}, name: ui.Zero(), top: 0, bottom: 0,
-		swatches: nil}, false
+		swatches: nil, add: ui.Zero()}, false
 }
 
 // splitNumber reads "<name> <number>".

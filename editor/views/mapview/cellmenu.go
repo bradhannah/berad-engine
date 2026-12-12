@@ -20,6 +20,7 @@ const (
 	menuAddAnchor    = "add-anchor"
 	menuPlaceNPC     = "place-npc"
 	menuClearTop     = "clear-top"
+	menuClearPickup  = "clear-pickup"
 	menuPreviewHere  = "preview-here"
 	menuExtendFloor  = "extend-floor"
 )
@@ -32,6 +33,16 @@ type cellMenu struct {
 	// row is the definition in the left panel's list the menu was opened
 	// on, by the name floors hold for it (increment 72), or "".
 	row string
+	// card is the button of a card of the cells selected that the menu
+	// was opened under, by the button's ID, as "fill:ground" (increment
+	// 82), or "". Every item of such a menu starts with it.
+	card string
+}
+
+// newMenu is a menu of items: for a cell, for a definition's row in the
+// list, or for the button of a card.
+func (s *State) newMenu(items []ui.MenuItem, cell Cell, row, card string) *cellMenu {
+	return &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: row, card: card}
 }
 
 func menuItem(id, label string, disabled bool) ui.MenuItem {
@@ -50,7 +61,7 @@ func dangerItem(id, label string) ui.MenuItem {
 func (s *State) openMenu(ctx *frame.Context, floorData *floor.Floor, cell Cell, onFloor bool, at image.Point) {
 	s.askAudio(ctx)
 	items := s.menuItems(floorData, cell, onFloor)
-	s.menu = &cellMenu{Menu: ui.Menu{Items: items, Width: ui.MenuWidth(items, s.theme)}, cell: cell, row: ""}
+	s.menu = s.newMenu(items, cell, "", "")
 	s.menu.OpenAt(at, s.Grid())
 }
 
@@ -70,32 +81,52 @@ func (s *State) menuItems(floorData *floor.Floor, cell Cell, onFloor bool) []ui.
 	if _, onNPC := s.liveNPCAt(cell); live && onNPC {
 		items = append(items, menuItem(menuWatch, "Watch NPC", false))
 	}
-	_, placed := floorData.PlacementAt(cell.X, cell.Y)
-	if placed && !live {
-		items = append(items, dangerItem(menuRemoveNPC, "Remove NPC from map"))
+	// What is on a layer that is not drawn is not offered (increment 80).
+	things := s.drawn(floor.LayerThings)
+	var here []ui.MenuItem
+	if things {
+		remove, add := s.placedItems(floorData, cell, live)
+		items, here = append(items, remove...), add
 	}
-	_, anchored := floorData.AnchorAt(cell.X, cell.Y)
-	if anchored {
-		items = append(items, dangerItem(menuDeleteAnchor, "Delete anchor"))
-	}
-	here := []ui.MenuItem{menuItem(menuAddAnchor, "Add anchor here", anchored)}
-	if name, chosen := s.chosenNPC(); chosen {
-		here = append(here, menuItem(menuPlaceNPC, "Place “"+name+"” here", placed))
-	} else {
-		here = append(here, menuItem(menuPlaceNPC, "Place an NPC here", true))
-	}
-	if top, _ := floorData.Top(cell.X, cell.Y); top != "" { //nolint:errcheck // The cell is on the floor.
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // The cell is on the floor.
+	if top != "" && s.drawn(floor.LayerTop) {
 		here = append(here, menuItem(menuClearTop, "Remove “"+s.tileName(top)+"”", false))
 	}
-	remove, add := s.markItems(floorData, cell)
-	items = append(items, remove...)
-	here = append(here, add...)
+	if things {
+		if pickup, _ := floorData.Pickup(cell.X, cell.Y); pickup != "" { //nolint:errcheck // The cell is on the floor.
+			here = append(here, menuItem(menuClearPickup, "Remove “"+s.tileName(pickup)+"”", false))
+		}
+		remove, add := s.markItems(floorData, cell)
+		items, here = append(items, remove...), append(here, add...)
+	}
 	here = append(here, s.gameItems(floorData, cell, live)...)
-	if len(items) > 0 {
+	if len(items) > 0 && len(here) > 0 {
 		here[0].Rule = true
 	}
 
 	return append(items, here...)
+}
+
+// placedItems are the menu's items for a cell's NPC and its anchor: what
+// removes the one there, and what adds one.
+func (s *State) placedItems(floorData *floor.Floor, cell Cell, live bool) ([]ui.MenuItem, []ui.MenuItem) {
+	var remove []ui.MenuItem
+	_, placed := floorData.PlacementAt(cell.X, cell.Y)
+	if placed && !live {
+		remove = append(remove, dangerItem(menuRemoveNPC, "Remove NPC from map"))
+	}
+	_, anchored := floorData.AnchorAt(cell.X, cell.Y)
+	if anchored {
+		remove = append(remove, dangerItem(menuDeleteAnchor, "Delete anchor"))
+	}
+	add := []ui.MenuItem{menuItem(menuAddAnchor, "Add anchor here", anchored)}
+	if name, chosen := s.chosenNPC(); chosen {
+		add = append(add, menuItem(menuPlaceNPC, "Place “"+name+"” here", placed))
+	} else {
+		add = append(add, menuItem(menuPlaceNPC, "Place an NPC here", true))
+	}
+
+	return remove, add
 }
 
 // gameItems are the menu's items for trying the game from a cell: Preview
@@ -129,7 +160,7 @@ func (s *State) chooseGame(ctx *frame.Context, chosen string, cell Cell) {
 
 // chosenNPC returns the name of the NPC chosen in the NPC list, if any.
 func (s *State) chosenNPC() (string, bool) {
-	npcID, err := ids.Parse(s.tile[ToolNPC])
+	npcID, err := ids.Parse(s.npc)
 	if err != nil {
 		return "", false
 	}
@@ -153,7 +184,7 @@ func (s *State) updateMenu(input *ui.Input, ctx *frame.Context) {
 	if !menu.IsOpen() {
 		s.menu = nil
 	}
-	if chosen == "" || s.chooseDefinition(ctx, chosen, menu.row) {
+	if chosen == "" || s.chooseCard(ctx, chosen, menu.card) || s.chooseDefinition(ctx, chosen, menu.row) {
 		return
 	}
 	ctx.Docs.View(s.floor, func(document client.Document) {
@@ -161,6 +192,18 @@ func (s *State) updateMenu(input *ui.Input, ctx *frame.Context) {
 			s.choose(ctx, floorDoc.Floor, chosen, menu.cell)
 		}
 	})
+}
+
+// clearOn takes off a cell what stands on it, or its pickup if that is the
+// choice made, as one step of undo.
+func (s *State) clearOn(ctx *frame.Context, chosen string, cell Cell) {
+	s.stroke.count++
+	gesture := s.window.String() + "-clear-" + strconv.Itoa(s.stroke.count)
+	cleared := tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: ""}
+	if chosen == menuClearPickup {
+		cleared.Layer = tilefloor.LayerThings
+	}
+	s.command(ctx, s.floor, tilefloor.PaintEdit, gesture, tilefloor.PaintArgs{Cells: []tilefloor.Cell{cleared}}, nil)
 }
 
 // choose carries out a right-click menu choice, selecting what it acts on
@@ -185,11 +228,8 @@ func (s *State) choose(ctx *frame.Context, floorData *floor.Floor, chosen string
 		s.addAnchor(ctx, floorData, cell)
 	case menuPlaceNPC:
 		s.placeNPC(ctx, floorData, cell)
-	case menuClearTop:
-		s.stroke.count++
-		gesture := s.window.String() + "-clear-" + strconv.Itoa(s.stroke.count)
-		cleared := tilefloor.Cell{Col: cell.X, Row: cell.Y, Layer: tilefloor.LayerTop, Tile: ""}
-		s.command(ctx, s.floor, tilefloor.PaintEdit, gesture, tilefloor.PaintArgs{Cells: []tilefloor.Cell{cleared}}, nil)
+	case menuClearTop, menuClearPickup:
+		s.clearOn(ctx, chosen, cell)
 	case menuPreviewHere, menuPlayHere, menuMoveHere:
 		s.chooseGame(ctx, chosen, cell)
 	case menuSetStart:

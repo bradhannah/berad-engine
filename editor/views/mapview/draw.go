@@ -129,15 +129,7 @@ func (s *State) drawFloors(area *ebiten.Image, docs frame.Docs, grid image.Recta
 		s.drawCells(area, floorDoc.Floor, grid, false)
 		s.drawFloorEdges(area, floorDoc.Floor, grid)
 		s.drawOrigin(area, grid)
-		s.drawAnchors(area, floorDoc.Floor, grid)
-		s.drawSounds(area, floorDoc.Floor, grid)
-		s.drawPortals(area, floorDoc.Floor, grid)
-		s.drawStart(area, grid)
-		if s.preview != nil || s.remote != nil {
-			s.drawLiveNPCs(area, grid)
-		} else {
-			s.drawPlacements(area, floorDoc.Floor, grid)
-		}
+		s.drawThings(area, floorDoc.Floor, grid)
 		s.drawSelection(area, grid)
 		s.drawPicked(area, floorDoc.Floor, grid)
 		s.drawPlayer(area, grid)
@@ -181,14 +173,15 @@ func (s *State) drawOutside(area *ebiten.Image, bounds, grid image.Rectangle) {
 // nothing for unassigned ground, so the floor above can be traced over it.
 func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image.Rectangle, faint bool) {
 	shown := s.camera.visible(floorData.Bounds(), grid)
+	layers := floorData.GroundLayers()
 	for row := shown.Min.Y; row < shown.Max.Y; row++ {
 		for col := shown.Min.X; col < shown.Max.X; col++ {
 			cell := Cell{X: col, Y: row}
 			rect := s.camera.cellRect(cell, grid)
 			if faint {
-				s.drawFaintCell(area, floorData, cell, rect)
+				s.drawFaintCell(area, floorData, layers, cell, rect)
 			} else {
-				s.drawCell(area, floorData, cell, rect)
+				s.drawCell(area, floorData, layers, cell, rect)
 			}
 		}
 	}
@@ -197,54 +190,156 @@ func (s *State) drawCells(area *ebiten.Image, floorData *floor.Floor, grid image
 	}
 }
 
-func (s *State) drawFaintCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
-	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-		if part.Ground != "" {
-			s.drawGround(area, part, cell, belowAlpha)
+// drawFaintCell draws a cell of the floor below: every layer faintly, but
+// for those that are hidden, which are hidden there too (increment 80).
+func (s *State) drawFaintCell(
+	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle,
+) {
+	s.drawGrounds(area, floorData, layers, cell, rect, s.belowAlphaOf)
+	s.drawStanding(area, floorData, cell, rect, s.belowAlphaOf)
+}
+
+// strengths says how strongly a layer is drawn, and whether it is drawn at
+// all (increment 80).
+type strengths func(layer string) (uint8, bool)
+
+// drawGrounds draws a cell's ground on each ground layer, the lowest first
+// (increment 78), so where a higher layer's drawing is clear, as at a
+// ground's edge, the layers below show, and where they hold nothing,
+// nothing does. A sprite's white backing is laid once, under the lowest
+// ground the cell holds.
+func (s *State) drawGrounds(
+	area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle, strength strengths,
+) {
+	backed := false
+	for _, layer := range layers {
+		alpha, drawn := strength(layer)
+		if drawn && s.drawGroundOn(area, floorData, layer, cell, rect, alpha, !backed) {
+			backed = true
 		}
 	}
-	if top != "" {
-		s.drawTop(area, floorData, cell, rect, top, belowAlpha)
+}
+
+// drawGroundOn draws what a cell shows of one ground layer, and reports
+// whether that is anything: its own ground, or behind a wall or a door the
+// ground of the cells beside it, a quarter each, as a game draws it
+// (increment 68).
+func (s *State) drawGroundOn(
+	area *ebiten.Image, floorData *floor.Floor, layer string, cell Cell, rect image.Rectangle, alpha uint8, backing bool,
+) bool {
+	if s.drawEdged(area, floorData, layer, cell, rect, alpha) {
+		return true
+	}
+	drew := false
+	for _, part := range floorData.GroundParts(layer, cell.X, cell.Y, rect, s.camera.tile) {
+		if part.Ground != "" {
+			s.drawGround(area, part, cell, alpha, backing)
+			drew = true
+		}
+	}
+
+	return drew
+}
+
+// drawStanding draws what stands on a cell, then its pickup, which lies on
+// the layer of things and so over a door or stairs.
+func (s *State) drawStanding(
+	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, strength strengths,
+) {
+	top, _ := floorData.Top(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if alpha, drawn := strength(floor.LayerTop); drawn && top != "" {
+		s.drawTop(area, floorData, cell, rect, top, alpha)
+	}
+	pickup, _ := floorData.Pickup(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if alpha, drawn := strength(floor.LayerThings); drawn && pickup != "" {
+		s.drawTop(area, floorData, cell, rect, pickup, alpha)
+	}
+}
+
+// drawEdged draws a cell's ground on one ground layer where that ground is
+// drawn as pieces, and reports whether it is (increment 77): the piece each
+// quarter shows, as a game draws it. Nothing is drawn under it (increment
+// 78): where a piece is clear, the layers below show. A cell with a wall or
+// a door on it shows no edge.
+func (s *State) drawEdged(
+	area *ebiten.Image, floorData *floor.Floor, layer string, cell Cell, rect image.Rectangle, alpha uint8,
+) bool {
+	tile := s.camera.tile
+	if tile <= 0 || !floorData.Open(cell.X, cell.Y) {
+		return false
+	}
+	ground, _ := floorData.GroundOn(layer, cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	if ground == "" {
+		return false
+	}
+	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(layer, cell.X, cell.Y), tile)
+	if !pieced {
+		return false
+	}
+	s.drawParts(area, parts, rect, alpha)
+
+	return true
+}
+
+// drawParts draws the parts of a cell's pieces, each in its own place of
+// the cell.
+func (s *State) drawParts(area *ebiten.Image, parts []piecePart, rect image.Rectangle, alpha uint8) {
+	drawPartsOver(area, parts, image.Rect(0, 0, s.camera.tile, s.camera.tile), rect, alpha)
+}
+
+// drawPartsOver draws the parts that lie in a rectangle of a cell, in the
+// art's own pixels, over where that rectangle is in the window.
+func drawPartsOver(area *ebiten.Image, parts []piecePart, within, onto image.Rectangle, alpha uint8) {
+	if within.Empty() {
+		return
+	}
+	across, down := within.Dx(), within.Dy()
+	for _, part := range parts {
+		from := part.rect.Sub(within.Min)
+		placed := image.Rect(
+			onto.Min.X+from.Min.X*onto.Dx()/across, onto.Min.Y+from.Min.Y*onto.Dy()/down,
+			onto.Min.X+from.Max.X*onto.Dx()/across, onto.Min.Y+from.Max.Y*onto.Dy()/down,
+		)
+		drawSpritePart(area, part.picture, part.source(), placed, alpha)
 	}
 }
 
 // drawGround draws a ground over part of a cell: that part of the sprite
-// that shows it, over the window's background, or its flat colour. Behind a
-// wall a cell shows the ground of the cells beside it, a quarter each, as a
-// game draws it (increment 68).
-func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8) {
+// that shows it, or its flat colour. Under the lowest ground a cell holds,
+// a sprite is drawn over white, so its clear pixels are white and not the
+// floor below; a ground on a layer above has no backing, so the layers
+// below show through it (increment 78). A ground drawn as pieces shows here
+// what it does with more of the same all round (increment 77), with nothing
+// under it.
+func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8, backing bool) {
+	if parts, pieced := s.sprites.groundPlain(part.Ground, part.Source, s.camera.tile); pieced {
+		drawPartsOver(area, parts, part.Source, part.Rect, alpha)
+
+		return
+	}
 	picture, shown := s.sprites.imageAt(part.Ground, cell)
 	if !shown {
 		ui.FillRect(area, part.Rect, s.tint(part.Ground, alpha))
 
 		return
 	}
-	ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	if backing {
+		ui.FillRect(area, part.Rect, ui.HexAlpha(hexWhite, alpha))
+	}
 	drawSpritePart(area, picture, part.Source, part.Rect, alpha)
 }
 
-// drawCell draws one cell of the current floor. Unassigned ground shows a dot
-// and lets the floor below show through.
-func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle) {
+// drawCell draws one cell of the current floor: its grounds, what stands on
+// it and its pickup. A cell with no ground on any layer shows a dot and
+// lets the floor below show through.
+func (s *State) drawCell(area *ebiten.Image, floorData *floor.Floor, layers []string, cell Cell, rect image.Rectangle) {
 	size := rect.Dx()
-	ground, _ := floorData.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
-	top, _ := floorData.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
-	for _, part := range floorData.GroundParts(cell.X, cell.Y, rect, s.camera.tile) {
-		switch {
-		case part.Ground != "":
-			s.drawGround(area, part, cell, fullAlpha)
-		case !s.below.On:
-			ui.FillRect(area, part.Rect, ui.ColorPage())
-		}
-	}
-	if ground == "" && size >= minGridSize {
+	s.drawGrounds(area, floorData, layers, cell, rect, s.layerAlpha)
+	if floorData.GroundLayerOf(cell.X, cell.Y) == "" && size >= minGridSize {
 		center := ui.Center(rect)
 		ui.FillRect(area, image.Rect(center.X, center.Y, center.X+dotSize, center.Y+dotSize), ui.ColorSubdued())
 	}
-	if top != "" {
-		s.drawTop(area, floorData, cell, rect, top, fullAlpha)
-	}
+	s.drawStanding(area, floorData, cell, rect, s.layerAlpha)
 	if size >= minGridSize {
 		ui.StrokeRect(area, rect, ui.Hairline, ui.HexAlpha(0, gridAlpha))
 	}
@@ -284,11 +379,7 @@ func (s *State) drawTop(
 	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile); pieced && tile > 0 {
 		// A wall drawn as pieces shows the one for what it joins here
 		// (increment 73), each part in its own place of the cell.
-		for _, part := range parts {
-			placed := image.Rect(rect.Min.X+part.rect.Min.X*rect.Dx()/tile, rect.Min.Y+part.rect.Min.Y*rect.Dy()/tile,
-				rect.Min.X+part.rect.Max.X*rect.Dx()/tile, rect.Min.Y+part.rect.Max.Y*rect.Dy()/tile)
-			drawSpritePart(area, part.picture, part.rect, placed, alpha)
-		}
+		s.drawParts(area, parts, rect, alpha)
 
 		return
 	}
@@ -409,6 +500,7 @@ func (s *State) drawSelection(area *ebiten.Image, grid image.Rectangle) {
 	for _, cell := range s.selected {
 		ui.StrokeRect(area, s.camera.cellRect(cell, grid), ui.Outline, ui.ColorSelect())
 	}
+	s.drawCellsSelected(area, grid)
 	if s.rect != nil {
 		from := s.camera.cellRect(s.rect.from, grid)
 		to := s.camera.cellRect(s.rect.to, grid)
@@ -416,20 +508,20 @@ func (s *State) drawSelection(area *ebiten.Image, grid image.Rectangle) {
 	}
 }
 
-// npcHintLines is what the list of NPCs to place says while the project has
-// none: nothing once it has one, or with another tool.
+// npcHintLines is what the list says under the paints of the layer of
+// things while the project has no NPCs: nothing once it has one, or with
+// another layer in hand.
 func (s *State) npcHintLines() []string {
-	if s.tool != ToolNPC || len(s.tileList.Rows) > 0 {
+	if !s.onThings() || s.thingCount() > 1 {
 		return nil
 	}
 
 	return []string{"No NPCs yet. Use New NPC", "in the project browser."}
 }
 
-// npcHint is where the hint's lines are drawn, at the top of the list's
-// place.
+// npcHint is where the hint's lines are drawn, under the list and + New.
 func (s *State) npcHint() image.Rectangle {
-	top := s.tileList.Rect.Min.Y + ui.Gap
+	top := s.defs.hintTop
 
 	return image.Rect(ui.Inset, top, s.panelFull(), top+len(s.npcHintLines())*ui.LineHeight)
 }
@@ -437,27 +529,21 @@ func (s *State) npcHint() image.Rectangle {
 // floorsHeadingTop is where the heading of the floor list starts.
 func (s *State) floorsHeadingTop() int { return s.floorList.Rect.Min.Y - headingSpace + ui.Gap }
 
-// tilesHeading is the heading over the list of what the tool in hand
-// paints with, or "" for a tool that paints with nothing.
-func (s *State) tilesHeading() string {
+// tilesHeading is the heading over the list of what the layer in hand is
+// painted with, or "" for a tool that paints with nothing.
+func (s *State) tilesHeading() []string {
 	switch s.tool {
-	case ToolWalls:
-		return "DRAWING WITH"
+	case ToolPaint:
+		return s.paintingHeading()
 	case ToolSelect:
 		// The wall families are offered only while walls are selected.
 		if len(s.selected) > 0 {
-			return "CHANGE SELECTED WALLS TO"
+			return []string{"CHANGE SELECTED WALLS TO"}
 		}
-	case ToolNPC:
-		return "NPC TO PLACE"
-	case ToolObjects:
-		return "PLACING"
-	case ToolGround:
-		return "PAINTING WITH"
-	case ToolErase, ToolAnchor, ToolResize:
+	case ToolErase, ToolResize:
 	}
 
-	return ""
+	return nil
 }
 
 // drawPanel draws the tools, tiles and floors on the left.
@@ -479,6 +565,7 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 		s.theme.Heading(screen, label, ui.Inset, list.Rect.Min.Y-headingSpace+ui.Gap)
 	}
 	s.toolList.Draw(screen, s.theme)
+	s.drawLayers(screen)
 	for index, line := range s.npcHintLines() {
 		s.theme.DrawText(screen, line, ui.Inset, s.npcHint().Min.Y+index*ui.LineHeight, ui.ColorMuted())
 	}
@@ -486,7 +573,10 @@ func (s *State) drawPanel(screen *ebiten.Image, docs frame.Docs) {
 	if !s.defs.find.Rect.Empty() {
 		tilesTop = s.defs.find.Rect.Min.Y
 	}
-	s.theme.Heading(screen, s.tilesHeading(), ui.Inset, tilesTop-headingSpace+ui.Gap)
+	lines := s.tilesHeading()
+	for index, line := range lines {
+		s.theme.Heading(screen, line, ui.Inset, tilesTop-headingSpace+ui.Gap-(len(lines)-1-index)*headingLine)
+	}
 	s.tileList.Draw(screen, s.theme)
 	s.drawKindParts(screen)
 	heading(floorsHeading, s.floorList)
@@ -568,8 +658,10 @@ func (s *State) drawSelected(screen *ebiten.Image, floorData *floor.Floor, textX
 		s.drawPortalInspector(screen, floorData, textX, textY)
 	case s.startPicked:
 		s.drawStartInspector(screen, textX, textY)
+	case s.cells != nil:
+		s.drawCellCards(screen, textX, textY)
 	case len(s.selected) > 0:
-		s.theme.DrawText(screen, fmt.Sprintf("%d walls selected", len(s.selected)), textX, *textY, ui.ColorInk())
+		s.theme.DrawText(screen, wallsCounted(len(s.selected))+" selected", textX, *textY, ui.ColorInk())
 		s.replace.Draw(screen, s.theme)
 		*textY = s.down(familyListTop)
 		s.theme.DrawText(screen, "Pick a family on the left to change them.", textX, *textY, ui.ColorMuted())
@@ -613,8 +705,22 @@ func (s *State) drawCellInspector(screen *ebiten.Image, floorData *floor.Floor, 
 	for _, info := range tools() {
 		if info.tool == s.tool {
 			line(info.label, ui.ColorInk())
-			line(info.help, ui.ColorMuted())
+			// What a tool does is as many lines as the inspector's width
+			// makes of it (increment 82): it ran past the edge as one.
+			for _, each := range s.theme.Wrap(s.toolHelp(info), frame.Inspector(s.size).Dx()-ui.Half*ui.Inset) {
+				line(each, ui.ColorMuted())
+			}
 		}
+	}
+	if s.tool == ToolPaint {
+		s.theme.Heading(screen, "LAYER IN HAND", textX, *textY)
+		*textY += ui.LineHeight
+		s.theme.DrawStrong(screen, s.layerName(s.layer), textX, *textY, ui.ColorInk())
+		*textY += ui.LineHeight
+		for _, each := range s.layerLines(floorData) {
+			line(each, ui.ColorMuted())
+		}
+		s.drawThing(screen, textX, textY)
 	}
 	s.drawHand(screen, textX, textY)
 	if floorData == nil || (!s.hovering && !s.outside) {
@@ -638,16 +744,11 @@ func (s *State) drawHover(screen *ebiten.Image, floorData *floor.Floor, textX in
 	if !s.hovering {
 		return
 	}
-	ground, _ := floorData.Ground(s.hover.X, s.hover.Y) //nolint:errcheck // The hover cell is on the floor.
-	top, _ := floorData.Top(s.hover.X, s.hover.Y)       //nolint:errcheck // The hover cell is on the floor.
 	line(fmt.Sprintf("Cell %d, %d", s.hover.X, s.hover.Y), ui.ColorInk())
-	line("Ground: "+s.tileName(ground), ui.ColorInk())
-	line("On top: "+s.tileName(top), ui.ColorInk())
-	shown := ground
-	if top != "" {
-		shown = top
+	for _, held := range s.heldLines(floorData, s.hover) {
+		line(held, ui.ColorInk())
 	}
-	if definition, ok := s.kinds.Lookup(shown); ok {
+	if definition, ok := s.kinds.Lookup(floorData.Shown(s.hover.X, s.hover.Y)); ok {
 		properties := fmt.Sprintf("passable %s, blocks sight %s", yesNo(definition.Passable), yesNo(definition.BlocksSight))
 		line(properties, ui.ColorMuted())
 		line("can be picked up "+yesNo(definition.Gettable), ui.ColorMuted())
@@ -681,8 +782,10 @@ func yesNo(value bool) string {
 // keyRows lists the keys of the Map window for its key sheet.
 func keyRows() []ui.KeyRow {
 	return []ui.KeyRow{
-		{Label: "Tools", Keys: []string{"G", "W", "O", "E", "A", "N", "S", "R"}},
-		{Label: "Tile", Keys: []string{"1\u20139"}},
+		{Label: "Tools", Keys: []string{"S", "E", "R"}},
+		{Label: "Layer below, above", Keys: []string{"[", "]"}},
+		{Label: "Other layers: full, subdued, hidden", Keys: []string{"H"}},
+		{Label: "Paint of the layer", Keys: []string{"1\u20139"}},
 		{Label: "Floor above, below", Keys: []string{"PageUp", "PageDown"}},
 		{Label: "Show floor below", Keys: []string{"F"}},
 		{Label: "Pan", Keys: []string{"Scroll", "Space+drag", "Middle-drag"}},

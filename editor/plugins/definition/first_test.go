@@ -36,14 +36,31 @@ func (h held) OfFormat(format string) []ids.ULID {
 	return listed
 }
 
-// start runs the plug-in's starter on a project and takes in what it made.
+// start runs the starter that makes a project's first definitions and takes
+// in what it made.
 func start(t *testing.T, project held) model.Started {
 	t.Helper()
+
+	return runStarter(t, project, 0)
+}
+
+// settle runs the starter that moves pickups to the layer of things, which
+// comes after the first, and takes in what it changed.
+func settle(t *testing.T, project held) model.Started {
+	t.Helper()
+
+	return runStarter(t, project, 1)
+}
+
+// runStarter runs one of the plug-in's two starters on a project and takes
+// in what it made.
+func runStarter(t *testing.T, project held, which int) model.Started {
+	t.Helper()
 	starters := definition.Plugin().Starters
-	if len(starters) != 1 {
-		t.Fatalf("one starter: %+v", starters)
+	if len(starters) != 2 {
+		t.Fatalf("two starters, the definitions then the pickups: %+v", starters)
 	}
-	started, err := starters[0].Run(project)
+	started, err := starters[which].Run(project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,5 +199,60 @@ func maps(made map[string]tiles.Definition) func(func(string) bool) {
 				return
 			}
 		}
+	}
+}
+
+// TestPickupsMoveToTheLayerOfThings opens a project saved before layers
+// (increment 78): its pickup, kept where walls stand, moves to the layer of
+// things, and its walls stay. So does a pickup of the author's own, which
+// floors know by its document's ID. A second run changes nothing, and
+// neither does a run on a project with no pickup to move.
+func TestPickupsMoveToTheLayerOfThings(t *testing.T) {
+	t.Parallel()
+	project := before(t)
+	start(t, project)
+	gem := definition.New(tiles.KindPickup, 0x3366cc)
+	project[id(60)] = gem
+	level := project[id(1)].(*tilefloor.Document).Floor
+	if _, err := level.SetTop(3, 1, id(60).String()); err != nil {
+		t.Fatal(err)
+	}
+	before := level.Clone()
+	settled := settle(t, project)
+	if len(settled.Add) != 0 || len(settled.Change) != 1 {
+		t.Fatalf("only the floor changes: %+v", settled)
+	}
+	level = project[id(1)].(*tilefloor.Document).Floor
+	for col, want := range [][2]string{{"wall.b", ""}, {"wall", ""}, {"", "pickup.small"}, {"", id(60).String()}} {
+		top, _ := level.Top(col, 1)       //nolint:errcheck // On the floor.
+		pickup, _ := level.Pickup(col, 1) //nolint:errcheck // On the floor.
+		if top != want[0] || pickup != want[1] {
+			t.Errorf("cell %d holds %q with pickup %q, want %q", col, top, pickup, want)
+		}
+	}
+	if top, _ := before.Top(2, 1); top != "pickup.small" { //nolint:errcheck // On the floor.
+		t.Fatal("the floor the starter was shown is not changed, only its copy")
+	}
+	if again := settle(t, project); len(again.Add) != 0 || len(again.Change) != 0 {
+		t.Fatalf("a second run changes nothing: %+v", again)
+	}
+}
+
+// TestPickupsMoveByTheBuiltInsWithNoDefinitions settles a project that has
+// no definitions at all, which a game and the editor's views read by the
+// built-in stand-ins: its pickup moves by those too, so the editor and a
+// game hold the same floor.
+func TestPickupsMoveByTheBuiltInsWithNoDefinitions(t *testing.T) {
+	t.Parallel()
+	project := before(t)
+	if settled := settle(t, project); len(settled.Change) != 1 {
+		t.Fatalf("the floor changes: %+v", settled)
+	}
+	level := project[id(1)].(*tilefloor.Document).Floor
+	top, _ := level.Top(2, 1)       //nolint:errcheck // On the floor.
+	pickup, _ := level.Pickup(2, 1) //nolint:errcheck // On the floor.
+	wall, _ := level.Top(1, 1)      //nolint:errcheck // On the floor.
+	if top != "" || pickup != "pickup.small" || wall != "wall" {
+		t.Fatalf("the pickup moved and the wall stayed: top %q, pickup %q, wall %q", top, pickup, wall)
 	}
 }

@@ -23,6 +23,7 @@ const (
 	zoomLabel   = 56
 	zoomFitW    = 44
 	gridWidth   = 60
+	shadowWidth = 84
 	marksWidth  = 96
 	zoomPercent = 100
 	// canvasMargin is kept clear round a fitted tile, and readoutSpace below
@@ -60,6 +61,10 @@ func (s *State) layoutToolbar(docs frame.Docs) {
 		trail = append(trail, templateWidth)
 	}
 	trail = append(trail, gridApart+gridWidth)
+	_, pieced := s.pieces(docs)
+	if pieced {
+		trail = append(trail, shadowWidth)
+	}
 	row := image.Rect(s.panelWidth()+ui.Inset, toolbarTop(), content.Max.X-ui.Inset, toolbarTop())
 	_, trails, bottom := ui.WrapRow(row, nil, trail, ui.Gap)
 	zoom := trails[0]
@@ -69,6 +74,10 @@ func (s *State) layoutToolbar(docs frame.Docs) {
 	s.overlay.Rect = ui.Zero()
 	if templated {
 		s.overlay.Rect = trails[2]
+	}
+	s.shadowBox.Rect = ui.Zero()
+	if pieced {
+		s.shadowBox.Rect, trails = trails[len(trails)-1], trails[:len(trails)-1]
 	}
 	grid := trails[len(trails)-1]
 	s.grid.Rect = image.Rect(grid.Max.X-gridWidth, grid.Min.Y, grid.Max.X, grid.Max.Y)
@@ -347,7 +356,7 @@ func (s *State) drawCanvas(screen *ebiten.Image, docs frame.Docs) {
 // points.
 func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 	sprite, _ := s.spriteNow(docs)
-	pieced := sprite.Arrange == art.ArrangePieces
+	pieced := sprite.Pieced()
 	if pieced {
 		s.drawPieceSheet(area, sprite, size)
 	} else {
@@ -363,6 +372,7 @@ func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 	ui.StrokeRect(area, rect, ui.Hairline, ui.ColorRule())
 	if pieced {
 		s.drawPieceMarks(area, size)
+		s.drawPastShadow(area, size)
 	}
 	s.drawTemplate(area, docs, size)
 	if s.marks.On {
@@ -412,6 +422,9 @@ func (s *State) drawToolbar(screen *ebiten.Image) {
 	s.theme.DrawMono(screen, label, between.Min.X+(between.Dx()-s.theme.MonoWidth(label))/ui.Half,
 		between.Min.Y+(between.Dy()-ui.MonoSize)/ui.Half-1, ui.ColorInk())
 	s.grid.Draw(screen, s.theme)
+	if !s.shadowBox.Rect.Empty() {
+		s.shadowBox.Draw(screen, s.theme)
+	}
 	if !s.overlay.Rect.Empty() {
 		s.overlay.Draw(screen, s.theme)
 	}
@@ -431,7 +444,8 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	if s.shape.active {
 		line = s.shapeReadout(docs)
 	} else if s.hovering {
-		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y) + s.tileUnder(docs, s.hover, size)
+		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y) + s.tileUnder(docs, s.hover, size) +
+			s.shadowUnder(docs, s.hover, size)
 		if ref, found := s.pixelColor(docs, s.hover); found {
 			if name, named := s.colorName(docs, ref); named {
 				line += " · " + name
@@ -448,9 +462,13 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 			room = min(room, widget.Min.X-ui.Gap-left)
 		}
 	}
-	if problem := s.problem(docs, size); problem != "" {
+	problem := s.problem(docs, size)
+	if problem == "" {
+		problem = s.pastNote()
+	}
+	if problem != "" {
 		s.theme.DrawText(screen, s.theme.FitText(problem, room), left, top+ui.LineHeight, ui.ColorWarn())
-	} else if note := s.templateNote(docs); note != "" {
+	} else if note := s.note(docs); note != "" {
 		s.theme.DrawText(screen, s.theme.FitText(note, room), left, top+ui.LineHeight, ui.ColorMuted())
 	}
 	if !s.clearThem.Rect.Empty() {

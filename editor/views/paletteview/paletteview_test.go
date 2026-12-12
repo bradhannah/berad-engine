@@ -828,3 +828,31 @@ func TestTheCopyPanelWrapsInASmallWindow(t *testing.T) {
 		t.Fatal(wrong)
 	}
 }
+
+// TestAColourIsAddedAtARampsEnd presses the place after a ramp's last
+// colour (increment 76): one colour is added at the ramp's end, a mid grey,
+// and chosen, with its fields ready, in one step said in the status bar.
+// Default, which cannot be changed, has no such place.
+func TestAColourIsAddedAtARampsEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, gloomyID)
+	f.click("add:murk")
+	f.applyAll()
+	adds := sent[artplugin.AddShadeArgs](f, artplugin.AddShadeEdit)
+	if len(adds) != 1 || adds[0].Ramp != rampID(2) || adds[0].Index != 3 || adds[0].Shade.Color != 0x808080 ||
+		adds[0].Shade.Opacity != art.MaxOpacity {
+		t.Fatalf("one mid grey is added at murk's end: %+v", adds)
+	}
+	if got := f.status(); !f.has("chosen:murk 4") || !f.has("colour:murk 4:#808080") || !f.found("ui:colour") ||
+		got != "Added murk 4, a mid grey. Set its colour at the right, then Save." {
+		t.Fatalf("the new colour is chosen, ready to be set: %q", got)
+	}
+	f.click("add:murk")
+	f.applyAll()
+	if !f.has("chosen:murk 5") || len(sent[artplugin.AddShadeArgs](f, artplugin.AddShadeEdit)) != 2 {
+		t.Fatal("pressed again, it adds another")
+	}
+	if fixed := newFixture(t, art.DefaultPaletteID()); fixed.found("add:grey") {
+		t.Fatal("Default has no place to add a colour")
+	}
+}

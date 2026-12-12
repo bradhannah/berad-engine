@@ -55,8 +55,8 @@ func crowded(f *fixture) {
 // TestSelectSelectsOneThing selects each kind of thing with a click of the
 // Select tool, one at a time: an anchor, an NPC, a portal, an ambient
 // sound, the player start, and a wall's run. A click on a cell with nothing
-// to select, and Escape, select nothing; and a click never changes the
-// project.
+// to select selects that cell, alone (increment 82), and Escape selects
+// nothing; and a click never changes the project.
 func TestSelectSelectsOneThing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -85,8 +85,8 @@ func TestSelectSelectsOneThing(t *testing.T) {
 		t.Fatal("a click on a wall selects its run, and nothing else")
 	}
 	f.click("cell:9,2")
-	if !f.has("selected:none") {
-		t.Fatal("a click on a cell with nothing to select selects nothing")
+	if !f.has("selected:cells:9,2") || !f.has("cells=1") || len(f.state.Selected()) != 0 {
+		t.Fatal("a click on a cell with nothing to select selects that cell, and lets the walls go")
 	}
 	f.click("cell:10,5")
 	f.keys("Escape")
@@ -195,7 +195,7 @@ func TestSelectDragsToMove(t *testing.T) {
 func TestTheAddToolsOnlyAdd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.keys("A")
+	f.anchors()
 	f.click("cell:4,4")
 	if len(f.requests.Commands) != 0 || !f.state.SelectedAnchor().IsZero() ||
 		!strings.Contains(f.status(), "An anchor is already here. Select (S) selects it") {
@@ -209,4 +209,88 @@ func TestTheAddToolsOnlyAdd(t *testing.T) {
 	if len(f.requests.Of(tilefloor.AddAnchorEdit)) != 1 {
 		t.Fatal("on a cell with no anchor it adds one")
 	}
+}
+
+// TestBackspaceInAMoveRemovesAndMovesNothing presses Backspace on an NPC,
+// a portal, an ambient sound and an anchor held in the middle of a move,
+// with the button still down. The thing is removed and the move is let go
+// of, so the button let go next asks for nothing to be moved
+// (increment 83). Before, the Map asked the project to move the thing it
+// had just asked it to remove, which the project refused; and an anchor was
+// moved first and deleted after. The player's start, which Backspace does
+// not remove, is still moved.
+func TestBackspaceInAMoveRemovesAndMovesNothing(t *testing.T) {
+	t.Parallel()
+	for _, held := range []struct{ what, from, to, removes, moves string }{
+		{"an NPC", "9,8", "8,8", tilefloor.RemovePlacementEdit, tilefloor.UpdatePlacementEdit},
+		{"a portal", "10,5", "11,5", tilefloor.RemovePortalEdit, tilefloor.UpdatePortalEdit},
+		{"an ambient sound", "10,7", "11,7", tilefloor.RemoveSoundEdit, tilefloor.UpdateSoundEdit},
+	} {
+		t.Run(held.what, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			crowded(f)
+			f.keys("S")
+			f.press("cell:"+held.from, false)
+			f.hold("cell:" + held.to)
+			if got := f.state.Drag(); got != "move "+held.from {
+				t.Fatalf("%s is held in the middle of a move: %q", held.what, got)
+			}
+			f.holding("cell:"+held.to, "Backspace")
+			if got := len(f.requests.Of(held.removes)); got != 1 {
+				t.Fatalf("Backspace removes %s held in a move: %d removals", held.what, got)
+			}
+			if got := f.state.Drag(); got != "" {
+				t.Errorf("the move is let go of as the thing is removed: %q", got)
+			}
+			f.hold("cell:" + held.to)
+			f.release("cell:" + held.to)
+			f.keys()
+			if got := len(f.requests.Of(held.moves)); got != 0 || len(f.requests.Commands) != 1 {
+				t.Fatalf("the thing removed is not asked to be moved: %d moves, %d commands", got, len(f.requests.Commands))
+			}
+		})
+	}
+	t.Run("an anchor", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.keys("S")
+		f.press("cell:4,4", false)
+		f.hold("cell:5,4")
+		if got := f.state.Drag(); got != "move 4,4" {
+			t.Fatalf("the anchor is held in the middle of a move: %q", got)
+		}
+		f.holding("cell:5,4", "Backspace")
+		if got := f.state.Drag(); len(f.requests.Uses) != 1 || got != "" {
+			t.Fatalf("Backspace asks where the anchor is used, and lets go of the move: %d asked, dragging %q",
+				len(f.requests.Uses), got)
+		}
+		f.release("cell:5,4")
+		f.answerUses(nil)
+		f.keys()
+		var removed tilefloor.RemoveAnchorArgs
+		if removals := f.requests.Of(tilefloor.RemoveAnchorEdit); len(removals) != 1 ||
+			removals[0].Decode(&removed) != nil || removed.ID != deskID {
+			t.Fatalf("the anchor is deleted: %d removals of %s", len(removals), removed.ID)
+		}
+		if got := len(f.requests.Of(tilefloor.UpdateAnchorEdit)); got != 0 {
+			t.Fatalf("the anchor is deleted where it stood, and not moved first: %d moves", got)
+		}
+	})
+	t.Run("the player's start", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		crowded(f)
+		f.keys("S")
+		f.press("cell:9,5", false)
+		f.hold("cell:9,6")
+		f.holding("cell:9,6", "Backspace")
+		if got := f.state.Drag(); got != "move 9,5" || len(f.requests.Commands) != 0 {
+			t.Fatalf("Backspace removes no player's start, and its move goes on: %q", got)
+		}
+		f.release("cell:9,6")
+		if got := len(f.requests.Of(gameplugin.StartEdit)); got != 1 || len(f.requests.Commands) != 1 {
+			t.Fatalf("the player's start is moved: %d moves, %d commands", got, len(f.requests.Commands))
+		}
+	})
 }

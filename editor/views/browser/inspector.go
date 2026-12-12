@@ -153,7 +153,7 @@ func (s *State) layoutRow(docs frame.Docs, left, width int) bool {
 	case worldStateRow, worldSignalsRow, worldConstantsRow:
 		s.layoutWorldState(left, width)
 	default:
-		if s.layoutFound(left, width) {
+		if s.layoutLayers(docs, left, width) || s.layoutFound(left, width) {
 			return true
 		}
 		if _, isCue := s.selectedCue(); !isCue {
@@ -248,6 +248,12 @@ func (s *State) syncName(docs frame.Docs) {
 		s.screenCols.Field.Revert()
 		s.screenRows.Field.Revert()
 		s.named = s.list.Selected
+	}
+	if layer, ok := s.selectedLayer(docs); ok {
+		s.name.Field.SetSaved(layer.Name)
+		s.tags.Field.SetSaved("")
+
+		return
 	}
 	if folder, ok := s.selectedFolder(); ok {
 		s.name.Field.SetSaved(project.FolderName(folder.Path))
@@ -372,6 +378,9 @@ func (s *State) commitName(ctx *frame.Context) {
 		return
 	}
 	name = strings.TrimSpace(name)
+	if s.commitLayerName(ctx, name) {
+		return
+	}
 	if folder, ok := parseFolderRow(s.named); ok {
 		s.renameFolder(ctx, folder, name)
 
@@ -399,7 +408,7 @@ func (s *State) drawRow(screen *ebiten.Image, docs frame.Docs, left int) bool {
 	case worldStateRow, worldSignalsRow, worldConstantsRow:
 		s.drawWorldState(screen, left)
 	default:
-		return s.drawFound(screen, docs, left)
+		return s.drawLayers(screen, docs, left) || s.drawFound(screen, docs, left)
 	}
 
 	return true

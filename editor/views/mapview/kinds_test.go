@@ -39,21 +39,21 @@ func TestTheMapReadsTheProjectsOwnDefinitions(t *testing.T) {
 	painted := f.requests.Of(tilefloor.PaintEdit)
 	var args tilefloor.PaintArgs
 	if len(painted) != 1 || painted[0].Decode(&args) != nil || args.Cells[0].Tile != mossID.String() ||
-		painted[0].Command.Says != "Painted 1 cell of Moss on Ground" {
-		t.Fatalf("the Ground tool paints with the author's own ground, by its name: %+v", painted)
+		painted[0].Command.Says != "Painted 1 cell of Moss on Ground 1 of Ground" {
+		t.Fatalf("a ground layer is painted with the author's own ground, by its name: %+v", painted)
 	}
 	if _, offered := f.state.Locate("tile:grass", f.ctx.Docs); offered {
 		t.Fatal("grass is not among the project's own definitions, so it is not offered")
 	}
-	f.keys("W")
+	f.press("layer:top", false)
 	if _, offered := f.state.Locate("tile:wall.a", f.ctx.Docs); !offered {
-		t.Fatal("the project's own wall is offered under Walls")
+		t.Fatal("the project's own wall is offered with Walls and doors in hand")
 	}
-	f.keys("G")
+	f.press("layer:ground", false)
 	f.press("cell:2,4", false)
 	f.release("cell:2,4")
 	painted = f.requests.Of(tilefloor.PaintEdit)
-	if says := painted[len(painted)-1].Command.Says; says != "Painted 1 cell of Moss on Ground · hidden under a wall" {
+	if says := painted[len(painted)-1].Command.Says; says != "Painted 1 cell of Moss on Ground 1 of Ground · hidden under a wall" {
 		t.Fatalf("the fixture's walls are read as the project's own wall, so ground under one is hidden: %q", says)
 	}
 }

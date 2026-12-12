@@ -33,13 +33,16 @@ const (
 )
 
 // looks keeps each zone's ground floor drawn a pixel a cell, until the
-// floor changes.
+// floor changes or the order of the project's ground layers does. A zone
+// that does not know that order, while the project's list cannot be read,
+// keeps the picture drawn by the order before.
 type looks struct {
 	drawn map[ids.ULID]drawnFloor
 }
 
 type drawnFloor struct {
 	revision uint64
+	grounds  string
 	image    *ebiten.Image
 }
 
@@ -51,7 +54,8 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 	if each.Ground == nil {
 		return nil
 	}
-	if kept, ok := l.drawn[each.ID]; ok && kept.revision == each.Drawn {
+	kept, before := l.drawn[each.ID]
+	if before && kept.revision == each.Drawn && (each.Grounds == "" || kept.grounds == each.Grounds) {
 		return kept.image
 	}
 	bounds := each.Ground.Bounds()
@@ -68,22 +72,18 @@ func (l *looks) ground(each Zone) *ebiten.Image {
 	}
 	drawn := ebiten.NewImage(bounds.Dx(), bounds.Dy())
 	drawn.WritePixels(pixels)
-	if kept, ok := l.drawn[each.ID]; ok {
+	if before {
 		kept.image.Deallocate()
 	}
-	l.drawn[each.ID] = drawnFloor{revision: each.Drawn, image: drawn}
+	l.drawn[each.ID] = drawnFloor{revision: each.Drawn, grounds: each.Grounds, image: drawn}
 
 	return drawn
 }
 
-// cellColour is a cell's colour: its top tile's, else its ground's.
+// cellColour is a cell's colour: its pickup's, else that of what stands on
+// it, else its ground's.
 func cellColour(ground *floor.Floor, col, row int) uint32 {
-	if top, err := ground.Top(col, row); err == nil && top != "" {
-		return ground.Kinds().ColorOf(top)
-	}
-	groundTile, _ := ground.Ground(col, row) //nolint:errcheck // Inside the floor's bounds.
-
-	return ground.Kinds().ColorOf(groundTile)
+	return ground.Kinds().ColorOf(ground.Shown(col, row))
 }
 
 // looked is the zone the look shows: the one under the cursor, else the

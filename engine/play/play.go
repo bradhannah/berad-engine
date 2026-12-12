@@ -348,6 +348,8 @@ func Standable(floor *tilefloor.Floor, cell image.Point) bool {
 	}
 	ground, _ := floor.Ground(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
 	top, _ := floor.Top(cell.X, cell.Y)       //nolint:errcheck // Inside the floor.
+	pickup, _ := floor.Pickup(cell.X, cell.Y) //nolint:errcheck // Inside the floor.
+	kinds := floor.Kinds()
 
-	return floor.Kinds().Passable(ground) && floor.Kinds().Passable(top)
+	return kinds.Passable(ground) && kinds.Passable(top) && kinds.Passable(pickup)
 }
