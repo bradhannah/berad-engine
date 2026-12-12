@@ -104,7 +104,10 @@ Not in a pull request yet.
   `TestAPortalLeadsToAnotherZone`, `TestAGroundsEdgeInAWindow`,
   `TestOtherLayersInAWindow`, `TestAWallsFourPieces` and
   `TestASpritesTilesAsAPattern`, on a display of two pixels to a point.
-  The whole real-window suite waits for its author's word.
+  The whole real-window suite waited for its author's word, and was run
+  on 2026-12-12 on `415b431`, the commit that holds the change, on the
+  same display: all 99 walks pass, with none skipped, in about 22
+  minutes.
 
 ## Changed after its author tried it
 
