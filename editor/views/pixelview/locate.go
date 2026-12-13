@@ -99,6 +99,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 	buttons := append([]*ui.Button{
 		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.templateChoice, s.clearThem, s.outline, s.solid,
 	}, s.strip.buttons()...)
+	buttons = append(buttons, s.whole.buttons()...)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
@@ -134,7 +135,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
-	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState:
+	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState, facingsState:
 		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)

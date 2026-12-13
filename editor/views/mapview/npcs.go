@@ -17,6 +17,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
+	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	floor "github.com/bradhannah/berad-engine/engine/tilefloor"
@@ -355,7 +356,7 @@ func (s *State) drawPlacements(area *ebiten.Image, floorData *floor.Floor, grid 
 		if name == "" {
 			name = "Deleted NPC"
 		}
-		s.drawNPC(area, rect, placement.NPC, placement.ID == s.placement)
+		s.drawNPC(area, rect, placement.NPC, art.FacingSouth.Step(), placement.ID == s.placement)
 		if size < minLabel {
 			continue
 		}
@@ -368,12 +369,14 @@ func (s *State) drawPlacements(area *ebiten.Image, floorData *floor.Floor, grid 
 
 // drawNPC draws an NPC filling a cell: its sprite, or a dark token with its
 // initials, grey with a question mark once its definition is deleted. A
-// selected or watched NPC has a blue ring.
-func (s *State) drawNPC(area *ebiten.Image, rect image.Rectangle, npcID ids.ULID, ringed bool) {
+// sprite arranged as facings shows the tile for the way the NPC faces, a
+// step of one cell: where it is placed, south, the way it starts
+// (increment 85). A selected or watched NPC has a blue ring.
+func (s *State) drawNPC(area *ebiten.Image, rect image.Rectangle, npcID ids.ULID, faces image.Point, ringed bool) {
 	size := rect.Dx()
 	centreX, centreY := float32(rect.Min.X)+float32(size)/ui.Half, float32(rect.Min.Y)+float32(size)/ui.Half
 	radius := max(float32(size)*tokenRadius, minTokenRadius)
-	if picture, shown := s.sprites.image(npcKey(npcID)); shown {
+	if picture, shown := s.sprites.facing(npcKey(npcID), faces); shown {
 		drawSprite(area, picture, rect, fullAlpha)
 		radius = float32(size) / ui.Half
 	} else {

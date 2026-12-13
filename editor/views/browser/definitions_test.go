@@ -498,3 +498,41 @@ func TestAGroundsPiecesAreForGrounds(t *testing.T) {
 		t.Fatalf("a ground's pieces are refused to a door: %q", got)
 	}
 }
+
+// TestACharactersFacingsAreForCharacters chooses a sprite arranged as a
+// character's facings (increment 85) for a definition: every kind is shown
+// it apart, greyed, and refused with a sentence, since only an NPC or the
+// player turns.
+func TestACharactersFacingsAreForCharacters(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	made := withDefinitions(f)
+	hero, heroTile := frametest.ID(142), frametest.ID(143)
+	facings := art.OneTile(heroTile, ids.ULID{})
+	facings.Arrange = art.ArrangeFacings
+	facings.More = []ids.ULID{frametest.ID(144), frametest.ID(145), frametest.ID(146)}
+	f.docs().Put(hero, "Hero", &artplugin.SpriteDocument{Sprite: facings})
+	entries := []project.Entry{{ID: hero, Name: "Hero", Format: art.SpriteFormatName}}
+	for name, documentID := range made {
+		entries = append(entries, project.Entry{ID: documentID, Name: name, Format: tiles.FormatName})
+	}
+	putArtIndex(f.docs(), entries...)
+	f.press("Shift")
+
+	for _, name := range []string{"Moss", "Gate"} {
+		f.click("row:"+name, false)
+		f.press("Shift")
+		before := len(f.requests.Of(definition.SetEdit))
+		f.click("ui:definition-choose-sprite", false)
+		if !f.has("dialog-row=A character's facings: for NPCs and the player only") {
+			t.Fatalf("%s is shown a character's facings apart, as not for it", name)
+		}
+		f.click("row:Hero", false)
+		f.click("ui:use", false)
+		want := "Refused: “Hero” is a character's facings, and “" + name + "” is not a character. " +
+			"Choose it for an NPC or the player."
+		if got := f.status(); len(f.requests.Of(definition.SetEdit)) != before || got != want {
+			t.Fatalf("a character's facings are refused to %s: %q", name, got)
+		}
+	}
+}

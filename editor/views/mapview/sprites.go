@@ -104,6 +104,35 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 	return false
 }
 
+// hasNPCFacing answers "npc-faces:<NPC>=<way>:<number>": the way the named
+// NPC faces as the Map draws it now, "south", "west", "north" or "east",
+// which is south where it is placed and the way it last stepped in a
+// preview, and which of its sprite's tiles shows for it, counted from one
+// (increment 85).
+func (s *State) hasNPCFacing(state string, docs frame.Docs) bool {
+	name, want, _ := strings.Cut(state, "=")
+	ways := map[art.Facing]string{
+		art.FacingSouth: "south", art.FacingWest: "west", art.FacingNorth: "north", art.FacingEast: "east",
+	}
+	for _, npcID := range s.placedNPCs(docs) {
+		sprite, shown := s.sprites.shown[npcKey(npcID)]
+		if s.names.Name(npcID, "") != name || !shown {
+			continue
+		}
+		facing := art.FacingSouth
+		for _, entity := range s.liveNPCs() {
+			if entity.NPC == npcID {
+				facing = art.FacingOf(image.Pt(entity.Faces[0], entity.Faces[1]))
+			}
+		}
+		tile := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, s.sprites.blank))
+
+		return want == ways[facing]+":"+strconv.Itoa(tile+1)
+	}
+
+	return false
+}
+
 // placedNPCs returns the NPCs placed on the zone's floors, each once.
 func (s *State) placedNPCs(docs frame.Docs) []ids.ULID {
 	var placed []ids.ULID
@@ -209,6 +238,19 @@ func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
 	}
 
 	return a.pictures[sprite.Tile].Image(), true
+}
+
+// facing returns the art that shows a character facing a way, a step of
+// one cell: the tile of that facing when its sprite is arranged as facings,
+// or the first while that one is empty; for any other sprite its first
+// tile, as image does (increment 85).
+func (a *spriteArt) facing(standIn string, faces image.Point) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[standIn]
+	if !ok {
+		return nil, false
+	}
+
+	return a.pictures[sprite.FacingTile(art.FacingOf(faces), a.blank)].Image(), true
 }
 
 // piecePart is a part of a cell drawn from pieces: a rectangle of the
@@ -633,7 +675,8 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 // "tile-at:<stand-in>:<col>,<row>=<number>" for the tile a cell shows,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
 // pixel, "on:<layer>@<col>,<row>=<what>" for what a cell holds on a layer,
-// and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
+// "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite) and
+// "npc-faces:<NPC>=<way>:<number>" (see hasNPCFacing).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {
@@ -653,6 +696,9 @@ func (s *State) hasArt(state string, docs frame.Docs) bool {
 	}
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)
+	}
+	if kind == "npc-faces" {
+		return s.hasNPCFacing(value, docs)
 	}
 	if kind == "sprite" {
 		_, shown := s.sprites.image(value)

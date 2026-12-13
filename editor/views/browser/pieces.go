@@ -82,6 +82,9 @@ const (
 	// groupGroundsOnly lists a ground's pieces for anything but a ground
 	// (increment 77).
 	groupGroundsOnly = "A ground's pieces: for grounds only"
+	// groupCharactersOnly lists a character's facings for any definition
+	// (increment 85).
+	groupCharactersOnly = "A character's facings: for NPCs and the player only"
 )
 
 // spriteFits says whether a sprite can show a definition of a kind, and
@@ -89,10 +92,13 @@ const (
 // arranged as a wall's pieces, or one of a single tile, which it shows in
 // every cell; a ground takes any sprite but a wall's pieces, a ground's
 // pieces among them (increment 77); anything else takes any sprite but
-// pieces, a wall's or a ground's.
+// pieces, a wall's or a ground's. No definition takes a character's
+// facings, which are for an NPC or the player (increment 85).
 func spriteFits(kind tiles.Kind, sprite art.Sprite) (string, bool) {
 	pieces := sprite.Arrange == art.ArrangePieces
 	switch {
+	case sprite.Faced():
+		return groupCharactersOnly, false
 	case kind == tiles.KindWall && pieces:
 		return groupPieces, true
 	case kind == tiles.KindWall && sprite.Arrange == art.ArrangeOne && len(sprite.More) == 0:
@@ -130,7 +136,9 @@ func (s *State) chooseDefinitionSprite(ctx *frame.Context, held tiles.Definition
 		grouped[group] = append(grouped[group], row)
 	}
 	rows := []ui.Row{ui.NewRow(noDefinitionSprite, none)}
-	for _, group := range []string{"", groupPieces, groupOneTile, groupNotAWall, groupWallsOnly, groupGroundsOnly} {
+	for _, group := range []string{
+		"", groupPieces, groupOneTile, groupNotAWall, groupWallsOnly, groupGroundsOnly, groupCharactersOnly,
+	} {
 		if len(grouped[group]) == 0 {
 			continue
 		}
@@ -154,6 +162,10 @@ func (s *State) refusedSprite(docs frame.Docs, held tiles.Definition, spriteID i
 		return ""
 	}
 	name := s.index(docs).Name(spriteID, "That sprite")
+	if sprite.Faced() {
+		return "“" + name + "” is a character's facings, and “" + held.Name + "” is not a character. " +
+			"Choose it for an NPC or the player."
+	}
 	if kind == tiles.KindWall {
 		return "“" + name + "” is not a wall's pieces. Set it to Wall pieces in the Pixel editor, or choose one that is."
 	}

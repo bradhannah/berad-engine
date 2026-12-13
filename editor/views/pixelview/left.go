@@ -79,17 +79,23 @@ func (s *State) LeftEdge() (int, bool) { return s.panelFull(), !s.fold.Folded }
 func (s *State) SetLeftWidth(width int) { s.left = width }
 
 // layoutLeft places the fold button, the tools and, for a rectangle or an
-// ellipse in hand, Outline and Filled side by side under them.
+// ellipse in hand, Outline and Filled side by side under them; and under
+// those, the buttons that copy, paste over and flip the tile in hand
+// (increment 85).
 func (s *State) layoutLeft() {
 	s.fold.Layout(s.panelFull(), string(s.tool))
 	s.toolList.Rect, s.outline.Rect, s.solid.Rect = ui.Zero(), ui.Zero(), ui.Zero()
 	s.toolList.Selected = string(s.tool)
 	if s.fold.Folded {
+		s.layoutWhole(0)
+
 		return
 	}
 	top := ui.Half * ui.Gap
 	s.toolList.Rect = image.Rect(0, top, s.panelFull(), top+len(s.toolList.Rows)*ui.RowHeight)
 	if !hasChoice(s.tool) {
+		s.layoutWhole(s.toolList.Rect.Max.Y)
+
 		return
 	}
 	s.outline.Label, s.solid.Label = "Outline", "Filled"
@@ -101,10 +107,12 @@ func (s *State) layoutLeft() {
 	s.outline.Rect = image.Rect(ui.Inset, top, ui.Inset+each, top+ui.ButtonH)
 	s.solid.Rect = image.Rect(ui.Inset+each, top, ui.Inset+ui.Half*each, top+ui.ButtonH)
 	s.outline.On, s.solid.On = !s.filled[s.tool], s.filled[s.tool]
+	s.layoutWhole(s.outline.Rect.Max.Y)
 }
 
-// updateLeft folds the panel, takes a tool from the list or the rail, and
-// chooses outline or filled for the shape in hand.
+// updateLeft folds the panel, takes a tool from the list or the rail,
+// chooses outline or filled for the shape in hand, and copies, pastes over
+// or flips the tile in hand.
 func (s *State) updateLeft(input *ui.Input, ctx *frame.Context) {
 	if tool, _ := s.fold.Update(input, ctx); tool != "" {
 		s.setTool(Tool(tool))
@@ -118,6 +126,7 @@ func (s *State) updateLeft(input *ui.Input, ctx *frame.Context) {
 	case s.solid.Update(input):
 		s.filled[s.tool] = true
 	}
+	s.updateWhole(input, ctx)
 }
 
 // drawLeft draws the left panel: the tools by job and what the shape in
@@ -142,5 +151,6 @@ func (s *State) drawLeft(screen *ebiten.Image) {
 		ui.DrawCap(screen, s.theme, string(choiceKey), s.solid.Rect.Max.X, top+ui.Gap, false)
 		ui.DrawJoined(screen, s.theme, []*ui.Button{s.outline, s.solid})
 	}
+	s.drawWhole(screen)
 	s.fold.Button.Draw(screen, s.theme)
 }

@@ -115,9 +115,12 @@ type State struct {
 	fold           frame.Rail
 	left           int
 	outline, solid *ui.Button
-	zoomOut        *ui.Button
-	zoomIn         *ui.Button
-	zoomFit        *ui.Button
+	// whole is the buttons that copy, paste over and flip the tile in hand
+	// (increment 85).
+	whole   whole
+	zoomOut *ui.Button
+	zoomIn  *ui.Button
+	zoomFit *ui.Button
 	// toolbarBottom is where the toolbar's last line ends, as last laid out:
 	// the canvas starts below it.
 	toolbarBottom int
@@ -160,6 +163,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
+		whole:   newWhole(),
 		zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
 		zoomFit: ui.NewButton("zoom-fit", "Fit"), toolbarBottom: 0,
 		grid:      &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
@@ -470,8 +474,8 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 }
 
 // keys handles the window's own keys while no text field has focus: Escape
-// while a shape is dragged out, which drops it; a tool's letter; and
-// zooming.
+// while a shape is dragged out, which drops it; a tool's letter; copying,
+// pasting over and flipping the tile in hand; and zooming.
 func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	if s.shape.active && input.Consume(ui.KeyEscape, ui.Plain()) {
 		s.shape = noShape()
@@ -484,6 +488,7 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	if hasChoice(s.tool) && input.Consume(choiceKey, ui.Plain()) {
 		s.switchChoice(ctx)
 	}
+	s.wholeKeys(input, ctx)
 	switch {
 	case input.Consume(ui.KeyEqual, ui.Cmd()):
 		s.zoomBy(1)
