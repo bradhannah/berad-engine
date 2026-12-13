@@ -554,7 +554,8 @@ func (s *State) drawDefinitionPicture(screen *ebiten.Image, docs frame.Docs, doc
 // colour; "definition-used=<line>", where it is used;
 // "definition-pieces=<line>", how many of a wall's pieces are drawn, or for
 // anything else the line that names its sprite; and
-// "player-sprite=<sprite>", the sprite that shows the player, or none.
+// "player-sprite=<name>", the figure or sprite that shows the player, or
+// none.
 func (s *State) hasDefinitionState(docs frame.Docs, state string) (bool, bool) {
 	key, want, _ := strings.Cut(state, "=")
 	if key == "player-sprite" {

@@ -303,6 +303,7 @@ func menuItems() []ui.MenuItem {
 		{ID: newNPC, Label: npcLabel, Icon: ui.IconNPC, Disabled: false, Danger: false, Rule: false},
 		{ID: newSound, Label: "Sound…", Icon: ui.IconSound, Disabled: false, Danger: false, Rule: false},
 		{ID: newSprite, Label: "Sprite", Icon: ui.IconSprite, Disabled: false, Danger: false, Rule: false},
+		{ID: newFigure, Label: "Figure", Icon: ui.IconFigure, Disabled: false, Danger: false, Rule: false},
 		{ID: newPalette, Label: "Palette", Icon: ui.IconPalette, Disabled: false, Danger: false, Rule: false},
 		{ID: newTemplate, Label: "Template", Icon: ui.IconTemplate, Disabled: false, Danger: false, Rule: false},
 		{ID: newFolderPrefix + zone.FormatName, Label: "Zone folder", Icon: ui.IconFolder, Disabled: false, Danger: false,
@@ -312,6 +313,8 @@ func menuItems() []ui.MenuItem {
 		{ID: newFolderPrefix + npc.FormatName, Label: npcLabel + " folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
 		{ID: newFolderPrefix + art.SpriteFormatName, Label: "Sprite folder", Icon: ui.IconFolder, Disabled: false,
+			Danger: false, Rule: false},
+		{ID: newFolderPrefix + art.FigureFormatName, Label: "Figure folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
 		{ID: newFolderPrefix + art.PaletteFormatName, Label: "Palette folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
@@ -397,7 +400,7 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	if update.Event == nil && update.Snapshot == nil {
 		return
 	}
-	for _, format := range []string{zone.FormatName, npc.FormatName, art.SpriteFormatName} {
+	for _, format := range []string{zone.FormatName, npc.FormatName, art.SpriteFormatName, art.FigureFormatName} {
 		for _, entry := range s.entries(ctx.Docs, format) {
 			s.subscribe(entry.ID, ctx)
 		}
@@ -884,6 +887,8 @@ func (s *State) create(ctx *frame.Context, item string) {
 		s.addSound(ctx)
 	case newSprite:
 		s.createSprite(ctx)
+	case newFigure:
+		s.createFigure(ctx)
 	case newPalette:
 		s.createPalette(ctx)
 	case newTemplate:
@@ -1089,7 +1094,7 @@ func (s *State) createWorkflow(ctx *frame.Context, purpose flow.Purpose) {
 // formats that open in a view of their own.
 func documentView(format string) (string, bool) {
 	view, ok := map[string]string{
-		flow.FormatName: workflowView, art.SpriteFormatName: spriteView,
+		flow.FormatName: workflowView, art.SpriteFormatName: spriteView, art.FigureFormatName: figureView,
 		art.PaletteFormatName: paletteView, artplugin.TemplateFormatName: templateView,
 	}[format]
 
@@ -1121,8 +1126,9 @@ func (s *State) openRow(ctx *frame.Context) {
 
 // openSelected opens a zone, or the zone of a floor, in a Map window, a text
 // document in a Text window, a workflow, or an NPC's behaviour workflow, in a
-// Workflow window, a sprite in a Pixel editor, a palette in the Palette
-// Editor and a template in the Template editor. A folder is shown.
+// Workflow window, a sprite in a Pixel editor, a figure in the Figure
+// editor, a palette in the Palette Editor and a template in the Template
+// editor. A folder is shown.
 func (s *State) openSelected(ctx *frame.Context) {
 	if s.openCue(ctx) {
 		return
@@ -1489,7 +1495,8 @@ func (s *State) locateKind(kind, value string, docs frame.Docs) (image.Point, bo
 }
 
 // hasState answers a state of the window by the part of it that knows:
-// the constants, a definition's panel, the Zone box, then the rows.
+// the constants, a definition's panel, the Zone box, a floor's layers, what
+// shows an NPC, then the rows.
 func (s *State) hasState(docs frame.Docs, state string) bool {
 	if found, answered := s.constantState(state); answered {
 		return found
@@ -1501,6 +1508,9 @@ func (s *State) hasState(docs frame.Docs, state string) bool {
 		return found
 	}
 	if found, answered := s.hasLayersState(docs, state); answered {
+		return found
+	}
+	if found, answered := s.hasShownByState(docs, state); answered {
 		return found
 	}
 

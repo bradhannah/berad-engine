@@ -13,7 +13,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
-	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 )
@@ -60,28 +59,27 @@ func (s *State) startTop() int {
 
 func (s *State) playerTop() int { return s.startTop() + ui.Half*ui.LineHeight + panelGap }
 
-// updatePlayer handles the Settings inspector's buttons for the sprite that
-// shows the player (increment 71).
+// updatePlayer handles the Settings inspector's buttons for what shows the
+// player, a figure or a sprite (increments 71 and 86).
 func (s *State) updatePlayer(input *ui.Input, ctx *frame.Context) {
 	if s.playerChoose.Rect.Empty() {
 		return
 	}
 	settings, _ := s.gameSettings(ctx.Docs)
 	s.playerOpen.Disabled = settings.Player.IsZero()
+	s.playerOpen.Label = s.openLabel(ctx.Docs, settings.Player)
 	switch {
 	case s.playerChoose.Update(input):
-		s.choose(ctx, npcChoice{
-			title: "Which sprite shows the player?", list: spriteList, none: noSprite,
-			noneLabel: "No sprite: a disc", format: art.SpriteFormatName, icon: ui.IconSprite, kind: dialogPlayerSprite,
-		}, settings.Player)
+		s.chooseShownBy(ctx, "What shows the player?", "No sprite: a disc", dialogPlayerSprite, settings.Player)
 	case s.playerOpen.Update(input):
 		if !settings.Player.IsZero() {
-			ctx.Requests.Open(spriteView, settings.Player, false)
+			s.openShownBy(ctx, settings.Player)
 		}
 	}
 }
 
-// setPlayerSprite saves the sprite chosen in the dialog for the player.
+// setPlayerSprite saves the figure or sprite chosen in the dialog for the
+// player.
 func (s *State) setPlayerSprite(ctx *frame.Context, chosen string) {
 	sprite, err := ids.Parse(chosen)
 	if chosen == noSprite || err != nil {
@@ -89,7 +87,7 @@ func (s *State) setPlayerSprite(ctx *frame.Context, chosen string) {
 	}
 	said := "The player is drawn as a disc"
 	if !sprite.IsZero() {
-		said = "The player is shown by " + s.index(ctx.Docs).Name(sprite, "the sprite")
+		said = "The player is shown by " + s.index(ctx.Docs).Name(sprite, "what was chosen")
 	}
 	s.command(ctx, game.SettingsID(), gameplugin.PlayerEdit, "", gameplugin.PlayerArgs{Sprite: sprite},
 		func(protocol.Result, error) { ctx.Frame.Status(said) }, nil)
@@ -155,9 +153,9 @@ func (s *State) drawScreen(screen *ebiten.Image, docs frame.Docs, left int) {
 	s.theme.DrawText(screen, line, left, top, ink)
 	top = s.playerTop()
 	s.theme.Heading(screen, "PLAYER", left, top)
-	shown, shownInk := "No sprite yet: drawn as a disc.", ui.ColorMuted()
+	shown, shownInk := playerDisc, ui.ColorMuted()
 	if !settings.Player.IsZero() {
-		shown, shownInk = "Sprite: "+s.index(docs).Name(settings.Player, "Broken: its sprite was deleted"), ui.ColorInk()
+		shown, shownInk = s.shownByLine(docs, settings.Player, playerDisc), ui.ColorInk()
 	}
 	s.theme.DrawText(screen, shown, left, top+ui.LineHeight, shownInk)
 	s.playerChoose.Draw(screen, s.theme)

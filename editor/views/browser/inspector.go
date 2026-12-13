@@ -68,6 +68,8 @@ func kindOf(format string) kind {
 		return kind{label: npcLabel, noun: npcLabel, icon: ui.IconNPC, open: ""}
 	case art.SpriteFormatName:
 		return kind{label: "Sprite", noun: "sprite", icon: ui.IconSprite, open: "Open sprite"}
+	case art.FigureFormatName:
+		return kind{label: "Figure", noun: "figure", icon: ui.IconFigure, open: "Open in Figure editor"}
 	case art.PaletteFormatName:
 		return kind{label: "Palette", noun: "palette", icon: ui.IconPalette, open: "Open in Palette Editor"}
 	case artplugin.TemplateFormatName:
@@ -216,7 +218,7 @@ func (s *State) layoutActions(docs frame.Docs, entry project.Entry, left, width,
 		s.down.Rect = image.Rect(left+half+buttonGap, top, left+width, top+ui.ButtonH)
 		_, inZone := s.zoneOf(docs, entry.ID)
 		s.open.Disabled, s.up.Disabled, s.down.Disabled = !inZone, !inZone, !inZone
-	case flow.FormatName, art.SpriteFormatName, art.PaletteFormatName,
+	case flow.FormatName, art.SpriteFormatName, art.FigureFormatName, art.PaletteFormatName,
 		artplugin.TemplateFormatName:
 		s.open.Rect = image.Rect(left, top, left+width, top+ui.ButtonH)
 	}

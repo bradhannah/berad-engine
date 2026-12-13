@@ -227,10 +227,11 @@ func (s *State) drawFacts(screen *ebiten.Image, docs frame.Docs, index *project.
 	}
 }
 
-// drawPerson draws an NPC as its sprite, or its icon when it shows none.
+// drawPerson draws an NPC as its sprite or its figure shows it, or its
+// icon when it has neither.
 func (s *State) drawPerson(screen *ebiten.Image, docs frame.Docs, npcID ids.ULID, box image.Rectangle) {
 	if person, loaded := s.npcOf(docs, npcID); loaded && !person.Sprite.IsZero() {
-		if picture, ok := s.spritePicture(docs, person.Sprite); ok {
+		if picture, ok := s.shownPicture(docs, person.Sprite); ok {
 			drawScaled(screen, picture, box)
 
 			return

@@ -108,7 +108,7 @@ func (s *State) columnsOf(docs frame.Docs, index *project.Index, place string) [
 		}
 	case sectionZones:
 		return s.zoneColumns(docs, index)
-	case sectionSprites:
+	case sectionSprites, sectionFigures:
 		return []rowColumn{s.spriteUsers(docs, index), changedColumn()}
 	case sectionPalettes, sectionTemplates:
 		return []rowColumn{changedColumn()}
@@ -149,7 +149,7 @@ func (s *State) zoneColumns(docs frame.Docs, index *project.Index) []rowColumn {
 	}
 }
 
-// spriteUsers says how many NPCs show a sprite.
+// spriteUsers says how many NPCs show a sprite, or a figure.
 func (s *State) spriteUsers(docs frame.Docs, index *project.Index) rowColumn {
 	users := map[ids.ULID]int{}
 	for _, entry := range index.OfFormat(npc.FormatName) {

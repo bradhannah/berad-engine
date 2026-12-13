@@ -13,7 +13,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/textedit"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
-	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/npc"
 	"github.com/bradhannah/berad-engine/engine/worldstate"
@@ -112,6 +111,7 @@ func (s *State) syncNPC(ctx *frame.Context) {
 		s.npc.notes.Field.SetSaved(found.Notes)
 		s.npc.open.Disabled = found.Behaviour.IsZero()
 		s.npc.openSprite.Disabled = found.Sprite.IsZero()
+		s.npc.openSprite.Label = s.openLabel(ctx.Docs, found.Sprite)
 	}
 }
 
@@ -176,28 +176,31 @@ func (s *State) updateNPC(input *ui.Input, ctx *frame.Context) {
 		s.chooseSprite(ctx)
 	case s.npc.openSprite.Update(input):
 		if loaded && !found.Sprite.IsZero() {
-			ctx.Requests.Open(spriteView, found.Sprite, false)
+			s.openShownBy(ctx, found.Sprite)
 		}
 	}
 }
 
-// chooseSprite asks which sprite the NPC shows.
+// chooseSprite asks what shows the NPC: a figure, a sprite or neither
+// (increment 86).
 func (s *State) chooseSprite(ctx *frame.Context) {
 	found, _ := s.npcOf(ctx.Docs, s.npc.npc)
-	s.choose(ctx, npcChoice{
-		title: "Which sprite does this NPC show?", list: spriteList, none: noSprite,
-		noneLabel: "No sprite", format: art.SpriteFormatName, icon: ui.IconSprite, kind: dialogSprite,
-	}, found.Sprite)
+	s.chooseShownBy(ctx, "What shows this NPC?", "No sprite: its token", dialogSprite, found.Sprite)
 }
 
-// setSprite saves the sprite chosen in the dialog.
+// setSprite saves the figure or sprite chosen in the dialog.
 func (s *State) setSprite(ctx *frame.Context, chosen string) {
 	sprite, err := ids.Parse(chosen)
 	if chosen == noSprite || err != nil {
 		sprite = ids.ULID{}
 	}
+	index := s.index(ctx.Docs)
+	said := index.Name(s.npc.npc, "The NPC") + " is shown as its token"
+	if !sprite.IsZero() {
+		said = index.Name(s.npc.npc, "The NPC") + " is shown by " + index.Name(sprite, "what was chosen")
+	}
 	s.command(ctx, s.npc.npc, npcplugin.SetSpriteEdit, "", npcplugin.SetSpriteArgs{Sprite: sprite},
-		func(protocol.Result, error) { ctx.Frame.Status("Sprite set") }, nil)
+		func(protocol.Result, error) { ctx.Frame.Status(said) }, nil)
 }
 
 // npcChoice is a dialog that chooses a document for the NPC: its title, the
@@ -348,11 +351,11 @@ func (s *State) drawNPC(screen *ebiten.Image, docs frame.Docs, left int) {
 	s.theme.DrawTextIn(screen, label, panel.behaviour, ink)
 	panel.choose.Draw(screen, s.theme)
 	panel.open.Draw(screen, s.theme)
-	s.theme.Heading(screen, "SPRITE", left, panel.spriteTop)
+	s.theme.Heading(screen, "SHOWN BY", left, panel.spriteTop)
 	ui.Box(screen, panel.sprite, ui.ColorField())
-	label, ink = "Its token", ui.ColorMuted()
+	label, ink = npcToken, ui.ColorMuted()
 	if found, loaded := s.npcOf(docs, npcID); loaded && !found.Sprite.IsZero() {
-		label, ink = s.index(docs).Name(found.Sprite, "Broken: its sprite was deleted"), ui.ColorInk()
+		label, ink = s.shownByLine(docs, found.Sprite, npcToken), ui.ColorInk()
 	}
 	s.theme.DrawTextIn(screen, label, panel.sprite, ink)
 	panel.chooseSprite.Draw(screen, s.theme)

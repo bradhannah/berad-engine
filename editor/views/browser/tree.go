@@ -35,7 +35,7 @@ const (
 func sectionNew(section string) string {
 	return map[string]string{
 		sectionZones: newZone, sectionWorkflows: newWorkflow, sectionNPCs: newNPC,
-		sectionAudio: newSound, sectionSprites: newSprite, sectionPalettes: newPalette,
+		sectionAudio: newSound, sectionSprites: newSprite, sectionFigures: newFigure, sectionPalettes: newPalette,
 		sectionTemplates: newTemplate, sectionDefinitions: newDefinitionPrefix + string(tiles.KindGround),
 	}[section]
 }
@@ -43,7 +43,7 @@ func sectionNew(section string) string {
 // newSection returns the section whose [+] creates an item, or "".
 func newSection(item string) string {
 	for _, section := range []string{
-		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionPalettes,
+		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionFigures, sectionPalettes,
 		sectionTemplates, sectionDefinitions,
 	} {
 		if sectionNew(section) == item {
@@ -59,15 +59,16 @@ func newSection(item string) string {
 func sectionFormat(section string) string {
 	return map[string]string{
 		sectionZones: zone.FormatName, sectionWorkflows: flow.FormatName, sectionNPCs: npc.FormatName,
-		sectionSprites: art.SpriteFormatName, sectionPalettes: art.PaletteFormatName,
-		sectionTemplates: artplugin.TemplateFormatName, sectionDefinitions: tiles.FormatName,
+		sectionSprites: art.SpriteFormatName, sectionFigures: art.FigureFormatName,
+		sectionPalettes: art.PaletteFormatName, sectionTemplates: artplugin.TemplateFormatName,
+		sectionDefinitions: tiles.FormatName,
 	}[section]
 }
 
 // formatSection returns the section listing a document type, or "".
 func formatSection(format string) string {
 	for _, section := range []string{
-		sectionZones, sectionWorkflows, sectionNPCs, sectionSprites, sectionPalettes, sectionTemplates,
+		sectionZones, sectionWorkflows, sectionNPCs, sectionSprites, sectionFigures, sectionPalettes, sectionTemplates,
 		sectionDefinitions,
 	} {
 		if sectionFormat(section) == format {
