@@ -797,6 +797,23 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   Shuffle gives every map a new arrangement, which painting never does.
   Changing between the three keeps the tiles. Pinning one cell's tile by
   hand is not built. See [increment 70](increments/0070-a-sprites-tiles.md).
+- **Agreed (2026-12-13):** **a character's facings.** Its author asked for
+  "a title sprite pattern similar to ground pieces - but for npc
+  directions, there will be four cardinal directions. We would describe the
+  direction they are FACING". A sprite set to Facings in the Pixel editor
+  holds four tiles, Facing south, west, north and east, and the player and
+  an NPC shown by it show the one for the way they last stepped, in a game,
+  in a Preview and on the Map. South is down the screen, towards whoever
+  plays, and is the way a character starts; a facing not drawn yet shows
+  Facing south. A sprite of one tile keeps it as Facing south and is given
+  the other three, empty. Facings are refused to a definition. That the
+  player turns as well as NPCs, the four names, what a diagonal step shows
+  and the rest were chosen while building, for its author to check. This
+  holds the four standing tiles in one sprite; the sprite for each facing
+  and action agreed on 2026-10-25, under
+  [objects and definitions](#objects-and-definitions), with walking and a
+  game's own number of facings, is not built. See
+  [increment 85](increments/0085-a-characters-facings.md).
 
 ### Animation
 
@@ -889,6 +906,17 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   their own, edited in a **Template editor** tab; the Pixel editor chooses a
   sprite's template, and New ▾ makes a sprite already drawn to one
   ([increment 16](increments/0016-templates.md)).
+- **Agreed (2026-12-13):** **the tile in hand is copied, pasted and
+  flipped.** Its author asked: "I will want to be able to easily select one
+  of those images, copy it and paste it, then flip it horiz or vertical".
+  Copy puts the tile in hand on the clipboard; Paste paints what was copied
+  over the tile in hand, in this sprite or another; Flip horizontal turns
+  it over left to right and Flip vertical top to bottom. Each of Paste and
+  a flip is one step of undo, and leaves out, and counts, the pixels the
+  sprite's template does not allow. A tile of another size is refused. The
+  buttons, under the tools in the left panel, and the keys, Cmd+C, Cmd+V, H
+  and V, were chosen while building, for its author to check. See
+  [increment 85](increments/0085-a-characters-facings.md).
 - **Candidate:** a folder names the template its new sprites are drawn to,
   once folders can carry settings; and families of pieces, such as a wall
   family made into a folder of its pieces, each with a template made from
