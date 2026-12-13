@@ -78,13 +78,28 @@ func (a *Art) draw(source gameload.Source, tileID ids.ULID, tileSize int) bool {
 }
 
 // Image returns the art that shows a key, if a sprite does: its first
-// tile, which is what a character shows.
+// tile, which is what a character shows when nothing says which way it
+// faces.
 func (a *Art) Image(key string) (*ebiten.Image, bool) {
 	sprite, ok := a.shown[key]
 	if !ok {
 		return nil, false
 	}
 	picture, drawn := a.drawn[sprite.Tile]
+
+	return picture, drawn
+}
+
+// Facing returns the art that shows a key for a character facing a way, a
+// step of one cell: the tile of that facing when its sprite is arranged as
+// facings, or the first while that one is empty; for any other sprite its
+// first tile, as Image does (increment 85).
+func (a *Art) Facing(key string, faces image.Point) (*ebiten.Image, bool) {
+	sprite, ok := a.shown[key]
+	if !ok {
+		return nil, false
+	}
+	picture, drawn := a.drawn[sprite.FacingTile(art.FacingOf(faces), a.empty)]
 
 	return picture, drawn
 }

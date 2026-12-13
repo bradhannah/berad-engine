@@ -117,6 +117,9 @@ type NPC struct {
 	Cell, To image.Point
 	Progress int
 	Facing   image.Point
+	// Faces is which of the four ways it faces, a step of one cell up,
+	// down, left or right, as play.Turn turns it (increment 85).
+	Faces image.Point
 	// Node is the node it is on and Container the container it is in, zero
 	// at the top level.
 	Node      ids.ULID
@@ -225,7 +228,7 @@ func Start(placement tilefloor.Placement, floor ids.ULID, seed uint64) *NPC {
 
 	return &NPC{
 		Placement: placement.ID, NPC: placement.NPC, Floor: floor, Loop: ids.ULID{}, Cell: cell, To: cell, Progress: 0,
-		Facing: image.Pt(0, 1), Node: ids.ULID{}, Container: ids.ULID{},
+		Facing: image.Pt(0, 1), Faces: image.Pt(0, 1), Node: ids.ULID{}, Container: ids.ULID{},
 		Last:    Change{From: ids.ULID{}, Output: "", To: ids.ULID{}, Tick: 0, Status: "", Lane: "", Why: ""},
 		Changes: 0, Taken: nil, Sounds: nil, Lines: nil, Status: "", work: idle(), jumps: 0, locals: nil, calls: nil,
 		module: ids.ULID{}, speech: show.Speech{}, lanes: nil, Sent: nil, heard: nil, handling: nil,
@@ -663,7 +666,7 @@ func deltaOf(direction string) image.Point {
 // step starts a step of one cell when it can be taken, and reports whether
 // it did.
 func (n *NPC) step(zone play.Zone, delta image.Point) bool {
-	n.Facing = delta
+	n.Facing, n.Faces = delta, play.Turn(n.Faces, delta)
 	can := false
 	zone.Floor(n.Floor, func(floor *tilefloor.Floor) { can = play.CanStep(floor, n.Cell, delta) })
 	if can {

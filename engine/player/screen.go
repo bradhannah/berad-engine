@@ -315,10 +315,12 @@ func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, fill col
 }
 
 // figure is a character or the player, drawn in order of the row it stands
-// on, so whoever is lower on the screen is drawn in front.
+// on, so whoever is lower on the screen is drawn in front. faces is which
+// of the four ways it faces, a step of one cell.
 type figure struct {
 	key    string
 	x, y   float64
+	faces  image.Point
 	player bool
 }
 
@@ -347,11 +349,12 @@ func (s *Screen) spriteOf(played *game.Game, npcID ids.ULID) string {
 func (s *Screen) drawCharacters(played *game.Game, view game.View) {
 	player := played.Player()
 	playerX, playerY := player.At()
-	figures := []figure{{key: art.Player, x: playerX, y: playerY, player: true}}
+	figures := []figure{{key: art.Player, x: playerX, y: playerY, faces: player.Faces, player: true}}
 	for _, character := range played.Characters() {
 		if character.Floor == view.Floor {
 			figures = append(figures, figure{
-				key: s.spriteOf(played, character.NPC), x: character.X, y: character.Y, player: false,
+				key: s.spriteOf(played, character.NPC), x: character.X, y: character.Y, faces: character.Faces,
+				player: false,
 			})
 		}
 	}
@@ -367,7 +370,7 @@ func (s *Screen) drawCharacters(played *game.Game, view game.View) {
 	})
 	for _, each := range figures {
 		corner := s.CellAt(view, each.x, each.y)
-		if picture, shown := s.art.Image(each.key); shown {
+		if picture, shown := s.art.Facing(each.key, each.faces); shown {
 			drawArt(s.canvas, picture, corner)
 
 			continue

@@ -124,9 +124,15 @@ func TestMoveThenWait(t *testing.T) {
 		node(t, 3, flow.KindWait, map[string]any{"duration": waitFor(4, flow.UnitSeconds, flow.ClockGame)}),
 	}, link(1, flow.OutputNext, 2), link(2, flow.OutputNext, 3))
 	r := newRunner(t, workflow, image.Pt(0, 6), eight, clock.Real)
+	if r.npc.Faces != image.Pt(0, 1) {
+		t.Fatalf("an NPC starts facing %v, want down the screen", r.npc.Faces)
+	}
 	r.run(1)
 	if r.npc.Node != id(2) || r.npc.Activity(workflow) != "Move right, 1 of 2 tiles" {
 		t.Fatalf("moving: %v %q", r.npc.Node, r.npc.Activity(workflow))
+	}
+	if r.npc.Faces != image.Pt(1, 0) {
+		t.Fatalf("an NPC moving right faces %v, want right (increment 85)", r.npc.Faces)
 	}
 	r.run(2 * play.StepTicks)
 	if r.npc.Cell != image.Pt(2, 6) || r.npc.Node != id(3) {

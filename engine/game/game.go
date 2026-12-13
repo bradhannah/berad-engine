@@ -96,12 +96,13 @@ type Game struct {
 }
 
 // Character is an NPC as the game shows it: which NPC, the floor it is on,
-// where it is in cells, between two cells during a step, and the line it
-// is saying, if any.
+// where it is in cells, between two cells during a step, which of the four
+// ways it faces, a step of one cell, and the line it is saying, if any.
 type Character struct {
 	NPC      ids.ULID
 	Floor    ids.ULID
 	X, Y     float64
+	Faces    image.Point
 	Line     show.Line
 	Speaking bool
 }
@@ -379,7 +380,8 @@ func (g *Game) Characters() []Character {
 		x, y := character.At()
 		line, speaking := character.Saying()
 		characters = append(characters, Character{
-			NPC: character.NPC, Floor: character.Floor, X: x, Y: y, Line: line, Speaking: speaking,
+			NPC: character.NPC, Floor: character.Floor, X: x, Y: y, Faces: character.Faces, Line: line,
+			Speaking: speaking,
 		})
 	}
 

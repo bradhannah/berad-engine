@@ -138,6 +138,42 @@ type Player struct {
 	Progress int
 	// Facing is the direction of the latest step or attempt, one cell.
 	Facing image.Point
+	// Faces is which of the four ways the player faces, a step of one cell
+	// up, down, left or right: Facing turned by Turn, so a diagonal step
+	// still faces one of the four (increment 85).
+	Faces image.Point
+}
+
+// Turn returns which of the four ways a character faces after a step or an
+// attempt at one, given the way it faced before: a step of one cell up,
+// down, left or right (increment 85). A step up, down, left or right faces
+// that way. A diagonal step keeps the way it faced when that is one of the
+// step's two, so a character weaving does not flip, and otherwise faces
+// left or right, the way it goes across. No step leaves it as it was.
+func Turn(faces, step image.Point) image.Point {
+	across, down := image.Pt(sign(step.X), 0), image.Pt(0, sign(step.Y))
+	switch {
+	case step.X == 0 && step.Y == 0:
+		return faces
+	case step.Y == 0:
+		return across
+	case step.X == 0 || faces == down:
+		return down
+	}
+
+	return across
+}
+
+// sign is -1, 0 or 1, as a number is below, at or above zero.
+func sign(value int) int {
+	switch {
+	case value < 0:
+		return -1
+	case value > 0:
+		return 1
+	}
+
+	return 0
 }
 
 // Moving reports whether a step is under way, so no other can start yet.
@@ -185,7 +221,7 @@ type Run struct {
 func Start(floor ids.ULID, cell image.Point) *Run {
 	return &Run{
 		tick:   0,
-		player: standing(floor, cell, image.Pt(0, 1)),
+		player: standing(floor, cell, image.Pt(0, 1), image.Pt(0, 1)),
 	}
 }
 
@@ -201,14 +237,14 @@ func CanStand(zone Zone, floor ids.ULID, cell image.Point) bool {
 // they were, wherever they were and whatever step was under way. The run
 // goes on from there: its ticks count on.
 func (r *Run) Place(floor ids.ULID, cell image.Point) {
-	r.player = standing(floor, cell, r.player.Facing)
+	r.player = standing(floor, cell, r.player.Facing, r.player.Faces)
 }
 
-// standing is a player standing still on a cell.
-func standing(floor ids.ULID, cell, facing image.Point) Player {
+// standing is a player standing still on a cell, facing as given.
+func standing(floor ids.ULID, cell, facing, faces image.Point) Player {
 	return Player{
 		Floor: floor, Cell: cell, From: cell, SlideX: float64(cell.X), SlideY: float64(cell.Y), Progress: 0,
-		Facing: facing,
+		Facing: facing, Faces: faces,
 	}
 }
 
@@ -256,7 +292,7 @@ func (r *Run) walk(floor *tilefloor.Floor, input Input) int {
 
 			return 0
 		}
-		r.player = standing(r.player.Floor, r.player.Cell, r.player.Facing)
+		r.player = standing(r.player.Floor, r.player.Cell, r.player.Facing, r.player.Faces)
 	}
 	climb, _ := r.begin(floor, (input.Held | input.Pressed).Delta())
 
@@ -270,7 +306,7 @@ func (r *Run) begin(floor *tilefloor.Floor, delta image.Point) (int, bool) {
 	if delta == image.Pt(0, 0) {
 		return 0, false
 	}
-	r.player.Facing = delta
+	r.player.Facing, r.player.Faces = delta, Turn(r.player.Faces, delta)
 	if !CanStep(floor, r.player.Cell, delta) {
 		return 0, false
 	}
@@ -294,7 +330,7 @@ func (r *Run) join(floor *tilefloor.Floor, input Input) (int, bool) {
 	if (step.X == 0 || step.X == wanted.X) && (step.Y == 0 || step.Y == wanted.Y) &&
 		CanStep(floor, r.player.From, wanted) {
 		r.player.Cell = r.player.From.Add(wanted)
-		r.player.Facing = wanted
+		r.player.Facing, r.player.Faces = wanted, Turn(r.player.Faces, wanted)
 		r.player.Progress++
 
 		return climbAt(floor, r.player.Cell), true

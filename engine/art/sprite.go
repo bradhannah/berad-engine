@@ -23,13 +23,15 @@ type Arrangement string
 // are a wall's: a cell shows the piece for what the wall joins there
 // (increment 73). Ground pieces are a ground's: a cell shows the piece for
 // which of its eight neighbours hold the same ground, so the ground has an
-// edge (increment 77).
+// edge (increment 77). Facings are a character's: it shows the tile for the
+// way it faces, and a cell of a map has no say (increment 85).
 const (
 	ArrangeOne          Arrangement = ""
 	ArrangePattern      Arrangement = "pattern"
 	ArrangeRandom       Arrangement = "random"
 	ArrangePieces       Arrangement = "pieces"
 	ArrangeGroundPieces Arrangement = "ground-pieces"
+	ArrangeFacings      Arrangement = "facings"
 )
 
 // Limits on a sprite's tiles: a pattern is at most MaxPattern tiles across
@@ -50,8 +52,9 @@ const (
 // in rows; for random, Weights has a number for each tile, how often it is
 // picked beside the others, and Shuffle numbers the arrangement, so another
 // number moves every pick; for pieces, Pieces says what each tile after
-// the first joins, the first being the piece that joins nothing. Changing
-// how they are arranged keeps the tiles.
+// the first joins, the first being the piece that joins nothing; for
+// facings, the four tiles are a character facing south, west, north and
+// east, in that order. Changing how they are arranged keeps the tiles.
 //
 // Template names the template the sprite is drawn to in the editor, if any:
 // rules about where it may be painted and guides to draw to (increment 16).
@@ -112,7 +115,7 @@ func (s Sprite) IndexAt(col, row int) int {
 		return wrap(row, s.Down())*s.Across + wrap(col, s.Across)
 	case ArrangeRandom:
 		return s.pick(col, row)
-	case ArrangeOne, ArrangePieces, ArrangeGroundPieces:
+	case ArrangeOne, ArrangePieces, ArrangeGroundPieces, ArrangeFacings:
 	}
 
 	return 0
@@ -196,8 +199,8 @@ func (s Sprite) Validate() error {
 	return s.validateArranged(count)
 }
 
-// validateArranged reports tiles that do not fit one tile, a pattern or
-// tiles picked at random.
+// validateArranged reports tiles that do not fit one tile, a pattern,
+// tiles picked at random or a character's four facings.
 func (s Sprite) validateArranged(count int) error {
 	switch s.Arrange {
 	case ArrangeOne:
@@ -216,6 +219,12 @@ func (s Sprite) validateArranged(count int) error {
 			if weight < 1 || weight > MaxWeight {
 				return fmt.Errorf("%w: a weight of %d", ErrData, weight)
 			}
+		}
+
+		return nil
+	case ArrangeFacings:
+		if count != FacingCount {
+			return fmt.Errorf("%w: %d tiles are not a character's %d facings", ErrData, count, FacingCount)
 		}
 
 		return nil
