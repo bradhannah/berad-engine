@@ -33,28 +33,16 @@ const (
 )
 
 // facingName names a facing as its card does.
-func facingName(facing art.Facing) string {
-	switch facing {
-	case art.FacingWest:
-		return "Facing west"
-	case art.FacingNorth:
-		return "Facing north"
-	case art.FacingEast:
-		return "Facing east"
-	case art.FacingSouth:
-	}
-
-	return "Facing south"
-}
+func facingName(facing art.Facing) string { return "Facing " + facing.String() }
 
 // facingToDraw says what goes in each of the four.
 func facingToDraw(facing art.Facing) string {
-	const until = " Until it is drawn, a character facing this way shows Facing south."
+	const until = " Until drawn, it shows Facing south."
 	switch facing {
 	case art.FacingWest:
 		return "Looking left." + until
 	case art.FacingNorth:
-		return "Looking up the screen, its back to whoever plays." + until
+		return "Looking up the screen, back turned." + until
 	case art.FacingEast:
 		return "Looking right." + until
 	case art.FacingSouth:
@@ -89,10 +77,23 @@ func (s *State) layoutFacings(lines *flow) {
 	}
 	lines.newline()
 	lines.y, lines.right = max(lines.y, strip.field.Max.Y+ui.Gap), full
-	facing := s.facingInHand()
-	strip.label(facingName(facing)+" · "+facingToDraw(facing), lines.next(lines.right-lines.x, ui.ButtonH))
-	lines.tall = ui.ButtonH
+	// The sentence wraps where the column is narrow, and the strip keeps
+	// room for the longest of the four, so that pressing a card never
+	// moves the canvas.
+	width, rows := lines.right-lines.left, 1
+	for _, facing := range art.TheFacings() {
+		rows = max(rows, len(s.theme.Wrap(facingLine(facing), width)))
+	}
+	for index, line := range s.theme.Wrap(facingLine(s.facingInHand()), width) {
+		top := lines.y + index*ui.LineHeight
+		strip.label(line, image.Rect(lines.left, top, lines.right, top+ui.LineHeight))
+	}
+	lines.tall = max(ui.ButtonH, rows*ui.LineHeight)
 }
+
+// facingLine is the sentence under the four for one of them: its name and
+// what goes in it.
+func facingLine(facing art.Facing) string { return facingName(facing) + " · " + facingToDraw(facing) }
 
 // asFacings plans a sprite becoming a character's facings, or says why it
 // cannot: from one tile, which becomes Facing south, with the other three

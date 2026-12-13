@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/play"
@@ -44,7 +45,10 @@ func (h *Hands) Step(played *game.Game, held play.Direction, closeBox bool) game
 //   - "ground:C,R:<id>" when the game's floor has that ground there;
 //   - "box:<text>" while the game shows that message box;
 //   - "dark" while a portal that fades has the screen black, "light" while
-//     nothing is faded, and "leaving" while the player waits on a portal.
+//     nothing is faded, and "leaving" while the player waits on a portal;
+//   - "faces:<way>:<number>" when the player faces that way, "south",
+//     "west", "north" or "east", and the screen shows for it that tile of
+//     its sprite, counted from one (increment 85).
 func State(state string, played *game.Game, screen *Screen, sound *Sound, floors []ids.ULID) (bool, bool) {
 	kind, value, _ := strings.Cut(state, ":")
 	switch kind {
@@ -70,6 +74,8 @@ func State(state string, played *game.Game, screen *Screen, sound *Sound, floors
 		_, leaving := played.Leaving()
 
 		return leaving, true
+	case "faces":
+		return screen.Art().Faces(art.Player, played.Player().Faces) == value, true
 	}
 
 	return false, false

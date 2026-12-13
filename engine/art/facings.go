@@ -54,6 +54,21 @@ func (f Facing) Step() image.Point {
 	return image.Pt(0, 1)
 }
 
+// String names the way a facing looks: "south", "west", "north" or "east".
+func (f Facing) String() string {
+	switch f {
+	case FacingWest:
+		return "west"
+	case FacingNorth:
+		return "north"
+	case FacingEast:
+		return "east"
+	case FacingSouth:
+	}
+
+	return "south"
+}
+
 // FacingOf returns the facing that looks along a step of one cell up, down,
 // left or right. Any other step, none or a diagonal, is read as south, the
 // way a character starts: whoever moves a character says which of the four

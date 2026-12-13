@@ -111,9 +111,6 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 // (increment 85).
 func (s *State) hasNPCFacing(state string, docs frame.Docs) bool {
 	name, want, _ := strings.Cut(state, "=")
-	ways := map[art.Facing]string{
-		art.FacingSouth: "south", art.FacingWest: "west", art.FacingNorth: "north", art.FacingEast: "east",
-	}
 	for _, npcID := range s.placedNPCs(docs) {
 		sprite, shown := s.sprites.shown[npcKey(npcID)]
 		if s.names.Name(npcID, "") != name || !shown {
@@ -127,7 +124,7 @@ func (s *State) hasNPCFacing(state string, docs frame.Docs) bool {
 		}
 		tile := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, s.sprites.blank))
 
-		return want == ways[facing]+":"+strconv.Itoa(tile+1)
+		return want == facing.String()+":"+strconv.Itoa(tile+1)
 	}
 
 	return false

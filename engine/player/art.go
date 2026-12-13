@@ -3,6 +3,8 @@ package player
 import (
 	"image"
 	"math"
+	"slices"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -102,6 +104,21 @@ func (a *Art) Facing(key string, faces image.Point) (*ebiten.Image, bool) {
 	picture, drawn := a.drawn[sprite.FacingTile(art.FacingOf(faces), a.empty)]
 
 	return picture, drawn
+}
+
+// Faces says, for a key and the way a character faces, a step of one cell,
+// the facing and which of its sprite's tiles shows for it, counted from
+// one, as "east:4": what a scripted walk waits on. It is empty when no
+// sprite shows the key.
+func (a *Art) Faces(key string, faces image.Point) string {
+	sprite, ok := a.shown[key]
+	if !ok {
+		return ""
+	}
+	facing := art.FacingOf(faces)
+	number := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, a.empty)) + 1
+
+	return facing.String() + ":" + strconv.Itoa(number)
 }
 
 // ImageAt returns the art that shows a key on the cell of a map at a column
