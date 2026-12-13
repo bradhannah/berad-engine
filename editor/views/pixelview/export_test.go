@@ -50,6 +50,13 @@ var (
 	Regular     = regular
 )
 
+// SlotTip is the tip of the slot of the figure's board under a point.
+func (s *State) SlotTip(docs frame.Docs, at image.Point) string {
+	said, _ := s.slotTip(docs, at)
+
+	return said
+}
+
 // UsedBy is what the panel lists under Used by.
 func (s *State) UsedBy(docs frame.Docs) []string { return s.usedByLines(docs) }
 

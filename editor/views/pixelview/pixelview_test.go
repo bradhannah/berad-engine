@@ -222,9 +222,9 @@ func (f *fixture) applyAll() {
 	}
 }
 
-// lifecycle makes or deletes a tile as the orchestrator would for an edit to
-// the project index: a new tile gets an ID, is held and is listed, and its
-// ID is the answer; a deleted one is forgotten.
+// lifecycle makes or deletes a tile or a sprite as the orchestrator would
+// for an edit to the project index: a new one gets an ID, is held and is
+// listed, and its ID is the answer; a deleted one is forgotten.
 func (f *fixture) lifecycle(command frametest.Command) {
 	f.t.Helper()
 	var args project.DocumentArgs
@@ -242,11 +242,7 @@ func (f *fixture) lifecycle(command frametest.Command) {
 	})
 	if command.Command.Edit == project.CreateEdit {
 		made, _ = f.newID()
-		tile, err := art.DecodeTile(args.Data)
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		f.docs.Put(made, args.Name, &artplugin.TileDocument{Tile: tile})
+		f.docs.Put(made, args.Name, f.newModel(args))
 		entries = append(entries, project.Entry{ID: made, Name: args.Name, Format: args.Format})
 	} else {
 		f.docs.Remove(made)
@@ -258,6 +254,26 @@ func (f *fixture) lifecycle(command frametest.Command) {
 	f.docs.Touch(project.IndexID())
 	f.state.Changed(client.Update{Event: &protocol.Event{Document: project.IndexID()}}, f.ctx)
 	command.Succeed(made)
+}
+
+// newModel is what an edit to the project index makes: a tile, or a
+// sprite.
+func (f *fixture) newModel(args project.DocumentArgs) model.Document {
+	f.t.Helper()
+	if args.Format == art.SpriteFormatName {
+		sprite, err := art.DecodeSprite(args.Data)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+
+		return &artplugin.SpriteDocument{Sprite: sprite}
+	}
+	tile, err := art.DecodeTile(args.Data)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+
+	return &artplugin.TileDocument{Tile: tile}
 }
 
 // settle applies what has been sent and runs a frame, so the window is laid

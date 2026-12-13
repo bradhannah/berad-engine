@@ -9,6 +9,7 @@ import (
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
+	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
@@ -124,7 +125,7 @@ func (s *State) layoutStage(docs frame.Docs) {
 
 		return
 	}
-	tile := tileSize(docs)
+	tile := figureart.TileSize(docs)
 	room := within.Inset(stagePad)
 	room.Min.Y += tagRoom
 	zoom := min(stageZoomMost, room.Dy()/(stageRows*tile))
@@ -168,13 +169,13 @@ func (s *State) drawStage(screen *ebiten.Image, _ frame.Docs, figure art.Figure)
 	corner := area.Min.Add(image.Pt(int(math.Round(across*float64(cell))), int(math.Round(down*float64(cell)))))
 	box := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(cell, cell))}
 	slot := s.stage.slot()
-	shown, shows := figure.Shows(slot, s.art.undrawn)
+	shown, shows := figure.Shows(slot, s.art.Undrawn)
 	said := artplugin.SlotLabel(slot)
-	switch picture, held := s.art.picture(shown.Sprite); {
+	switch picture, held := s.art.Picture(shown.Sprite); {
 	case shows && held:
-		drawPicture(screen, picture, box, shown.Flipped, false)
+		figureart.DrawPicture(screen, picture, box, shown.Flipped, false)
 		if !shown.Own(slot) {
-			said += " · showing " + borrowedWhole(shown)
+			said += " · showing " + figureart.BorrowedWhole(shown)
 		}
 	default:
 		centre := ui.Center(box)

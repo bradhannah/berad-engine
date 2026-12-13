@@ -99,6 +99,9 @@ type State struct {
 	spot         image.Point
 	shots        map[ids.ULID]*tileart.Picture
 	strip        tileStrip
+	// sits is the board of the figure the sprite sits in, on the strip
+	// (increment 87).
+	sits figureBoard
 	// tileSubs is the tiles subscribed to as the sprite's. One the sprite no
 	// longer holds is forgotten, so that a tile deleted and then made again,
 	// as undo and redo do, is subscribed to afresh: the orchestrator drops a
@@ -159,7 +162,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		shape:  noShape(), filled: map[Tool]bool{},
 		current: 0, sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, spot: image.Pt(0, 0),
 		shots: map[ids.ULID]*tileart.Picture{},
-		strip: newTileStrip(), tileSubs: map[ids.ULID]bool{},
+		strip: newTileStrip(), sits: newFigureBoard(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
@@ -239,8 +242,9 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 }
 
 // syncSubscriptions subscribes to the sprite's tiles and its template, every
-// palette of the project and every palette a tile is painted from, and the
-// zones and their floors.
+// palette of the project and every palette a tile is painted from, the
+// zones and their floors, and the figures, with what the one the sprite
+// sits in shows.
 func (s *State) syncSubscriptions(ctx *frame.Context) {
 	sprite, _ := s.spriteNow(ctx.Docs)
 	for tileID := range s.tileSubs {
@@ -278,6 +282,7 @@ func (s *State) syncSubscriptions(ctx *frame.Context) {
 	for _, document := range zonesAndFloors(ctx.Docs) {
 		s.subscribe(document, ctx)
 	}
+	s.syncFigures(ctx)
 }
 
 // spriteNow returns the sprite, once it is loaded.
@@ -459,11 +464,17 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 
 		return
 	}
+	if s.sits.menu.IsOpen() {
+		s.updateFigureMenu(input, ctx)
+
+		return
+	}
 	s.keys(input, ctx)
 	frame.CommonKeys(input, ctx)
 	s.updateLeft(input, ctx)
 	s.updateToolbar(input, ctx)
 	s.updateStrip(input, ctx)
+	s.updateFigure(input, ctx)
 	s.marks.Update(input)
 	if s.clearThem.Update(input) {
 		s.clearNotAllowed(ctx)
@@ -527,12 +538,14 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	screen.Fill(ui.ColorPage())
 	s.drawCanvas(screen, docs)
 	s.drawStrip(screen, docs)
+	s.drawFigure(screen)
 	s.drawLeft(screen)
 	s.drawToolbar(screen)
 	s.drawReadout(screen, docs)
 	s.drawPanel(screen, docs)
 	s.drawTip(screen, docs, s.cursor)
 	s.templateMenu.Draw(screen, s.theme)
+	s.sits.menu.Draw(screen, s.theme)
 }
 
 // layout places everything for the window's size: the left panel, the

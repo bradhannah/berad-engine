@@ -22,6 +22,10 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	s.layout(docs)
 	kind, value, _ := strings.Cut(name, ":")
 	if kind == "menu" {
+		if s.sits.menu.IsOpen() {
+			return s.sits.menu.Locate(value)
+		}
+
 		return s.templateMenu.Locate(value)
 	}
 	switch kind {
@@ -31,6 +35,8 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 		return s.strip.locateCard(value)
 	case pieceState:
 		return s.strip.locatePiece(value)
+	case "figure-slot":
+		return s.locateSlot(value)
 	case "pixel":
 		pixel, ok := parsePixel(value)
 		size, loaded := s.tileSize(docs)
@@ -100,6 +106,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.templateChoice, s.clearThem, s.outline, s.solid,
 	}, s.strip.buttons()...)
 	buttons = append(buttons, s.whole.buttons()...)
+	buttons = append(buttons, s.sits.which, s.sits.show)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
@@ -122,7 +129,8 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 // for none), "template:<name>" once it is drawn to that template
 // ("template:" for none), and "painted:<discouraged>,<not allowed>" once
 // that many pixels are painted where its template discourages them and
-// does not allow them.
+// does not allow them. What it answers about the figure the sprite sits
+// in is on figureState.
 func (s *State) hasState(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	switch kind {
@@ -147,6 +155,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return s.hasPixel(value, docs)
 	case "shows":
 		return s.shows(docs, value)
+	case "figure", "sits", "slot":
+		return s.figureState(kind, value, docs)
 	case "template":
 		return s.templateName(docs) == value
 	case "painted":

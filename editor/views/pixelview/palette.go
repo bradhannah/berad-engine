@@ -158,7 +158,7 @@ func (s *State) layoutPanel(docs frame.Docs) {
 	inspector := frame.Inspector(s.size)
 	left, width := inspector.Min.X+ui.Inset, inspector.Dx()-ui.Half*ui.Inset
 	s.panel = newPanelLayout()
-	s.layoutUsedBy(docs, inspector.Max.Y-ui.Inset)
+	s.layoutUsedBy(docs, left, inspector.Max.Y-ui.Inset)
 	s.layoutTemplateChoice(docs, left, width, s.panel.showsTop-ui.Inset)
 	editTop := s.panel.templateTop - ui.Inset - ui.ButtonH
 	s.edit.Rect = image.Rect(left, editTop, left+editWidth, editTop+ui.ButtonH)
@@ -409,6 +409,11 @@ func (s *State) drawSwatch(screen *ebiten.Image, colors art.Palettes, offered sw
 // drawTip names the swatch under the cursor, with its label and value, in a
 // tip beside it.
 func (s *State) drawTip(screen *ebiten.Image, docs frame.Docs, cursor image.Point) {
+	if text, over := s.slotTip(docs, cursor); over {
+		s.tip(screen, text, cursor)
+
+		return
+	}
 	if !cursor.In(s.panel.area) {
 		return
 	}
@@ -425,14 +430,22 @@ func (s *State) drawTip(screen *ebiten.Image, docs frame.Docs, cursor image.Poin
 				text += " · " + shade.Color.String()
 			}
 		}
-		width := s.theme.TextWidth(text) + ui.Half*tipPad
-		corner := image.Pt(min(cursor.X+tipOffset, s.size.X-width-ui.Gap), cursor.Y+tipOffset)
-		tip := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(width, ui.LineHeight+tipPad))}
-		ui.FillRound(screen, tip, ui.Radius, ui.ColorInk())
-		s.theme.DrawText(screen, text, tip.Min.X+tipPad, tip.Min.Y+tipPad/ui.Half, ui.ColorReverse())
+		s.tip(screen, text, cursor)
 
 		return
 	}
+}
+
+// tip draws a line of words by the cursor, kept inside the window.
+func (s *State) tip(screen *ebiten.Image, text string, cursor image.Point) {
+	width := s.theme.TextWidth(text) + ui.Half*tipPad
+	corner := image.Pt(max(ui.Gap, min(cursor.X+tipOffset, s.size.X-width-ui.Gap)), cursor.Y+tipOffset)
+	if below := frame.AboveStatus(s.size).Max.Y; corner.Y+ui.LineHeight+tipPad > below {
+		corner.Y = cursor.Y - tipOffset - ui.LineHeight - tipPad
+	}
+	tip := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(width, ui.LineHeight+tipPad))}
+	ui.FillRound(screen, tip, ui.Radius, ui.ColorInk())
+	s.theme.DrawText(screen, text, tip.Min.X+tipPad, tip.Min.Y+tipPad/ui.Half, ui.ColorReverse())
 }
 
 // colors resolves colours from every palette the window holds.

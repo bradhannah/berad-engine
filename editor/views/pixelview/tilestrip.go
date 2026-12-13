@@ -190,10 +190,13 @@ func (f *flow) newline() {
 }
 
 // layoutStrip places the strip's controls for the sprite as it is, along
-// the foot of the canvas's column, and works out how high the strip is.
+// the foot of the canvas's column, with the board of the figure the sprite
+// sits in, and works out how high the strip is.
 func (s *State) layoutStrip(docs frame.Docs) {
 	strip := &s.strip
 	strip.clear()
+	s.sits.clear()
+	s.readFigure(docs)
 	sprite, ok := s.spriteNow(docs)
 	content := frame.Content(s.size)
 	if !ok {
@@ -204,6 +207,33 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	s.notePast(docs, sprite)
 	lines := flow{left: s.panelWidth() + ui.Inset, right: content.Max.X - ui.Inset, x: 0, y: stripPad, tall: 0}
 	lines.x = lines.left
+	edge := lines.right
+	beside := s.figureBeside(lines.right - lines.left)
+	if beside {
+		lines.right -= s.sits.size().X + ui.Inset
+	}
+	s.layoutModes(&lines, sprite)
+	switch sprite.Arrange {
+	case art.ArrangeGroundPieces:
+		s.layoutGroundPieces(&lines, sprite)
+	case art.ArrangePieces:
+		s.layoutPieces(&lines, sprite)
+	case art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom:
+		s.layoutCards(&lines, sprite)
+		s.layoutField(&lines, sprite)
+	}
+	strip.height = s.layoutFigure(&lines, beside, edge) + stripPad
+	top := content.Max.Y - readoutSpace - strip.height
+	strip.area = image.Rect(s.panelWidth(), top, content.Max.X, top+strip.height)
+	strip.shift(top)
+	s.sits.shift(image.Pt(0, top))
+}
+
+// layoutModes places the strip's heading and its first line: the buttons
+// that say how a cell chooses among the tiles, and what the arrangement in
+// hand adds to them.
+func (s *State) layoutModes(lines *flow, sprite art.Sprite) {
+	strip := &s.strip
 	strip.heading = image.Pt(lines.left, lines.y)
 	lines.y += ui.LineHeight
 	for index, button := range strip.modes {
@@ -214,26 +244,13 @@ func (s *State) layoutStrip(docs frame.Docs) {
 	lines.x += ui.Inset
 	switch sprite.Arrange {
 	case art.ArrangePattern:
-		s.layoutPatternSize(&lines, sprite)
+		s.layoutPatternSize(lines, sprite)
 	case art.ArrangeRandom:
 		strip.shuffle.Rect = lines.next(shuffleW, ui.ButtonH)
 		strip.label("Arrangement "+strconv.Itoa(sprite.Shuffle), lines.next(numberWidth, ui.ButtonH))
 	case art.ArrangeOne, art.ArrangePieces, art.ArrangeGroundPieces:
 	}
 	lines.newline()
-	switch sprite.Arrange {
-	case art.ArrangeGroundPieces:
-		s.layoutGroundPieces(&lines, sprite)
-	case art.ArrangePieces:
-		s.layoutPieces(&lines, sprite)
-	case art.ArrangeOne, art.ArrangePattern, art.ArrangeRandom:
-		s.layoutCards(&lines, sprite)
-		s.layoutField(&lines, sprite)
-	}
-	strip.height = lines.y + lines.tall + stripPad
-	top := content.Max.Y - readoutSpace - strip.height
-	strip.area = image.Rect(s.panelWidth(), top, content.Max.X, top+strip.height)
-	strip.shift(top)
 }
 
 // label adds a line of words, centred down a control's height.

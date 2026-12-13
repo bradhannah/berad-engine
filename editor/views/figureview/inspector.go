@@ -9,6 +9,7 @@ import (
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
+	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 )
@@ -120,12 +121,12 @@ func (s *State) layoutInspector(docs frame.Docs, figure art.Figure) {
 		theme: s.theme, lines: s.panel.lines[:0], left: area.Min.X + ui.Inset, width: area.Dx() - ui.Half*ui.Inset,
 		top: ui.Inset,
 	}
-	held := s.art.holdingOf(figure, s.slot)
+	held := s.art.HoldingOf(figure, s.slot)
 	write.line("SLOT IN HAND", styleHeading)
 	write.line(artplugin.SlotLabel(s.slot), styleTitle)
 	write.top += sectionGap
 	s.newHere.Rect, s.open.Rect = ui.Zero(), ui.Zero()
-	if held.sprite.IsZero() {
+	if held.Sprite.IsZero() {
 		s.layoutEmpty(&write, docs, held)
 	} else {
 		s.layoutHolding(&write, docs, held)
@@ -142,34 +143,34 @@ func (s *State) layoutInspector(docs frame.Docs, figure art.Figure) {
 
 // layoutEmpty lays out an empty slot: what it shows, New sprite here and
 // Choose…, and what they do.
-func (s *State) layoutEmpty(write *writer, docs frame.Docs, held holding) {
+func (s *State) layoutEmpty(write *writer, docs frame.Docs, held figureart.Holding) {
 	write.line("THIS SLOT IS EMPTY", styleHeading)
 	shows, takes := "It shows nothing yet: nothing in this figure is drawn.", ""
-	if held.shows {
-		shows = "It shows " + borrowedWhole(held.shown) + "."
+	if held.Shows {
+		shows = "It shows " + figureart.BorrowedWhole(held.Shown) + "."
 		takes = ", which takes the place of what it shows now"
-		if held.shown.Flipped {
-			shows = "It shows " + artplugin.SlotLabel(held.shown.From) + ", flipped left to right."
+		if held.Shown.Flipped {
+			shows = "It shows " + artplugin.SlotLabel(held.Shown.From) + ", flipped left to right."
 		}
 	}
 	s.panel.picture = write.pictured(shows)
 	write.buttons(s.newHere, s.choose)
 	write.wrapped("Either gives the slot a sprite of its own"+takes+". New sprite here makes “"+
-		s.newSpriteName(docs, held.slot)+"”, empty, and opens it.", styleMuted, 0)
+		figureart.NewSpriteName(docs, s.figure, held.Slot)+"”, empty, and opens it.", styleMuted, 0)
 }
 
 // layoutHolding lays out a slot that holds a sprite: the sprite, Open and
 // Choose…, and what they do.
-func (s *State) layoutHolding(write *writer, docs frame.Docs, held holding) {
+func (s *State) layoutHolding(write *writer, docs frame.Docs, held figureart.Holding) {
 	write.line("ITS SPRITE", styleHeading)
-	named := "“" + name(docs, held.sprite, "a deleted sprite") + "”"
+	named := "“" + figureart.Name(docs, held.Sprite, "a deleted sprite") + "”"
 	switch {
-	case !held.drawn && held.shows:
-		named += " has nothing drawn on it yet, so the slot shows " + borrowedWhole(held.shown) + "."
-	case !held.drawn:
+	case !held.Drawn && held.Shows:
+		named += " has nothing drawn on it yet, so the slot shows " + figureart.BorrowedWhole(held.Shown) + "."
+	case !held.Drawn:
 		named += " has nothing drawn on it yet, and nothing else in this figure is drawn."
-	case held.tiles > 1:
-		named += " has " + strconv.Itoa(held.tiles) + " tiles. A figure shows the first."
+	case held.Tiles > 1:
+		named += " has " + strconv.Itoa(held.Tiles) + " tiles. A figure shows the first."
 	}
 	s.panel.picture = write.pictured(named)
 	write.buttons(s.open, s.choose)
@@ -200,14 +201,14 @@ func (s *State) drawInspector(screen *ebiten.Image, figure art.Figure) {
 				line.at.Y+ui.TextSize/ui.Half+ui.Half, false)
 		}
 	}
-	held := s.art.holdingOf(figure, s.slot)
+	held := s.art.HoldingOf(figure, s.slot)
 	box := s.panel.picture
-	if held.drawn {
+	if held.Drawn {
 		ui.FillRect(area, box, ui.ColorField())
 		ui.StrokeRect(area, box, ui.Hairline, ui.ColorEdge())
 	} else {
 		ui.FillRect(area, box, ui.ColorDesk())
-		drawDashed(area, box, ui.ColorMuted())
+		figureart.DrawDashed(area, box, ui.ColorMuted())
 	}
 	s.drawShown(area, held, box.Inset(ui.Gap))
 	for _, button := range []*ui.Button{s.newHere, s.choose, s.open} {

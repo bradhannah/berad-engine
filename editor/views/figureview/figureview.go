@@ -5,18 +5,16 @@
 package figureview
 
 import (
-	"encoding/json"
 	"image"
 	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/bradhannah/berad-engine/editor/client"
-	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
-	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
+	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
@@ -59,7 +57,7 @@ type State struct {
 	// slot is the slot in hand, which the inspector shows.
 	slot art.Slot
 	// art is the pictures of the sprites in the slots.
-	art *slotArt
+	art *figureart.SlotArt
 	// board is where the slots' cards are, and panel what the inspector
 	// says, both as last laid out.
 	board board
@@ -79,7 +77,7 @@ func New(window, figure ids.ULID, theme *ui.Theme) *State {
 	return &State{
 		window: window, figure: figure, theme: theme, size: image.Pt(0, 0), subs: map[ids.ULID]bool{},
 		watched: map[ids.ULID]bool{}, slot: art.Slot{Action: art.ActionStand, Facing: art.FacingSouth},
-		art: newSlotArt(), board: newBoard(), panel: newPanel(),
+		art: figureart.New(), board: newBoard(), panel: newPanel(),
 		newHere: ui.NewButton(newHereID, "New sprite here"), choose: ui.NewButton(chooseID, "Choose…"),
 		open: ui.NewButton(openID, "Open"), dialog: nil, gestures: 0, stage: newStage(),
 	}
@@ -87,7 +85,7 @@ func New(window, figure ids.ULID, theme *ui.Theme) *State {
 
 // Title is the window title: the figure's name.
 func (s *State) Title(docs frame.Docs) string {
-	return "Figure: " + name(docs, s.figure, "Figure") + "  (view " + s.window.Short(shortID) + ")"
+	return "Figure: " + figureart.Name(docs, s.figure, "Figure") + "  (view " + s.window.Short(shortID) + ")"
 }
 
 // Focused returns nil: the Figure editor has no text field.
@@ -125,7 +123,7 @@ func (s *State) Changed(_ client.Update, ctx *frame.Context) { s.sync(ctx) }
 // slot's sprite with its tiles and the palettes they are painted from, and
 // every NPC of the project, any of which may show the figure.
 func (s *State) sync(ctx *frame.Context) {
-	index, ok := indexOf(ctx.Docs)
+	index, ok := figureart.IndexOf(ctx.Docs)
 	if !ok {
 		return
 	}
@@ -158,7 +156,7 @@ func (s *State) sync(ctx *frame.Context) {
 	}
 	for _, spriteID := range figure.Sprites() {
 		watch(spriteID)
-		sprite, held := spriteOf(ctx.Docs, spriteID)
+		sprite, held := figureart.SpriteOf(ctx.Docs, spriteID)
 		if !held {
 			continue
 		}
@@ -168,62 +166,9 @@ func (s *State) sync(ctx *frame.Context) {
 	}
 }
 
-// indexOf returns the project index, once it is loaded.
-func indexOf(docs frame.Docs) (*project.Index, bool) {
-	var index *project.Index
-	docs.View(project.IndexID(), func(document client.Document) {
-		if found, ok := document.Model.(*project.Index); ok {
-			index = found
-		}
-	})
-
-	return index, index != nil
-}
-
-// name names a document from the project index.
-func name(docs frame.Docs, document ids.ULID, fallback string) string {
-	if index, ok := indexOf(docs); ok {
-		return index.Name(document, fallback)
-	}
-
-	return fallback
-}
-
 // current returns the figure as saved.
 func (s *State) current(docs frame.Docs) (art.Figure, bool) {
-	found, loaded := art.NewFigure(), false
-	docs.View(s.figure, func(document client.Document) {
-		if figureDoc, ok := document.Model.(*artplugin.FigureDocument); ok {
-			found, loaded = figureDoc.Figure, true
-		}
-	})
-
-	return found, loaded
-}
-
-// spriteOf returns a sprite, once it is loaded.
-func spriteOf(docs frame.Docs, sprite ids.ULID) (art.Sprite, bool) {
-	var held art.Sprite
-	docs.View(sprite, func(document client.Document) {
-		if spriteDoc, ok := document.Model.(*artplugin.SpriteDocument); ok {
-			held = spriteDoc.Sprite
-		}
-	})
-
-	return held, !held.Tile.IsZero()
-}
-
-// tileSize returns the project's tile size, or the default until the art
-// settings load.
-func tileSize(docs frame.Docs) int {
-	size := art.DefaultTileSize
-	docs.View(art.SettingsID(), func(document client.Document) {
-		if settings, ok := document.Model.(*artplugin.SettingsDocument); ok {
-			size = settings.Settings.TileSize
-		}
-	})
-
-	return size
+	return figureart.FigureOf(docs, s.figure)
 }
 
 // Update handles one frame of input: a click takes a slot in hand, a
@@ -235,7 +180,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	if !ok {
 		return
 	}
-	s.art.refresh(ctx.Docs, figure, tileSize(ctx.Docs))
+	s.art.Refresh(ctx.Docs, figure, figureart.TileSize(ctx.Docs))
 	s.layout(ctx.Docs, figure)
 	if s.dialog != nil {
 		s.updateDialog(input, ctx)
@@ -271,7 +216,7 @@ func (s *State) updateBoard(input *ui.Input, ctx *frame.Context, figure art.Figu
 func (s *State) updateInspector(input *ui.Input, ctx *frame.Context, figure art.Figure) {
 	switch {
 	case s.newHere.Update(input):
-		s.newSpriteHere(ctx)
+		figureart.MakeSprite(ctx, s.figure, s.slot, s.gesture())
 	case s.choose.Update(input):
 		s.openChoose(ctx.Docs, figure)
 	case s.open.Update(input):
@@ -281,55 +226,11 @@ func (s *State) updateInspector(input *ui.Input, ctx *frame.Context, figure art.
 	}
 }
 
-// command sends an edit as part of a gesture, saying in the status bar why
-// it was refused and then running failed.
-func (s *State) command(
-	ctx *frame.Context, document ids.ULID, edit, gesture string, args any, done func(protocol.Result), failed func(),
-) {
-	data, err := json.Marshal(args)
-	if err != nil {
-		ctx.Frame.Status(err.Error())
-
-		return
-	}
-	command := protocol.Command{Document: document, Edit: edit, Gesture: gesture, Args: data, Says: ""}
-	ctx.Requests.Command(command, func(result protocol.Result, err error) {
-		if err != nil {
-			ctx.Frame.Report("")(result, err)
-			if failed != nil {
-				failed()
-			}
-
-			return
-		}
-		if done != nil {
-			done(result)
-		}
-	})
-}
-
 // gesture names the window's next change, so it undoes as one step.
 func (s *State) gesture() string {
 	s.gestures++
 
 	return s.window.String() + "-" + strconv.Itoa(s.gestures)
-}
-
-// setSlot puts a sprite in a slot, or with a zero sprite empties it, and
-// says so in the status bar; then runs once it is done, and failed when it
-// is refused.
-func (s *State) setSlot(ctx *frame.Context, slot art.Slot, sprite ids.ULID, gesture string, then, failed func()) {
-	args := artplugin.SlotArgs{Slot: slot.String(), Sprite: sprite}
-	s.command(ctx, s.figure, artplugin.SlotEdit, gesture, args, func(protocol.Result) {
-		said := artplugin.SlotLabel(slot) + " is empty again"
-		if !sprite.IsZero() {
-			said = artplugin.SlotLabel(slot) + " holds “" + name(ctx.Docs, sprite, "a sprite") + "”"
-		}
-		ctx.Frame.Status(said)
-		if then != nil {
-			then()
-		}
-	}, failed)
 }
 
 // Draw renders the window.
@@ -342,7 +243,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 
 		return
 	}
-	s.art.refresh(docs, figure, tileSize(docs))
+	s.art.Refresh(docs, figure, figureart.TileSize(docs))
 	s.layout(docs, figure)
 	s.drawBoard(screen, docs, figure)
 	s.drawStage(screen, docs, figure)

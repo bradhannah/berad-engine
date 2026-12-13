@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bradhannah/berad-engine/editor/ui"
+	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 )
@@ -33,7 +34,7 @@ func (s *State) Locate(locate string, docs frame.Docs) (image.Point, bool) {
 	kind, value, _ := strings.Cut(locate, ":")
 	figure, loaded := s.current(docs)
 	if loaded {
-		s.art.refresh(docs, figure, tileSize(docs))
+		s.art.Refresh(docs, figure, figureart.TileSize(docs))
 		s.layout(docs, figure)
 	}
 	switch kind {
@@ -60,7 +61,7 @@ func (s *State) Locate(locate string, docs frame.Docs) (image.Point, bool) {
 // shownAs says what a slot shows for input scripts: the slot whose sprite
 // is drawn, with ":flipped" when it is turned over, or "nothing".
 func (s *State) shownAs(figure art.Figure, slot art.Slot) string {
-	shown, ok := figure.Shows(slot, s.art.undrawn)
+	shown, ok := figure.Shows(slot, s.art.Undrawn)
 	if !ok {
 		return "nothing"
 	}
@@ -112,5 +113,5 @@ func (s *State) slotState(kind, value string, docs frame.Docs, figure art.Figure
 	}
 	sprite := figure.Sprite(slot)
 
-	return (sprite.IsZero() && want == "") || (!sprite.IsZero() && name(docs, sprite, "") == want)
+	return (sprite.IsZero() && want == "") || (!sprite.IsZero() && figureart.Name(docs, sprite, "") == want)
 }

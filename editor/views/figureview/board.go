@@ -15,6 +15,7 @@ import (
 	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/editor/ui"
+	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
@@ -42,15 +43,8 @@ const (
 	saidLines = 2
 	// stageLeast is the least height the stage is shown in.
 	stageLeast = 96
-	// inHandOutline is the outline of the slot in hand, and dash a dash
-	// of an empty slot's outline with the gap after it.
+	// inHandOutline is the outline of the slot in hand.
 	inHandOutline = 2
-	dashLength    = 4
-	dashStep      = 7
-	// flipMark is how long the mark of a picture turned over is, and
-	// flipHead its arrowheads.
-	flipMark = 12
-	flipHead = 3
 	// usedNames is how many of those who show the figure the heading
 	// names before it counts the rest.
 	usedNames = 3
@@ -164,7 +158,7 @@ func (s *State) usedBy(docs frame.Docs) string {
 			users = append(users, "the player")
 		}
 	})
-	if index, ok := indexOf(docs); ok {
+	if index, ok := figureart.IndexOf(docs); ok {
 		for _, entry := range index.OfFormat(npc.FormatName) {
 			docs.View(entry.ID, func(document client.Document) {
 				if npcDoc, isNPC := document.Model.(*npcplugin.Document); isNPC && npcDoc.NPC.Sprite == s.figure {
@@ -192,7 +186,7 @@ func (s *State) usedBy(docs frame.Docs) string {
 // cards and the lines about the slot in hand.
 func (s *State) drawBoard(screen *ebiten.Image, docs frame.Docs, figure art.Figure) {
 	placed := s.board
-	heading, users := "THE FIGURE “"+name(docs, s.figure, "Figure")+"”", s.usedBy(docs)
+	heading, users := "THE FIGURE “"+figureart.Name(docs, s.figure, "Figure")+"”", s.usedBy(docs)
 	if whole := heading + " · A SLOT FOR EACH ACTION AND FACING"; s.theme.LabelWidth(whole)+ui.Inset+
 		s.theme.TextWidth(users) <= placed.width {
 		heading = whole
@@ -218,9 +212,9 @@ func (s *State) drawBoard(screen *ebiten.Image, docs frame.Docs, figure art.Figu
 		}
 	}
 	for _, slot := range art.TheSlots() {
-		s.drawCard(screen, docs, s.art.holdingOf(figure, slot))
+		s.drawCard(screen, docs, s.art.HoldingOf(figure, slot))
 	}
-	s.drawSaid(screen, docs, s.art.holdingOf(figure, s.slot))
+	s.drawSaid(screen, docs, s.art.HoldingOf(figure, s.slot))
 }
 
 // drawCentred writes a line in the middle of a card's width, cut to fit.
@@ -242,15 +236,15 @@ func (s *State) drawCentred(
 // drawn on it yet, a dashed outline, a pale picture of what it shows in
 // its place and the words for that. The slot in hand has the selection's
 // outline.
-func (s *State) drawCard(screen *ebiten.Image, docs frame.Docs, held holding) {
-	rect := s.board.card(held.slot)
-	inHand := held.slot == s.slot
-	if held.drawn {
+func (s *State) drawCard(screen *ebiten.Image, docs frame.Docs, held figureart.Holding) {
+	rect := s.board.card(held.Slot)
+	inHand := held.Slot == s.slot
+	if held.Drawn {
 		ui.FillRound(screen, rect, ui.Radius, ui.ColorField())
 		ui.StrokeRound(screen, rect, ui.Radius, ui.Hairline, ui.ColorEdge())
 	} else {
 		ui.FillRound(screen, rect, ui.Radius, ui.ColorDesk())
-		drawDashed(screen, rect, ui.ColorMuted())
+		figureart.DrawDashed(screen, rect, ui.ColorMuted())
 	}
 	if inHand {
 		ui.StrokeRound(screen, rect, ui.Radius, inHandOutline, ui.ColorSelect())
@@ -269,36 +263,36 @@ func (s *State) drawCard(screen *ebiten.Image, docs frame.Docs, held holding) {
 // drawShown draws what a slot shows in a box: its own sprite's picture, or
 // pale the one it shows in its place, with the mark of a picture turned
 // over when it is.
-func (s *State) drawShown(screen *ebiten.Image, held holding, box image.Rectangle) {
-	if !held.shows {
+func (s *State) drawShown(screen *ebiten.Image, held figureart.Holding, box image.Rectangle) {
+	if !held.Shows {
 		return
 	}
-	picture, ok := s.art.picture(held.shown.Sprite)
+	picture, ok := s.art.Picture(held.Shown.Sprite)
 	if !ok {
 		return
 	}
-	drawPicture(screen, picture, box, held.shown.Flipped, !held.drawn)
-	if held.shown.Flipped {
-		drawFlipMark(screen, image.Pt(box.Max.X-flipMark, box.Min.Y+flipHead), ui.ColorMuted())
+	figureart.DrawPicture(screen, picture, box, held.Shown.Flipped, !held.Drawn)
+	if held.Shown.Flipped {
+		figureart.DrawFlipMark(screen, image.Pt(box.Max.X-figureart.FlipMark, box.Min.Y+figureart.FlipHead), ui.ColorMuted())
 	}
 }
 
 // cardWords is what a card says under its picture: the sprite's name, or
 // Empty, and up to two lines of what the slot shows when that is not a
 // drawn sprite of its own.
-func (s *State) cardWords(docs frame.Docs, held holding, width int) (string, []string) {
+func (s *State) cardWords(docs frame.Docs, held figureart.Holding, width int) (string, []string) {
 	shows := "shows nothing yet"
-	if held.shows {
-		shows = "shows " + borrowed(held.slot, held.shown)
+	if held.Shows {
+		shows = "shows " + figureart.Borrowed(held.Slot, held.Shown)
 	}
 	title, detail := "Empty", shows
 	switch {
-	case held.drawn && held.tiles > 1:
-		title, detail = name(docs, held.sprite, "a sprite"), "the first of its "+strconv.Itoa(held.tiles)+" tiles"
-	case held.drawn:
-		title, detail = name(docs, held.sprite, "a sprite"), ""
-	case !held.sprite.IsZero():
-		title, detail = name(docs, held.sprite, "a deleted sprite"), "not drawn yet: "+shows
+	case held.Drawn && held.Tiles > 1:
+		title, detail = figureart.Name(docs, held.Sprite, "a sprite"), "the first of its "+strconv.Itoa(held.Tiles)+" tiles"
+	case held.Drawn:
+		title, detail = figureart.Name(docs, held.Sprite, "a sprite"), ""
+	case !held.Sprite.IsZero():
+		title, detail = figureart.Name(docs, held.Sprite, "a deleted sprite"), "not drawn yet: "+shows
 	}
 	if detail == "" {
 		return title, nil
@@ -314,17 +308,19 @@ func (s *State) cardWords(docs frame.Docs, held holding, width int) (string, []s
 
 // saidOf is the lines under the board about the slot in hand: its name,
 // and what it holds and shows.
-func (s *State) saidOf(docs frame.Docs, held holding) (string, string) {
-	lead := artplugin.SlotLabel(held.slot)
+func (s *State) saidOf(docs frame.Docs, held figureart.Holding) (string, string) {
+	lead := artplugin.SlotLabel(held.Slot)
 	shows := "Nothing in this figure is drawn yet, so a character it shows looks as one with no sprite does."
-	if held.shows {
-		shows = "It shows " + borrowedWhole(held.shown) + ", by itself."
+	if held.Shows {
+		shows = "It shows " + figureart.BorrowedWhole(held.Shown) + ", by itself."
 	}
 	switch {
-	case held.drawn:
-		return lead, " · “" + name(docs, held.sprite, "a sprite") + "”. Double-click the slot to draw it."
-	case !held.sprite.IsZero():
-		return lead, " · “" + name(docs, held.sprite, "a deleted sprite") + "”, with nothing drawn on it yet. " + shows
+	case held.Drawn:
+		return lead, " · “" + figureart.Name(docs, held.Sprite, "a sprite") + "”. Double-click the slot to draw it."
+	case !held.Sprite.IsZero():
+		named := figureart.Name(docs, held.Sprite, "a deleted sprite")
+
+		return lead, " · “" + named + "”, with nothing drawn on it yet. " + shows
 	}
 
 	return lead, " · empty. " + shows + " Double-click a slot that has a sprite to draw it."
@@ -333,7 +329,7 @@ func (s *State) saidOf(docs frame.Docs, held holding) (string, string) {
 // drawSaid writes the lines about the slot in hand: its name strongly,
 // then the rest after it when that fits on the line, and under it, over as
 // many lines as there is room for, when it does not.
-func (s *State) drawSaid(screen *ebiten.Image, docs frame.Docs, held holding) {
+func (s *State) drawSaid(screen *ebiten.Image, docs frame.Docs, held figureart.Holding) {
 	lead, rest := s.saidOf(docs, held)
 	left, top := s.board.left, s.board.said
 	s.theme.DrawStrong(screen, lead, left, top, ui.ColorInk())
@@ -363,33 +359,4 @@ func sentence(text string) string {
 	first, size := utf8.DecodeRuneInString(text)
 
 	return string(unicode.ToUpper(first)) + text[size:]
-}
-
-// drawDashed draws an empty slot's outline: dashes along each side of a
-// rectangle.
-func drawDashed(screen *ebiten.Image, rect image.Rectangle, ink color.Color) {
-	for across := rect.Min.X + dashLength; across < rect.Max.X-dashLength; across += dashStep {
-		end := min(across+dashLength, rect.Max.X-dashLength)
-		ui.Line(screen, image.Pt(across, rect.Min.Y), image.Pt(end, rect.Min.Y), ui.Hairline, ink)
-		ui.Line(screen, image.Pt(across, rect.Max.Y-1), image.Pt(end, rect.Max.Y-1), ui.Hairline, ink)
-	}
-	for down := rect.Min.Y + dashLength; down < rect.Max.Y-dashLength; down += dashStep {
-		end := min(down+dashLength, rect.Max.Y-dashLength)
-		ui.Line(screen, image.Pt(rect.Min.X, down), image.Pt(rect.Min.X, end), ui.Hairline, ink)
-		ui.Line(screen, image.Pt(rect.Max.X-1, down), image.Pt(rect.Max.X-1, end), ui.Hairline, ink)
-	}
-}
-
-// drawFlipMark draws the mark of a picture turned over left to right: a
-// line with an arrowhead at each end, from its left end.
-func drawFlipMark(screen *ebiten.Image, from image.Point, ink color.Color) {
-	to := from.Add(image.Pt(flipMark, 0))
-	ui.Line(screen, from, to, ui.Hairline, ink)
-	for _, head := range []struct {
-		tip  image.Point
-		back int
-	}{{from, flipHead}, {to, -flipHead}} {
-		ui.Line(screen, head.tip, head.tip.Add(image.Pt(head.back, -flipHead)), ui.Hairline, ink)
-		ui.Line(screen, head.tip, head.tip.Add(image.Pt(head.back, flipHead)), ui.Hairline, ink)
-	}
 }

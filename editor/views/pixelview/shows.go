@@ -1,6 +1,7 @@
 package pixelview
 
 import (
+	"image"
 	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -17,7 +18,9 @@ import (
 )
 
 // "Used by" says what a sprite shows (increment 71): the definitions that
-// chose it, and the player when the game's settings did. It is a fact to
+// chose it, and the player when the game's settings did. A sprite that
+// sits in a figure names the figure and the slot first, and has Show the
+// figure, which opens it (increment 87). It is a fact to
 // read, not a choice to make: a sprite is chosen from the thing it shows,
 // in the Project window, and one sprite can serve several. It replaces the
 // Shows menu, which tied a sprite to one built-in stand-in.
@@ -121,17 +124,37 @@ func (s *State) shows(docs frame.Docs, key string) bool {
 	return false
 }
 
+// usedNames names everything that uses the sprite: each slot of a figure
+// that holds it, as "Hero · Walk · Facing east", then what it shows.
+func (s *State) usedNames(docs frame.Docs) []string {
+	names := make([]string, 0, len(s.sits.sits))
+	for _, sits := range s.sits.sits {
+		names = append(names, sits.named+" · "+artplugin.SlotLabel(sits.slot))
+	}
+	for _, user := range s.usedBy(docs) {
+		names = append(names, user.named)
+	}
+
+	return names
+}
+
 // layoutUsedBy places the Used by heading and its lines at the foot of the
-// panel.
-func (s *State) layoutUsedBy(docs frame.Docs, bottom int) {
-	lines := min(max(len(s.usedBy(docs)), 1), usedLines+1)
+// panel, with Show the figure under them for a sprite that sits in one.
+func (s *State) layoutUsedBy(docs frame.Docs, left, bottom int) {
+	s.sits.show.Rect = ui.Zero()
+	if !s.sits.shown.IsZero() {
+		wide := s.theme.TextWidth(s.sits.show.Label) + ui.Half*ui.Inset
+		s.sits.show.Rect = image.Rect(left, bottom-ui.ButtonH, left+wide, bottom)
+		bottom -= ui.ButtonH + ui.Gap
+	}
+	lines := min(max(len(s.usedNames(docs)), 1), usedLines+1)
 	s.panel.showsTop = bottom - lines*ui.LineHeight - ui.LineHeight
 }
 
-// usedByLines is what the panel lists: each thing the sprite shows, up to a
-// few and then how many more, or that nothing uses it yet.
+// usedByLines is what the panel lists: each thing that uses the sprite, up
+// to a few and then how many more, or that nothing uses it yet.
 func (s *State) usedByLines(docs frame.Docs) []string {
-	users := s.usedBy(docs)
+	users := s.usedNames(docs)
 	if len(users) == 0 {
 		return []string{"Nothing uses this sprite yet."}
 	}
@@ -142,21 +165,25 @@ func (s *State) usedByLines(docs frame.Docs) []string {
 
 			break
 		}
-		lines = append(lines, user.named)
+		lines = append(lines, user)
 	}
 
 	return lines
 }
 
-// drawUsedBy draws the Used by heading and what the sprite shows.
+// drawUsedBy draws the Used by heading, what uses the sprite and, for a
+// sprite that sits in a figure, Show the figure.
 func (s *State) drawUsedBy(screen *ebiten.Image, docs frame.Docs, left, width int) {
 	s.theme.Heading(screen, "USED BY", left, s.panel.showsTop)
 	lines := s.usedByLines(docs)
 	ink := ui.ColorInk()
-	if len(s.usedBy(docs)) == 0 {
+	if len(s.usedNames(docs)) == 0 {
 		ink = ui.ColorMuted()
 	}
 	for index, line := range lines {
 		s.theme.DrawText(screen, s.theme.FitText(line, width), left, s.panel.showsTop+(index+1)*ui.LineHeight, ink)
+	}
+	if !s.sits.show.Rect.Empty() {
+		s.sits.show.Draw(screen, s.theme)
 	}
 }

@@ -453,9 +453,10 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 		}
 	}
 	left := canvas.Min.X + ui.Inset
-	s.theme.DrawText(screen, line, left, top, ui.ColorInk())
 	measure := s.measure(docs, size)
-	s.theme.DrawText(screen, measure, canvas.Max.X-ui.Inset-s.theme.TextWidth(measure), top, ui.ColorMuted())
+	measured := canvas.Max.X - ui.Inset - s.theme.TextWidth(measure)
+	s.theme.DrawText(screen, s.theme.FitText(line, measured-ui.Inset-left), left, top, ui.ColorInk())
+	s.theme.DrawText(screen, measure, measured, top, ui.ColorMuted())
 	room := canvas.Dx() - ui.Half*ui.Inset
 	for _, widget := range []image.Rectangle{s.clearThem.Rect, s.marks.Rect} {
 		if !widget.Empty() {
