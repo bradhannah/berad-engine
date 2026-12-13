@@ -387,8 +387,8 @@ func entityOf(player play.Player) protocol.PreviewEntity {
 
 	return protocol.PreviewEntity{
 		ID: protocol.EntityPlayer, Floor: player.Floor, X: x, Y: y, Face: [2]int{player.Facing.X, player.Facing.Y},
-		Faces: [2]int{player.Faces.X, player.Faces.Y},
-		NPC:   ids.ULID{}, Workflow: ids.ULID{}, Node: ids.ULID{}, Activity: "", Status: "",
+		Faces: [2]int{player.Faces.X, player.Faces.Y}, Walking: player.Moving(),
+		NPC: ids.ULID{}, Workflow: ids.ULID{}, Node: ids.ULID{}, Activity: "", Status: "",
 		Last:    protocol.PreviewChange{From: ids.ULID{}, Output: "", To: ids.ULID{}, Tick: 0, Status: "", Lane: "", Why: ""},
 		Changes: 0, Calls: nil, Way: nil, Loop: ids.ULID{}, Sprite: ids.ULID{}, Saying: "", SayingLeft: 0, Lanes: nil,
 		Handling: "", HandlingFrom: "", Resumes: "", Held: nil,
@@ -439,16 +439,18 @@ func (s *State) shownPlayer() (protocol.PreviewEntity, bool) {
 	return protocol.PreviewEntity{}, false //nolint:exhaustruct_v5 // No player.
 }
 
-// drawPlayer draws the player on the shown floor: their sprite, the tile
-// for the way they face when it is arranged as facings (increment 85), or
-// a disc with a dot towards where they face.
+// drawPlayer draws the player on the shown floor: what shows them, which
+// for a figure is the slot for what they are doing and the way they face
+// (increment 86) and for a sprite arranged as facings the tile for the
+// way they face (increment 85), or a disc with a dot towards where they
+// face.
 func (s *State) drawPlayer(area *ebiten.Image, grid image.Rectangle) {
 	player, ok := s.shownPlayer()
 	if !ok || player.Floor != s.floor {
 		return
 	}
-	if picture, shown := s.sprites.facing(art.Player, image.Pt(player.Faces[0], player.Faces[1])); shown {
-		drawSprite(area, picture, s.entityRect(grid, player.X, player.Y), fullAlpha)
+	if shown, drawn := s.sprites.pose(art.Player, poseOf(player)); drawn {
+		drawPose(area, shown, s.entityRect(grid, player.X, player.Y), fullAlpha)
 
 		return
 	}

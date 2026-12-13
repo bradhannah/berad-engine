@@ -324,7 +324,7 @@ func (s *State) npcEntity(run game.Runner) protocol.PreviewEntity {
 	entity := protocol.PreviewEntity{
 		ID: runner.Placement.String(), Floor: runner.Floor, X: across, Y: down,
 		Face: [2]int{runner.Facing.X, runner.Facing.Y}, Faces: [2]int{runner.Faces.X, runner.Faces.Y},
-		NPC: runner.NPC, Workflow: workflow,
+		Walking: runner.Moving(), NPC: runner.NPC, Workflow: workflow,
 		Node: runner.Node, Activity: runner.Activity(s.running(run)), Status: runner.Status,
 		Last: previewChange(runner.Last), Changes: runner.Changes, Calls: calls, Way: way, Loop: ids.ULID{},
 		Sprite: s.spriteNow(runner.NPC), Saying: "", SayingLeft: 0, Lanes: previewLanes(runner.Lanes(s.running(run))),
@@ -562,16 +562,16 @@ func (s *State) liveNPCAt(cell Cell) (ids.ULID, bool) {
 }
 
 // drawLiveNPCs draws the preview's NPCs where they are now, on the shown
-// floor, as their sprites, each the tile for the way it faces, or dark
-// tokens with their initials; the watched one has a blue ring.
+// floor, as their sprites, each as it shows for what it is doing and the
+// way it faces, or dark tokens with their initials; the watched one has a
+// blue ring.
 func (s *State) drawLiveNPCs(area *ebiten.Image, grid image.Rectangle) {
 	watched := s.watched()
 	for _, entity := range s.liveNPCs() {
 		if entity.Floor != s.floor {
 			continue
 		}
-		s.drawNPC(area, s.entityRect(grid, entity.X, entity.Y), entity.NPC, image.Pt(entity.Faces[0], entity.Faces[1]),
-			entity.ID == watched.String())
+		s.drawNPC(area, s.entityRect(grid, entity.X, entity.Y), entity.NPC, poseOf(entity), entity.ID == watched.String())
 	}
 }
 
