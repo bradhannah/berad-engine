@@ -1,7 +1,8 @@
 // Package art is the editor half of a project's art: the palette, tile,
-// sprite, settings, stand-in sprite and template documents, the edits that
-// change them, and the documents every project holds: Default, the engine's
-// palette, which is read only, the art settings and the stand-in sprites.
+// sprite, figure, settings, stand-in sprite and template documents, the
+// edits that change them, and the documents every project holds: Default,
+// the engine's palette, which is read only, the art settings and the
+// stand-in sprites.
 package art
 
 import (
@@ -343,13 +344,14 @@ func Plugin() plugin.Plugin {
 			{Format: art.PaletteFormat(), Decode: DecodePalette, Layout: nil, Prepare: preparePalette},
 			{Format: art.TileFormat(), Decode: DecodeTile, Layout: nil, Prepare: nil},
 			{Format: art.SpriteFormat(), Decode: DecodeSprite, Layout: nil, Prepare: nil},
+			{Format: art.FigureFormat(), Decode: DecodeFigure, Layout: nil, Prepare: nil},
 			{Format: art.SettingsFormat(), Decode: DecodeSettings, Layout: nil, Prepare: nil},
 			{Format: art.StandInsFormat(), Decode: DecodeStandIns, Layout: nil, Prepare: nil},
 			{Format: TemplateFormat(), Decode: DecodeTemplate, Layout: nil, Prepare: nil},
 		},
 		Edits: []model.EditKind{
 			AddRamp{}, RemoveRamp{}, RenameRamp{}, MoveRamp{}, AddShade{}, RemoveShade{}, SetShade{},
-			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{},
+			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{}, SetSlot{},
 		},
 		Required: []model.RequiredDocument{
 			{

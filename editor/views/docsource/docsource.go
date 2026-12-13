@@ -135,6 +135,8 @@ func artOf(document model.Document) any {
 		return held.Sprites
 	case *artplugin.SpriteDocument:
 		return held.Sprite
+	case *artplugin.FigureDocument:
+		return held.Figure
 	case *artplugin.TileDocument:
 		return held.Tile
 	case *artplugin.PaletteDocument:

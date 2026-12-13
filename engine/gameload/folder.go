@@ -85,6 +85,7 @@ func formats() []reads {
 		{format: art.SettingsFormat(), decode: decoding(art.DecodeSettings)},
 		{format: art.StandInsFormat(), decode: decoding(art.DecodeStandInSprites)},
 		{format: art.SpriteFormat(), decode: decoding(art.DecodeSprite)},
+		{format: art.FigureFormat(), decode: decoding(art.DecodeFigure)},
 		{format: art.TileFormat(), decode: decoding(art.DecodeTile)},
 		{format: art.PaletteFormat(), decode: decoding(art.DecodePalette)},
 	}
