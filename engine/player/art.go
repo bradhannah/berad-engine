@@ -3,8 +3,6 @@ package player
 import (
 	"image"
 	"math"
-	"slices"
-	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -124,8 +122,8 @@ type Pose struct {
 // the slot for that action and facing, or what an empty slot shows in its
 // place, which may be turned over (increment 86); a slot whose sprite is
 // not drawn, or has nothing painted on it, counts as empty. A key one
-// sprite shows has that sprite whatever the character does: the tile of
-// the facing when it is arranged as facings, and otherwise its first tile.
+// sprite shows has that sprite's first tile, whatever the character does
+// and whichever way it faces.
 func (a *Art) Pose(key string, action art.Action, faces image.Point) (Pose, bool) {
 	figure, isFigure := a.figures[key]
 	if !isFigure {
@@ -133,7 +131,7 @@ func (a *Art) Pose(key string, action art.Action, faces image.Point) (Pose, bool
 		if !ok {
 			return Pose{Picture: nil, Flipped: false}, false
 		}
-		picture, drawn := a.drawn[sprite.FacingTile(art.FacingOf(faces), a.empty)]
+		picture, drawn := a.drawn[sprite.Tile]
 
 		return Pose{Picture: picture, Flipped: false}, drawn
 	}
@@ -160,8 +158,8 @@ func (a *Art) undrawn(sprite ids.ULID) bool {
 // empty when nothing shows the key. For a key a figure shows it is the
 // facing and the slot whose sprite is drawn, with ":flipped" when that is
 // turned over, as "east:walk:east" and "west:walk:east:flipped". For a key
-// one sprite shows it is the facing and which of the sprite's tiles shows
-// for it, counted from one, as "east:4".
+// one sprite shows it is the facing and "sprite", as "east:sprite": the
+// character turns, and its one sprite shows it every way.
 func (a *Art) Faces(key string, action art.Action, faces image.Point) string {
 	facing := art.FacingOf(faces)
 	if figure, isFigure := a.figures[key]; isFigure {
@@ -169,20 +167,14 @@ func (a *Art) Faces(key string, action art.Action, faces image.Point) string {
 		if !ok {
 			return ""
 		}
-		flipped := ""
-		if shown.Flipped {
-			flipped = ":flipped"
-		}
 
-		return facing.String() + ":" + shown.From.String() + flipped
+		return shown.Said(facing)
 	}
-	sprite, ok := a.shown[key]
-	if !ok {
+	if _, ok := a.shown[key]; !ok {
 		return ""
 	}
-	number := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, a.empty)) + 1
 
-	return facing.String() + ":" + strconv.Itoa(number)
+	return art.SaidOfOneSprite(facing)
 }
 
 // ImageAt returns the art that shows a key on the cell of a map at a column

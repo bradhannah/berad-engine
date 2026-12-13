@@ -581,9 +581,8 @@ type PreviewEntity struct {
 	Y     float64  `json:"y"`
 	// Face is the direction of the entity's latest step or attempt, one
 	// cell, and Faces which of the four ways it faces, a step of one cell
-	// up, down, left or right, which is the tile a sprite arranged as
-	// facings shows for it (increment 85). Walking says a step of its is
-	// under way: with Faces it is the slot a figure shows for it
+	// up, down, left or right (increment 85). Walking says a step of its
+	// is under way: with Faces it is the slot a figure shows for it
 	// (increment 86).
 	Face    [2]int `json:"face"`
 	Faces   [2]int `json:"faces"`

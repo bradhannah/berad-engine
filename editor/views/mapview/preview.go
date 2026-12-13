@@ -441,9 +441,7 @@ func (s *State) shownPlayer() (protocol.PreviewEntity, bool) {
 
 // drawPlayer draws the player on the shown floor: what shows them, which
 // for a figure is the slot for what they are doing and the way they face
-// (increment 86) and for a sprite arranged as facings the tile for the
-// way they face (increment 85), or a disc with a dot towards where they
-// face.
+// (increment 86), or a disc with a dot towards where they face.
 func (s *State) drawPlayer(area *ebiten.Image, grid image.Rectangle) {
 	player, ok := s.shownPlayer()
 	if !ok || player.Floor != s.floor {

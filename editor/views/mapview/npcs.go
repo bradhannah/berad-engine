@@ -369,9 +369,8 @@ func (s *State) drawPlacements(area *ebiten.Image, floorData *floor.Floor, grid 
 // drawNPC draws an NPC filling a cell: what shows it, or a dark token with
 // its initials, grey with a question mark once its definition is deleted.
 // A figure shows the slot for what the NPC is doing and the way it faces
-// (increment 86), and a sprite arranged as facings the tile for the way it
-// faces (increment 85): where it is placed, standing and facing south, the
-// way it starts. A selected or watched NPC has a blue ring.
+// (increment 86): where it is placed, standing and facing south, the way
+// it starts. A selected or watched NPC has a blue ring.
 func (s *State) drawNPC(area *ebiten.Image, rect image.Rectangle, npcID ids.ULID, doing doing, ringed bool) {
 	size := rect.Dx()
 	centreX, centreY := float32(rect.Min.X)+float32(size)/ui.Half, float32(rect.Min.Y)+float32(size)/ui.Half

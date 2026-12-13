@@ -25,6 +25,8 @@ const (
 	stageColsMin  = 3
 	stageZoomMost = 4
 	stagePad      = 12
+	// tagRoom is the room above the floor for its tags of words.
+	tagRoom = ui.ButtonH + ui.Gap
 	// The floor's cells are drawn in two quiet tones, so a step reads.
 	cellLight = 0x30
 	cellDark  = 0x1c
@@ -112,8 +114,8 @@ func heldKeys(input *ui.Input) play.Direction {
 	return held
 }
 
-// layoutStage places the stage's floor inside the stage, under its
-// caption, at the largest whole size that fits. A stage too short for the
+// layoutStage places the stage's floor inside the stage, under its tags
+// of words, at the largest whole size that fits. A stage too short for the
 // floor at the tile's own size is left out.
 func (s *State) layoutStage(docs frame.Docs) {
 	within := s.board.stage
@@ -124,8 +126,7 @@ func (s *State) layoutStage(docs frame.Docs) {
 	}
 	tile := tileSize(docs)
 	room := within.Inset(stagePad)
-	room.Min.Y += ui.LineHeight
-	room.Max.Y -= ui.LineHeight
+	room.Min.Y += tagRoom
 	zoom := min(stageZoomMost, room.Dy()/(stageRows*tile))
 	if zoom < 1 {
 		s.board.stage, s.stage.area = ui.Zero(), ui.Zero()
@@ -141,18 +142,16 @@ func (s *State) layoutStage(docs frame.Docs) {
 	s.stage.area = image.Rectangle{Min: corner, Max: corner.Add(image.Pt(cols*cell, stageRows*cell))}
 }
 
-// drawStage draws the stage: its caption, the floor, the figure where it
-// stands or slides, showing what a game shows for it, and what that is in
-// words.
+// drawStage draws the stage: the floor, the figure where it stands or
+// slides, showing what a game shows for it, and above them on two tags
+// what the figure shows, at the left, and what the stage is for.
 func (s *State) drawStage(screen *ebiten.Image, _ frame.Docs, figure art.Figure) {
 	within := s.board.stage
 	if within.Empty() || s.stage.run == nil {
 		return
 	}
 	ui.FillRound(screen, within, ui.Radius, ui.ColorStage())
-	left := within.Min.X + stagePad
-	s.theme.DrawLabel(screen, "Try it · the arrow keys walk the figure here, as a game shows it", left,
-		within.Min.Y+stagePad, ui.ColorStageMuted())
+	room := within.Inset(stagePad)
 	area, cell := s.stage.area, s.stage.cell
 	for row := range stageRows {
 		for col := range s.stage.cols {
@@ -182,8 +181,34 @@ func (s *State) drawStage(screen *ebiten.Image, _ frame.Docs, figure art.Figure)
 		pen.FillCircle(screen, float32(centre.X), float32(centre.Y), float32(cell)/discShare, ui.ColorStageMuted(), true)
 		said += " · nothing is drawn yet, so it shows as a character with no sprite"
 	}
-	s.theme.DrawText(screen, s.theme.FitText(said, within.Dx()-ui.Half*stagePad), left,
-		within.Max.Y-stagePad-ui.LineHeight+ui.Gap, ui.ColorStageInk())
+	said = s.theme.FitText(said, room.Dx()-ui.Half*ui.Inset)
+	s.drawTag(screen, "", said, room.Min)
+	if wide := s.tagWidth(tryLead, tryRest); wide <= room.Dx()-s.tagWidth("", said)-ui.Inset {
+		s.drawTag(screen, tryLead, tryRest, image.Pt(room.Max.X-wide, room.Min.Y))
+	}
+}
+
+// What the stage says it is for, on a tag at its right: a strong lead and
+// the rest. It is left out where there is no room for all of it beside
+// what the figure shows.
+const (
+	tryLead = "Try it"
+	tryRest = " · The arrow keys walk the figure here, as a game shows it."
+)
+
+// tagWidth is how wide a tag of words is.
+func (s *State) tagWidth(lead, rest string) int {
+	return s.theme.StrongWidth(lead) + s.theme.TextWidth(rest) + ui.Half*ui.Inset
+}
+
+// drawTag writes words on a tag of the page's tone over the stage, as
+// what floats over a stage is written: a strong lead, then the rest.
+func (s *State) drawTag(screen *ebiten.Image, lead, rest string, corner image.Point) {
+	tag := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(s.tagWidth(lead, rest), ui.ButtonH))}
+	ui.FloatBox(screen, tag, ui.ColorPage())
+	top := tag.Min.Y + (tag.Dy()-ui.TextSize)/ui.Half - 1
+	s.theme.DrawStrong(screen, lead, tag.Min.X+ui.Inset, top, ui.ColorInk())
+	s.theme.DrawText(screen, rest, tag.Min.X+ui.Inset+s.theme.StrongWidth(lead), top, ui.ColorInk())
 }
 
 // reverseTone is the light the floor's cells are drawn in over the stage.

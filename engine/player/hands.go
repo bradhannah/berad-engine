@@ -50,8 +50,7 @@ func (h *Hands) Step(played *game.Game, held play.Direction, closeBox bool) game
 //     "north" or "east", and the screen shows that for it: for a player a
 //     figure shows, the slot whose sprite is drawn, with ":flipped" when
 //     it is turned over, as "faces:west:walk:east:flipped" (increment 86);
-//     for a player one sprite shows, which of its tiles, counted from one
-//     (increment 85).
+//     for a player one sprite shows, "sprite", as "faces:west:sprite".
 func State(state string, played *game.Game, screen *Screen, sound *Sound, floors []ids.ULID) (bool, bool) {
 	kind, value, _ := strings.Cut(state, ":")
 	switch kind {

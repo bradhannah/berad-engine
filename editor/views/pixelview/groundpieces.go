@@ -172,7 +172,7 @@ func (s *State) asGroundPieces(docs frame.Docs, sprite art.Sprite, next plan) (p
 	}
 	data, ok := s.emptyTile(docs, sprite)
 	if !ok {
-		return next, tileNotArrived
+		return next, "The sprite's tile has not arrived yet"
 	}
 	for _, joins := range art.TheFive()[1:] {
 		if slices.Contains(next.pieces, int(joins)) {
@@ -238,15 +238,13 @@ func (s *State) edgeNote(docs frame.Docs) string {
 }
 
 // misfit says why a sprite cannot be arranged as chosen for what it shows,
-// or "" when it can: a wall's pieces are for walls, a ground's for grounds
-// and facings for characters, so for no definition at all (increment 85).
-// The Project window asks the same when a sprite is chosen for a
+// or "" when it can: a wall's pieces are for walls and a ground's for
+// grounds. The Project window asks the same when a sprite is chosen for a
 // definition; this asks it when the sprite of one already chosen is
-// changed. The player shows a sprite's first tile, or its facing's,
-// whatever it is.
+// changed. The player shows a sprite's first tile whatever it is.
 func (s *State) misfit(docs frame.Docs, chosen art.Arrangement) string {
 	wants := map[art.Arrangement]tiles.Kind{
-		art.ArrangePieces: tiles.KindWall, art.ArrangeGroundPieces: tiles.KindGround, art.ArrangeFacings: "",
+		art.ArrangePieces: tiles.KindWall, art.ArrangeGroundPieces: tiles.KindGround,
 	}
 	kind, particular := wants[chosen]
 	if !particular {
@@ -259,8 +257,6 @@ func (s *State) misfit(docs frame.Docs, chosen art.Arrangement) string {
 		name, _, _ := strings.Cut(user.named, " · ")
 		said := "“" + name + "” is " + articled(user.kind) + " and shows this sprite: "
 		switch {
-		case chosen == art.ArrangeFacings:
-			return said + "Facings are for characters, an NPC or the player."
 		case kind == tiles.KindGround:
 			return said + "Ground pieces are for grounds."
 		case user.kind == tiles.KindGround:

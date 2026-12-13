@@ -141,8 +141,8 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 // which is south where it is placed and the way it last stepped in a
 // preview, and what shows for it. For an NPC a figure shows that is the
 // slot whose sprite is drawn, with ":flipped" when it is turned over, as
-// "west:walk:east:flipped" (increment 86); for one a sprite shows, which
-// of the sprite's tiles, counted from one (increment 85).
+// "west:walk:east:flipped" (increment 86); for one a sprite shows,
+// "sprite", as "east:sprite".
 func (s *State) hasNPCFacing(state string, docs frame.Docs) bool {
 	name, want, _ := strings.Cut(state, "=")
 	for _, npcID := range s.placedNPCs(docs) {
@@ -319,9 +319,8 @@ type pose struct {
 // faces. One a figure shows has the sprite of that slot, or what an empty
 // slot shows in its place, which may be turned over; a slot whose sprite
 // is not held, or has nothing painted on it, counts as empty (increment
-// 86). One a sprite shows has the tile of the facing when the sprite is
-// arranged as facings, or the first while that one is empty, and for any
-// other sprite its first tile, as image does (increment 85).
+// 86). One a sprite shows has that sprite's first tile, as image does,
+// whatever it is doing and whichever way it faces.
 func (a *spriteArt) pose(standIn string, now doing) (pose, bool) {
 	figure, isFigure := a.figures[standIn]
 	if !isFigure {
@@ -330,7 +329,7 @@ func (a *spriteArt) pose(standIn string, now doing) (pose, bool) {
 			return pose{picture: nil, flipped: false}, false
 		}
 
-		return pose{picture: a.pictures[sprite.FacingTile(art.FacingOf(now.faces), a.blank)].Image(), flipped: false}, true
+		return pose{picture: a.pictures[sprite.Tile].Image(), flipped: false}, true
 	}
 	shown, ok := figure.Shows(art.Slot{Action: now.action, Facing: art.FacingOf(now.faces)}, a.undrawn)
 	if !ok {
@@ -351,8 +350,8 @@ func (a *spriteArt) undrawn(sprite ids.ULID) bool {
 // faces says what shows a character for what it is doing and the way it
 // faces, for input scripts, as the game's own screen says it: the facing,
 // then for one a figure shows the slot whose sprite is drawn, with
-// ":flipped" when it is turned over, and for one a sprite shows which of
-// its tiles, counted from one. It is empty when nothing shows it.
+// ":flipped" when it is turned over, and for one a sprite shows "sprite".
+// It is empty when nothing shows it.
 func (a *spriteArt) faces(standIn string, now doing) string {
 	facing := art.FacingOf(now.faces)
 	if figure, isFigure := a.figures[standIn]; isFigure {
@@ -360,20 +359,14 @@ func (a *spriteArt) faces(standIn string, now doing) string {
 		if !ok {
 			return ""
 		}
-		flipped := ""
-		if shown.Flipped {
-			flipped = ":flipped"
-		}
 
-		return facing.String() + ":" + shown.From.String() + flipped
+		return shown.Said(facing)
 	}
-	sprite, ok := a.shown[standIn]
-	if !ok {
+	if _, ok := a.shown[standIn]; !ok {
 		return ""
 	}
-	tile := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, a.blank))
 
-	return facing.String() + ":" + strconv.Itoa(tile+1)
+	return art.SaidOfOneSprite(facing)
 }
 
 // piecePart is a part of a cell drawn from pieces: a rectangle of the
@@ -843,7 +836,7 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
 // pixel, "on:<layer>@<col>,<row>=<what>" for what a cell holds on a layer,
 // "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite) and
-// "npc-faces:<NPC>=<way>:<number>" (see hasNPCFacing).
+// "npc-faces:<NPC>=<way>:<what>" (see hasNPCFacing).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {

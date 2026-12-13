@@ -147,7 +147,7 @@ func (s *State) drawArt(area *ebiten.Image, tileID ids.ULID, rect image.Rectangl
 // again on every side, as it repeats, or for a tile picked at random the
 // tiles its eight neighbours pick. None of it can be painted on.
 func (s *State) drawRepeats(area *ebiten.Image, sprite art.Sprite, size int) {
-	if sprite.Arrange == art.ArrangeOne || sprite.Pieced() || sprite.Faced() {
+	if sprite.Arrange == art.ArrangeOne || sprite.Pieced() {
 		return
 	}
 	for down := -1; down <= 1; down++ {
@@ -191,14 +191,11 @@ func gridInk(line, size int) color.RGBA {
 }
 
 // tileUnder says which tile a pixel of the sheet is on, " · tile 2", for a
-// sprite of several tiles, or " · Facing west" for a character's facing.
+// sprite of several tiles.
 func (s *State) tileUnder(docs frame.Docs, pixel image.Point, size int) string {
 	sprite, ok := s.spriteNow(docs)
 	if !ok || len(sprite.More) == 0 {
 		return ""
-	}
-	if sprite.Faced() {
-		return " · " + facingName(s.facingInHand())
 	}
 	index := s.current
 	if s.several() {
@@ -209,11 +206,9 @@ func (s *State) tileUnder(docs frame.Docs, pixel image.Point, size int) string {
 }
 
 // hasTiles answers input scripts about the sprite's tiles:
-// "arranged:one", "arranged:pattern:<across>x<down>",
-// "arranged:random:<tiles>" or "arranged:facings:<tiles>";
-// "weights:<a>,<b>,…"; "in-hand:<number>" for the tile in hand, counted
-// from one; and "facings:<how many>" for how many of a character's four
-// facings are drawn.
+// "arranged:one", "arranged:pattern:<across>x<down>" or
+// "arranged:random:<tiles>"; "weights:<a>,<b>,…"; and "in-hand:<number>"
+// for the tile in hand, counted from one.
 func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 	sprite, ok := s.spriteNow(docs)
 	if !ok {
@@ -231,8 +226,6 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return strconv.Itoa(s.current+1) == value
 	case piecesState, pieceState, pastState:
 		return s.hasPieces(kind, value, docs)
-	case facingsState:
-		return s.hasFacings(value, docs)
 	}
 	count := strconv.Itoa(1 + len(sprite.More))
 	switch sprite.Arrange {
@@ -244,8 +237,6 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return value == "pieces:"+count
 	case art.ArrangeGroundPieces:
 		return value == "ground-pieces:"+count
-	case art.ArrangeFacings:
-		return value == "facings:"+count
 	case art.ArrangeOne:
 	}
 

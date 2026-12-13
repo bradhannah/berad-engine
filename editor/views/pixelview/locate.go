@@ -135,7 +135,7 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
-	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState, facingsState:
+	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState:
 		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)

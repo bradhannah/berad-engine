@@ -18,7 +18,7 @@ const (
 	// panelPicture is the side of the small picture of what the slot in
 	// hand shows, and numberWidth the room a rule's number takes.
 	panelPicture = 48
-	numberWidth  = 20
+	numberWidth  = 28
 	sectionGap   = 12
 )
 
@@ -30,6 +30,8 @@ const (
 	styleTitle
 	styleBody
 	styleMuted
+	// styleNumber is a rule's number, on a small chip.
+	styleNumber
 )
 
 // said is one line of the inspector: its words, where they start and how
@@ -73,7 +75,7 @@ func (w *writer) wrapped(text string, written style, indent int) {
 
 // numbered adds a rule: its number, then its words beside it.
 func (w *writer) numbered(number int, text string) {
-	w.lines = append(w.lines, said{text: strconv.Itoa(number), at: image.Pt(w.left, w.top), style: styleMuted})
+	w.lines = append(w.lines, said{text: strconv.Itoa(number), at: image.Pt(w.left, w.top), style: styleNumber})
 	w.wrapped(text, styleBody, numberWidth)
 }
 
@@ -193,6 +195,9 @@ func (s *State) drawInspector(screen *ebiten.Image, figure art.Figure) {
 			s.theme.DrawText(area, line.text, line.at.X, line.at.Y, ui.ColorInk())
 		case styleMuted:
 			s.theme.DrawText(area, line.text, line.at.X, line.at.Y, ui.ColorMuted())
+		case styleNumber:
+			ui.DrawCap(area, s.theme, line.text, line.at.X+ui.CapWidth(s.theme, line.text),
+				line.at.Y+ui.TextSize/ui.Half+ui.Half, false)
 		}
 	}
 	held := s.art.holdingOf(figure, s.slot)

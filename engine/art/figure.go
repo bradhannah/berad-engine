@@ -173,6 +173,23 @@ type Shown struct {
 // itself, neither borrowed from another nor turned over.
 func (s Shown) Own(slot Slot) bool { return s.From == slot && !s.Flipped }
 
+// Said tells a scripted walk what shows a character facing a way: the
+// facing, then the slot whose sprite is drawn, with ":flipped" when it is
+// turned over, as "east:walk:east" and "west:walk:east:flipped".
+func (s Shown) Said(facing Facing) string {
+	flipped := ""
+	if s.Flipped {
+		flipped = ":flipped"
+	}
+
+	return facing.String() + ":" + s.From.String() + flipped
+}
+
+// SaidOfOneSprite tells a scripted walk what shows a character that one
+// sprite shows: the facing and "sprite", as "east:sprite". The character
+// turns, and its one sprite shows it every way.
+func SaidOfOneSprite(facing Facing) string { return facing.String() + ":sprite" }
+
 // Shows returns what a character shows in a slot: the slot's own sprite,
 // or the first that serves of its opposite turned over, for west and east;
 // what standing shows for the same facing, for walking; and standing

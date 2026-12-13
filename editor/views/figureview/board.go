@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -30,9 +32,11 @@ const (
 	// A card's picture is square, this big at most and at least.
 	pictureMost  = 84
 	pictureLeast = 28
-	// headLines is a column's head, its facing and what that looks like;
-	// textLines a card's words, the name and what the slot shows; and
-	// saidLines the lines under the board about the slot in hand.
+	// headLines is a column's head, its facing and what that looks like,
+	// which takes a line more where the cards are narrow; textLines a
+	// card's words, the name and what the slot shows; and saidLines the
+	// lines under the board about the slot in hand, which has every line
+	// to the foot of the window where there is no stage.
 	headLines = 2
 	textLines = 3
 	saidLines = 2
@@ -60,16 +64,19 @@ type board struct {
 	heads   int
 	cards   [art.ActionCount][art.FacingCount]image.Rectangle
 	picture int
-	// said is the top of the lines about the slot in hand, and stage the
-	// stage's place, empty when the window is too short for one.
-	said  int
-	stage image.Rectangle
+	// looks is how many lines what a facing looks like is written on.
+	looks int
+	// said is the top of the lines about the slot in hand, foot the
+	// bottom of the board's room, and stage the stage's place, empty
+	// when the window is too short for one.
+	said, foot int
+	stage      image.Rectangle
 }
 
 func newBoard() board {
 	return board{
-		left: 0, width: 0, heads: 0, cards: [art.ActionCount][art.FacingCount]image.Rectangle{}, picture: 0, said: 0,
-		stage: ui.Zero(),
+		left: 0, width: 0, heads: 0, cards: [art.ActionCount][art.FacingCount]image.Rectangle{}, picture: 0, looks: 1,
+		said: 0, foot: 0, stage: ui.Zero(),
 	}
 }
 
@@ -91,10 +98,17 @@ func (s *State) layoutBoard() {
 	placed := &s.board
 	placed.left, placed.width = content.Min.X+ui.Inset, content.Dx()-ui.Half*ui.Inset
 	placed.heads = ui.Inset + ui.LineHeight + ui.Gap
-	cardsTop := placed.heads + headLines*ui.LineHeight + ui.Gap
 	bottom := content.Max.Y - ui.Inset
+	placed.foot = bottom
 	cardWidth := (placed.width - labelWidth - (art.FacingCount-1)*cardGap) / art.FacingCount
 	cardWidth = max(cardLeast, min(cardMost, cardWidth))
+	placed.looks = 1
+	for _, facing := range art.TheFacings() {
+		if s.theme.TextWidth(looking(facing)) > cardWidth {
+			placed.looks = headLines
+		}
+	}
+	cardsTop := placed.heads + (headLines-1+placed.looks)*ui.LineHeight + ui.Gap
 	words := textLines * ui.LineHeight
 	room := bottom - cardsTop - cardGap - saidLines*ui.LineHeight - stageLeast - ui.Half*ui.Inset
 	placed.picture = room/art.ActionCount - ui.Half*cardPad - ui.Gap - words
@@ -178,15 +192,22 @@ func (s *State) usedBy(docs frame.Docs) string {
 // cards and the lines about the slot in hand.
 func (s *State) drawBoard(screen *ebiten.Image, docs frame.Docs, figure art.Figure) {
 	placed := s.board
-	heading := "THE FIGURE “" + name(docs, s.figure, "Figure") + "” · A SLOT FOR EACH ACTION AND FACING"
+	heading, users := "THE FIGURE “"+name(docs, s.figure, "Figure")+"”", s.usedBy(docs)
+	if whole := heading + " · A SLOT FOR EACH ACTION AND FACING"; s.theme.LabelWidth(whole)+ui.Inset+
+		s.theme.TextWidth(users) <= placed.width {
+		heading = whole
+	}
 	s.theme.Heading(screen, heading, placed.left, ui.Inset)
 	used := placed.left + s.theme.LabelWidth(heading) + ui.Inset
-	s.theme.DrawText(screen, s.theme.FitText(s.usedBy(docs), placed.left+placed.width-used), used, ui.Inset-ui.Half,
+	s.theme.DrawText(screen, s.theme.FitText(users, placed.left+placed.width-used), used, ui.Inset-ui.Half,
 		ui.ColorMuted())
 	for _, facing := range art.TheFacings() {
 		column := s.board.card(art.Slot{Action: art.ActionStand, Facing: facing})
 		s.drawCentred(screen, artplugin.FacingLabel(facing), column, placed.heads, true, ui.ColorInk())
-		s.drawCentred(screen, looking(facing), column, placed.heads+ui.LineHeight, false, ui.ColorMuted())
+		looks := s.theme.Wrap(looking(facing), column.Dx())
+		for line, text := range looks[:min(len(looks), placed.looks)] {
+			s.drawCentred(screen, text, column, placed.heads+(line+1)*ui.LineHeight, false, ui.ColorMuted())
+		}
 	}
 	for _, action := range art.TheActions() {
 		row := s.board.card(art.Slot{Action: action, Facing: art.FacingSouth})
@@ -310,8 +331,8 @@ func (s *State) saidOf(docs frame.Docs, held holding) (string, string) {
 }
 
 // drawSaid writes the lines about the slot in hand: its name strongly,
-// then the rest after it when that fits on the line, and under it when it
-// does not.
+// then the rest after it when that fits on the line, and under it, over as
+// many lines as there is room for, when it does not.
 func (s *State) drawSaid(screen *ebiten.Image, docs frame.Docs, held holding) {
 	lead, rest := s.saidOf(docs, held)
 	left, top := s.board.left, s.board.said
@@ -322,8 +343,26 @@ func (s *State) drawSaid(screen *ebiten.Image, docs frame.Docs, held holding) {
 
 		return
 	}
-	rest = strings.TrimPrefix(rest, " · ")
-	s.theme.DrawText(screen, s.theme.FitText(rest, s.board.width), left, top+ui.LineHeight, ui.ColorInk())
+	room := saidLines - 1
+	if s.board.stage.Empty() {
+		room = max(room, (s.board.foot-top)/ui.LineHeight-1)
+	}
+	lines := s.theme.Wrap(sentence(strings.TrimPrefix(rest, " · ")), s.board.width)
+	if len(lines) > room {
+		lines = lines[:room]
+		lines[room-1] = s.theme.FitText(lines[room-1]+"…", s.board.width)
+	}
+	for line, text := range lines {
+		s.theme.DrawText(screen, text, left, top+(line+1)*ui.LineHeight, ui.ColorInk())
+	}
+}
+
+// sentence starts words with a capital, as words on a line of their own
+// start.
+func sentence(text string) string {
+	first, size := utf8.DecodeRuneInString(text)
+
+	return string(unicode.ToUpper(first)) + text[size:]
 }
 
 // drawDashed draws an empty slot's outline: dashes along each side of a

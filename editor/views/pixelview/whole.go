@@ -15,10 +15,11 @@ import (
 )
 
 // The tile in hand as a whole (increment 85): copied, pasted over and
-// flipped, so a character facing east is drawn once and becomes the one
-// facing west. Copy puts the tile in hand on the clipboard; Paste paints
-// what was copied over the tile in hand, in this sprite or another; and a
-// flip turns the tile in hand over, left to right or top to bottom. Each
+// flipped, so a character drawn facing east in one sprite becomes, in
+// another, the one facing west. Copy puts the tile in hand on the
+// clipboard; Paste paints what was copied over the tile in hand, in this
+// sprite or another; and a flip turns the tile in hand over, left to right
+// or top to bottom. Each
 // of Paste and a flip is one paint of the pixels it changes, so one step
 // of undo, and leaves out, and counts, the pixels the sprite's template
 // does not allow. The buttons are in the left panel under the tools; the
@@ -124,16 +125,14 @@ func (s *State) drawWhole(screen *ebiten.Image) {
 	}
 }
 
-// inHandName names the tile in hand as its sprite's strip does: a
-// character's facing, a wall's or a ground's piece, or "Tile 2".
+// inHandName names the tile in hand as its sprite's strip does: a wall's
+// or a ground's piece, or "Tile 2".
 func (s *State) inHandName(docs frame.Docs) string {
 	sprite, ok := s.spriteNow(docs)
 	tileID, tiled := s.tileID(docs)
 	switch {
 	case !ok || !tiled:
 		return "the tile"
-	case sprite.Faced():
-		return facingName(s.facingInHand())
 	case sprite.Pieced():
 		return pieceName(s.strip.piece)
 	}

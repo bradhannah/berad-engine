@@ -111,3 +111,53 @@ func TestAFigureShowsThePlayer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestOneSpriteShowsThePlayerEveryWay plays a folder whose player one
+// sprite shows. The player still turns to face the way they step, and the
+// one sprite shows them every way and whatever they do: a sprite knows
+// nothing of facing, which is a figure's to tell apart.
+func TestOneSpriteShowsThePlayerEveryWay(t *testing.T) {
+	t.Parallel()
+	folder := field(t)
+	tile, err := art.NewTile(art.DefaultTileSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tile.Set(0, 0, art.Loose(0x336699, art.MaxOpacity)); err != nil {
+		t.Fatal(err)
+	}
+	const sprite, drawn = firstSlot, firstSlot + slotTile
+	folder["sprites/hero.json"] = document(t, art.SpriteFormatName, art.SpriteVersion, id(sprite), "Hero",
+		art.OneTile(id(drawn), ids.ULID{}).Encode)
+	folder["tiles/hero.json"] = document(t, art.TileFormatName, art.TileVersion, id(drawn), "Hero", tile.Encode)
+	settings := game.DefaultSettings()
+	settings.Start, settings.Player = game.Start{Zone: id(1), Floor: id(2), Col: 5, Row: 5}, id(sprite)
+	folder["game-settings/game-settings.json"] = document(t, game.SettingsFormatName, game.SettingsVersion,
+		game.SettingsID(), game.SettingsName, settings.Encode)
+	var reported []string
+	window, err := player.Open(player.Options{
+		Project: folder, Title: "Field", Seed: 1,
+		Report: func(problem string) { reported = append(reported, problem) },
+		Script: []player.ScriptStep{
+			{Repeat: 10, Must: "playing"}, {Repeat: 10, Must: "sprite:player"},
+			{Repeat: 10, Must: "faces:south:sprite"},
+			{Repeat: play.StepTicks, Hold: []string{"Right"}, Must: "faces:east:sprite"},
+			{Repeat: 60, Must: "player:6,5"},
+			{Repeat: play.StepTicks, Hold: []string{"Up"}, Must: "faces:north:sprite"},
+			{Repeat: 60, Must: "player:6,4"},
+			{Repeat: play.StepTicks, Hold: []string{"Left"}, Must: "faces:west:sprite"},
+			{Repeat: 60, Must: "player:5,4"},
+			{Repeat: 1, Quit: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, window)
+	if window.Err() != nil || len(reported) != 0 {
+		t.Fatalf("the walk reaches every state, with nothing to report: %v %v", window.Err(), reported)
+	}
+	if err := window.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
