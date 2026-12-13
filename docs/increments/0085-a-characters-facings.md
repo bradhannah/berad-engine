@@ -149,6 +149,27 @@ Not in a pull request yet.
   his player was set to Facings, copied, pasted and flipped as above, and
   the launched game showed it turn each way.
 
+## Changed after its author tried it
+
+Its author tried it on 2026-12-13, on a copy of his project, and said:
+"yes, it works! at some point I will want to be able to animate them too.
+I wonder if I should have split these into separate sprites, which I can
+animate and then tie them together through a different construct".
+
+Settled by its author on 2026-12-13, after trying it:
+
+- **Each facing becomes a sprite of its own,** tied to the others by a
+  figure, so that each can be animated on its own. The figure is recorded
+  in [the features](../EDITOR_FEATURES.md#tiles-and-sprites).
+- **The Facings arrangement goes before this increment is merged,** and
+  the figure takes its place, so that no project is ever saved with a
+  sprite arranged as Facings. The turning in a game, in a Preview and on
+  the Map stays, and so do Copy, Paste and the two flips.
+
+Neither is built yet. He has not said whether the player should turn as
+well as NPCs, what the four are called or what a diagonal step shows;
+those stay as chosen above, for him to check.
+
 ## Not in this increment
 
 - **Which way a placed NPC faces to begin with.** It starts facing south.

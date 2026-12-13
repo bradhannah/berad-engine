@@ -813,7 +813,48 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   and action agreed on 2026-10-25, under
   [objects and definitions](#objects-and-definitions), with walking and a
   game's own number of facings, is not built. See
-  [increment 85](increments/0085-a-characters-facings.md).
+  [increment 85](increments/0085-a-characters-facings.md). Having tried it
+  that day, its author chose the figure, below, to take this arrangement's
+  place before it is merged.
+- **Agreed (2026-12-13):** **a figure ties a character's sprites together.**
+  Having tried the facings above, its author said he would want to animate
+  them, and wondered "if I should have split these into separate sprites,
+  which I can animate and then tie them together through a different
+  construct". He asked for "wireframes of how we can stitch them together",
+  adding "Perhaps, the stiching UI helps us easily access them", and chose
+  from them. Each facing is a sprite of its own, as agreed on 2026-10-25 under
+  [objects and definitions](#objects-and-definitions); a sprite stays one
+  picture, or its frames, and knows nothing of facing or action. What ties
+  them is called a **figure**. As drawn for him, it has a slot for each
+  action, Stand and Walk, and each facing, and a slot holds a sprite; the
+  player and an NPC are shown by a figure, and several can share one; one
+  shown by a single sprite never turns, as before. A figure is a thing in the
+  Project window, as a sprite is, and opens in a tab of its own: a board of
+  the slots, each showing its sprite, with the slot in hand set in the
+  inspector, and a stage where the arrow keys walk the figure as a game will
+  show it. A sprite opens from its slot, and while it is drawn the Pixel
+  editor shows its figure under the canvas, where every other slot is a click
+  away and an empty one offers a new sprite. An empty west or east slot shows
+  its opposite, flipped left to right, by itself, and says so, and a sprite of
+  its own in that slot takes the flipped one's place: asked whether a slot
+  should be able to show another facing flipped, he said "both modes perhaps -
+  one that allows inferred flip, and the other that lets you override?", and
+  then settled it so. The Facings arrangement goes before it is merged, and
+  the figure takes its place; the turning in a game, in a Preview and on the
+  Map stays, and so do Copy, Paste and the two flips of the tile in hand.
+  (Rejected: a sprite for each action holding its four facings, as increment
+  85 held them; the figure set in the Pixel editor's strip; the figure set in
+  the Project window's inspector.) **Tentative,** drawn for him and not yet
+  answered: where no flip serves, an empty Walk slot shows what Stand shows
+  for the same facing, and an empty Stand slot shows Stand, Facing south, so a
+  figure with that one sprite already works; Stand and Walk are the only
+  actions for now; a sprite made new in a slot is empty and named for its
+  slot; a sprite is taken out of a slot as it is elsewhere, by the first row
+  of the list it was chosen from; and the words slot, Stand and Walk. What
+  increment 85 left for him to check still is: that the player turns as well
+  as NPCs, the four names and what a diagonal step shows. Frames and their
+  timing, under [animation](#animation), have not been drawn for a figure. Not
+  built.
 
 ### Animation
 
