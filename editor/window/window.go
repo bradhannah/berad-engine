@@ -23,6 +23,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/audioview"
 	"github.com/bradhannah/berad-engine/editor/views/browser"
 	"github.com/bradhannah/berad-engine/editor/views/clockview"
+	"github.com/bradhannah/berad-engine/editor/views/figureview"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/mapview"
 	"github.com/bradhannah/berad-engine/editor/views/paletteview"
@@ -111,7 +112,8 @@ func connect(ctx context.Context, args Args, registry *plugin.Registry, hosts bo
 	switch args.View {
 	case mapview.ViewName, browser.ViewName, workflowview.ViewName, watchview.ViewName,
 		clockview.ViewName, audioview.ViewName, pixelview.ViewName, paletteview.ViewName, stateview.ViewName,
-		stateview.SignalsViewName, stateview.ConstantsViewName, playview.ViewName, templateview.ViewName:
+		stateview.SignalsViewName, stateview.ConstantsViewName, playview.ViewName, templateview.ViewName,
+		figureview.ViewName:
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnknownView, args.View)
 	}
@@ -146,6 +148,8 @@ func undoGroup(args Args) string {
 		return paletteview.UndoGroup(args.Target)
 	case templateview.ViewName:
 		return templateview.UndoGroup(args.Target)
+	case figureview.ViewName:
+		return figureview.UndoGroup(args.Target)
 	case stateview.ViewName, stateview.SignalsViewName, stateview.ConstantsViewName:
 		return stateview.ViewName
 	}
@@ -172,6 +176,8 @@ func newView(args Args, window ids.ULID, theme *ui.Theme) frame.View {
 		return paletteview.New(window, args.Target, theme)
 	case templateview.ViewName:
 		return templateview.New(window, args.Target, theme)
+	case figureview.ViewName:
+		return figureview.New(window, args.Target, theme)
 	case stateview.ViewName:
 		return stateview.New(window, args.Target, theme)
 	case stateview.SignalsViewName:

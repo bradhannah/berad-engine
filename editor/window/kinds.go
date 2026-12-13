@@ -7,6 +7,7 @@ import (
 	"github.com/bradhannah/berad-engine/editor/views/audioview"
 	"github.com/bradhannah/berad-engine/editor/views/browser"
 	"github.com/bradhannah/berad-engine/editor/views/clockview"
+	"github.com/bradhannah/berad-engine/editor/views/figureview"
 	"github.com/bradhannah/berad-engine/editor/views/mapview"
 	"github.com/bradhannah/berad-engine/editor/views/paletteview"
 	"github.com/bradhannah/berad-engine/editor/views/pixelview"
@@ -36,6 +37,8 @@ func viewIcon(view string) ui.Icon {
 		return ui.IconPalette
 	case templateview.ViewName:
 		return ui.IconTemplate
+	case figureview.ViewName:
+		return ui.IconFigure
 	case clockview.ViewName:
 		return ui.IconClock
 	case watchview.ViewName:

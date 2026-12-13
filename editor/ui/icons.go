@@ -35,6 +35,9 @@ const (
 	IconPlay
 	// IconTemplate is a template: a frame round a clear middle.
 	IconTemplate
+	// IconFigure is a figure, which ties a character's sprites together: a
+	// person drawn in pixels.
+	IconFigure
 	// IconPlace is a place: the ring a map draws for an anchor.
 	IconPlace
 	// IconZoneLoop is a zone loop, the kind of workflow a zone runs: an
@@ -112,7 +115,7 @@ func IconColor(icon Icon) color.RGBA {
 		return ColorMuted()
 	case IconWatch, IconPlay:
 		return ColorLive()
-	case IconSprite, IconPalette, IconTemplate:
+	case IconSprite, IconPalette, IconTemplate, IconFigure:
 		return ColorArt()
 	case IconPlace, IconHome:
 		return ColorSelect()
@@ -134,12 +137,13 @@ const chipRadius = 4
 
 // Chipped reports whether an icon is a document's, drawn white on a filled
 // chip of its type's muted colour, so its type is found at a glance: zones
-// and floors, workflows and zone loops, NPCs, sounds, sprites, palettes and
-// templates. Folders, places, Home, the clock, Watch, Play, settings and the
-// project keep a plain mark.
+// and floors, workflows and zone loops, NPCs, sounds, sprites, figures,
+// palettes and templates. Folders, places, Home, the clock, Watch, Play,
+// settings and the project keep a plain mark.
 func Chipped(icon Icon) bool {
 	switch icon {
-	case IconZone, IconFloor, IconWorkflow, IconZoneLoop, IconNPC, IconSound, IconSprite, IconPalette, IconTemplate:
+	case IconZone, IconFloor, IconWorkflow, IconZoneLoop, IconNPC, IconSound, IconSprite, IconPalette, IconTemplate,
+		IconFigure:
 		return true
 	case IconNone, IconFolder, IconProject, IconClock, IconWatch, IconSettings, IconPlay, IconPlace, IconSignal,
 		IconHome, IconConstant, IconSelect, IconGround, IconWalls, IconDoor, IconErase, IconResize, IconGrip, IconCross:
@@ -201,7 +205,7 @@ func DrawIconInk(screen *ebiten.Image, icon Icon, corner image.Point, ink color.
 		drawSpeaker(screen, left, top, ink)
 	case IconProject, IconClock, IconWatch, IconHome:
 		drawWindowIcon(screen, icon, left, top, ink)
-	case IconSprite, IconPalette, IconSettings, IconTemplate:
+	case IconSprite, IconPalette, IconSettings, IconTemplate, IconFigure:
 		drawArtIcon(screen, icon, left, top, ink)
 	case IconPlay, IconPlace, IconZoneLoop, IconSignal:
 		drawMark(screen, icon, corner, ink)
@@ -295,8 +299,8 @@ func drawWindowIcon(screen *ebiten.Image, icon Icon, left, top float32, ink colo
 	case IconHome:
 		drawHouse(screen, left, top, ink)
 	case IconNone, IconZone, IconFloor, IconWorkflow, IconNPC, IconFolder, IconSound, IconSprite,
-		IconPalette, IconSettings, IconPlay, IconTemplate, IconPlace, IconZoneLoop, IconSignal, IconConstant,
-		IconSelect, IconGround, IconWalls, IconDoor, IconErase, IconResize, IconGrip, IconCross:
+		IconPalette, IconSettings, IconPlay, IconTemplate, IconFigure, IconPlace, IconZoneLoop, IconSignal,
+		IconConstant, IconSelect, IconGround, IconWalls, IconDoor, IconErase, IconResize, IconGrip, IconCross:
 	}
 }
 
@@ -308,12 +312,14 @@ func drawHouse(screen *ebiten.Image, left, top float32, ink color.RGBA) {
 	pen.StrokeRect(screen, left+iconDot+1, eaves-1, IconSize-Half*(iconDot+1), IconSize/Half, iconStroke, ink, true)
 }
 
-// drawArtIcon draws the icon of a sprite, a palette, the settings or a
-// template.
+// drawArtIcon draws the icon of a sprite, a figure, a palette, the settings
+// or a template.
 func drawArtIcon(screen *ebiten.Image, icon Icon, left, top float32, ink color.RGBA) {
 	switch icon {
 	case IconSprite:
-		drawHeart(screen, left, top, ink)
+		drawPixels(screen, heartRows(), left, top, ink)
+	case IconFigure:
+		drawPixels(screen, personRows(), left, top, ink)
 	case IconPalette:
 		drawRamp(screen, left, top, ink)
 	case IconSettings:
@@ -351,14 +357,27 @@ func drawFrame(screen *ebiten.Image, left, top float32, ink color.RGBA) {
 		false)
 }
 
+// Rows of an icon drawn in pixels that are used more than once: a row
+// filled from side to side, and one filled in its middle three.
+const (
+	pixelsAcross = "XXXXXXX"
+	pixelsMiddle = "..XXX.."
+)
+
 // heartRows is a sprite's icon, a heart in pixels, one string per row.
 func heartRows() []string {
-	return []string{".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."}
+	return []string{".XX.XX.", pixelsAcross, pixelsAcross, ".XXXXX.", pixelsMiddle, "...X..."}
 }
 
-// drawHeart draws a sprite: a heart drawn in big pixels.
-func drawHeart(screen *ebiten.Image, left, top float32, ink color.RGBA) {
-	rows := heartRows()
+// personRows is a figure's icon, a person in pixels, one string per row:
+// a head, arms out from a body, and two legs.
+func personRows() []string {
+	return []string{pixelsMiddle, pixelsMiddle, pixelsAcross, pixelsMiddle, pixelsMiddle, "..X.X..", "..X.X.."}
+}
+
+// drawPixels draws an icon given as rows of big pixels, a sprite's heart
+// or a figure's person, in the middle of the icon's height.
+func drawPixels(screen *ebiten.Image, rows []string, left, top float32, ink color.RGBA) {
 	top += float32(IconSize-len(rows)*iconPixel) / Half
 	for row, pixels := range rows {
 		for col := range len(pixels) {

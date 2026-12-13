@@ -158,7 +158,7 @@ func (s *shell) finishReopening(plan *reopening) {
 func viewKind(view string) string {
 	names := map[string]string{
 		"map": "a Map", "workflow": "a Workflow", "watch": "a Watch", "pixel": "a sprite",
-		"palette": "a palette", "audio": "the Audio window", "template": "a template",
+		"palette": "a palette", "audio": "the Audio window", "template": "a template", "figure": "a figure",
 	}
 	if name, ok := names[view]; ok {
 		return name

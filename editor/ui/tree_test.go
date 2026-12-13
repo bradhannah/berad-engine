@@ -148,3 +148,13 @@ func TestAConstantHasAMark(t *testing.T) {
 	}
 	ui.DrawIcon(ebiten.NewImage(ui.IconSize, ui.IconSize), ui.IconConstant, image.Pt(0, 0))
 }
+
+// TestAFigureHasAMark gives a figure an icon of its own, a person drawn in
+// pixels, on a chip in the colour of art as a sprite's is (increment 86).
+func TestAFigureHasAMark(t *testing.T) {
+	t.Parallel()
+	if ui.IconColor(ui.IconFigure) != ui.ColorArt() || !ui.Chipped(ui.IconFigure) {
+		t.Fatal("a figure's mark is a document's, in the colour of art")
+	}
+	ui.DrawIcon(ebiten.NewImage(ui.IconSize, ui.IconSize), ui.IconFigure, image.Pt(0, 0))
+}
