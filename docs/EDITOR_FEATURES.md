@@ -815,7 +815,10 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   game's own number of facings, is not built. See
   [increment 85](increments/0085-a-characters-facings.md). Having tried it
   that day, its author chose the figure, below, to take this arrangement's
-  place before it is merged.
+  place before it was merged, and
+  [increment 86](increments/0086-a-characters-figure.md) took it out: a
+  sprite is no longer set to Facings. That a character faces one of the
+  four, the way it last stepped, stays.
 - **Agreed (2026-12-13):** **a figure ties a character's sprites together.**
   Having tried the facings above, its author said he would want to animate
   them, and wondered "if I should have split these into separate sprites,
@@ -853,8 +856,14 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   of the list it was chosen from; and the words slot, Stand and Walk. What
   increment 85 left for him to check still is: that the player turns as well
   as NPCs, the four names and what a diagonal step shows. Frames and their
-  timing, under [animation](#animation), have not been drawn for a figure. Not
-  built.
+  timing, under [animation](#animation), have not been drawn for a figure.
+  Built as drawn, the tentative parts with it: the figure, its tab, the
+  Figures place in the Project window and what shows the player and an NPC
+  in [increment 86](increments/0086-a-characters-figure.md), and the figure
+  under the Pixel editor's canvas in
+  [increment 87](increments/0087-a-sprites-figure-under-its-canvas.md).
+  Each lists what was chosen while building, for its author to check. A
+  slot's sprite shows its first tile; frames are not built.
 
 ### Animation
 

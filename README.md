@@ -4,8 +4,8 @@ A Go/Ebitengine engine and shared editor for top-down tile RPGs.
 
 **Experimental and early.** The editor is one window with a tab for each view
 open: a project browser, Map, Text, Workflow, Audio, a Pixel editor, a
-Palette Editor and a Template editor, and a preview that walks a player
-through a zone. The
+Palette Editor, a Template editor and a Figure editor, and a preview that
+walks a player through a zone. The
 engine has floors, zones, stand-in tiles, walking, NPCs that follow
 workflows, and a player that plays a project in a window of its own,
 outside the editor. There are no game features beyond that, and no stable
@@ -140,7 +140,22 @@ game's project is.
   Pixel editor, Template chooses a sprite's template, and New ▾ offers a
   sprite drawn to each. The pencil and the fill skip what a template does
   not allow; discouraged pixels are shaded and counted. The sample's lantern
-  is drawn to Pickup, and its figures to Character.
+  is drawn to Pickup, and its people to Character.
+- **Figures:** a figure ties a character's sprites together, one for each
+  action, Stand and Walk, and each way it faces. New ▾ › Figure in the
+  project browser makes one and opens it in the Figure editor: a board of
+  its slots. Click a slot to take it in hand; in the inspector, New sprite
+  here makes a sprite for it and opens it in the Pixel editor, and Choose…
+  puts in a sprite the project has. An empty west or east slot shows its
+  opposite turned over, and the board says what every empty slot shows. The
+  arrow keys walk the figure on the stage under the board. Where a sprite
+  is chosen to show an NPC or the player, a figure can be chosen instead,
+  and they then show the sprite for what they are doing and the way they
+  face ([increment 86](docs/increments/0086-a-characters-figure.md)). While
+  a sprite that sits in a figure is drawn, the Pixel editor shows the
+  figure's slots under the canvas: click one to go to its sprite, or an
+  empty one for a new sprite
+  ([increment 87](docs/increments/0087-a-sprites-figure-under-its-canvas.md)).
 
 `Cmd+Z` / `Cmd+Shift+Z` undo and redo (a whole stroke is one step); `Cmd+N`
 opens another view of the same zone, and the views update live and share undo;

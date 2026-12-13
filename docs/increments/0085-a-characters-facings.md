@@ -2,6 +2,14 @@
 
 **Status:** Built
 
+**Changed before it was merged:** the Facings arrangement described here, a
+sprite of four tiles, was taken out by
+[increment 86](0086-a-characters-figure.md), where a figure holds a sprite
+for each facing. What is left of this increment is that a character faces
+one of four ways, and Copy, Paste and the two flips of the tile in hand.
+See [Changed after its author tried it](#changed-after-its-author-tried-it).
+The rest of this record is as it was built.
+
 A character that turns is drawn as four tiles, one for each way it faces,
 and a game shows the one for the way it last stepped. Until now a character
 showed one tile whichever way it went. A sprite is set to Facings in the
@@ -166,9 +174,30 @@ Settled by its author on 2026-12-13, after trying it:
   sprite arranged as Facings. The turning in a game, in a Preview and on
   the Map stays, and so do Copy, Paste and the two flips.
 
-Neither is built yet. He has not said whether the player should turn as
-well as NPCs, what the four are called or what a diagonal step shows;
-those stay as chosen above, for him to check.
+Both are built, on the same branch, as
+[increment 86](0086-a-characters-figure.md) and
+[increment 87](0087-a-sprites-figure-under-its-canvas.md). Of what this
+record lists:
+
+- **Gone:** Facings as a choice in the Pixel editor's strip, its four
+  cards and the four as they turn; becoming Facings and what it refused;
+  the refusal of a sprite arranged so to a definition; `ArrangeFacings`,
+  `Sprite.Faced`, `Sprite.FacingTile` and `Sprite.FacingsDrawn`; and the
+  tests that held them, `TestACharacterShowsTheTileOfItsFacing`,
+  `TestAFacingNotYetDrawn`, `TestFacingsAreExactlyFour`,
+  `TestACharactersFourFacings`, `TestFacingsAreForCharacters`,
+  `TestACharactersFacingsAreForCharacters`,
+  `TestAnNPCShowsTheTileOfItsFacing` and the real-window walk
+  `TestACharactersFacingsInAWindow`. A sprite saved as Facings is refused,
+  as any arrangement the engine does not know is.
+- **Stays:** the four facings and their names; that the player and an NPC
+  face the way they last stepped, with the rule for a diagonal step, in a
+  game, in a Preview and on the Map; and Copy, Paste and the two flips of
+  the tile in hand, with their buttons, their keys and their tests.
+
+He has not said whether the player should turn as well as NPCs, what the
+four are called or what a diagonal step shows; those stay as chosen above,
+for him to check.
 
 ## Not in this increment
 
