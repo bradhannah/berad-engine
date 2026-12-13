@@ -1,6 +1,6 @@
 # Increment 84: Hard edges at a whole-number scale
 
-**Status:** Built
+**Status:** Judged by its author on 2026-12-12
 
 A game drawn at a whole number of times its screen now shows every pixel
 as a block of one colour. Until now it was smoothed there, so a game looked
@@ -111,7 +111,17 @@ Not in a pull request yet.
 
 ## Changed after its author tried it
 
-- None yet.
+Tried by its author on 2026-12-12, after it merged. Asked how the game
+looked, its author answered "Looks sharp". Nothing was changed.
+
+What was tried was a game in a window of its own, which opens at 6 times
+the screen on the display it was tried on, one of two pixels to a point.
+That display was set to show more than its panel holds: the system draws
+it at two pixels to a point and then shrinks the whole picture to 0.84 of
+its size, whatever the engine draws. It is a display of the kind in the
+note below on a display whose own scale is not a whole number. A walk
+reads a window's pixels before the system shrinks them, so only an eye
+can judge there, and to its author's eye the game was sharp.
 
 ## Not in this increment
 
