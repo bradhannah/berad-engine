@@ -71,8 +71,9 @@ type Settings struct {
 	Rows    int `json:"rows"`
 	// Start is the player start, zero until one is placed.
 	Start Start `json:"start,omitzero"`
-	// Player is the sprite that shows the player, zero until one is chosen:
-	// until then the player is drawn as a disc.
+	// Player is what shows the player, a sprite or a figure (increment
+	// 86), as an NPC's does; zero until one is chosen: until then the
+	// player is drawn as a disc.
 	Player ids.ULID `json:"player,omitzero"`
 }
 

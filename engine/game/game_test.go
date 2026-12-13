@@ -3,6 +3,7 @@ package game_test
 import (
 	"encoding/json"
 	"errors"
+	"image"
 	"testing"
 
 	"github.com/bradhannah/berad-engine/engine/game"
@@ -404,5 +405,66 @@ func TestRunnersShowEachNPC(t *testing.T) {
 	}
 	if _, found := played.Workflow(id(99)); found || played.Zone() != id(zoneID) {
 		t.Fatal("no workflow the game lacks, and the zone played is the town")
+	}
+}
+
+// TestACharacterIsWalkingWhileItTakesAStep holds what a figure goes by
+// (increment 86): a character is walking for as long as a step of its is
+// under way, through one step into the next with no gap, and standing
+// before its first and after its last.
+func TestACharacterIsWalkingWhileItTakesAStep(t *testing.T) {
+	t.Parallel()
+	project := town(t)
+	walks, err := flow.New(id(30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	move, err := flow.NewNode(flow.KindMove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move.ID = id(31)
+	for name, value := range map[string]any{"direction": flow.DirectionLeft, "tiles": 2} {
+		if move, err = move.WithParam(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait, err := flow.NewNode(flow.KindWait)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait.ID = id(32)
+	if wait, err = wait.WithParam("duration", flow.Duration{Amount: 1, Unit: flow.UnitHours, Clock: flow.ClockGame}); err != nil {
+		t.Fatal(err)
+	}
+	if err := walks.Insert([]flow.Node{move, wait}, nil, []flow.Link{
+		{From: id(30), Output: flow.OutputNext, To: move.ID}, {From: move.ID, Output: flow.OutputNext, To: wait.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	project.Workflows[id(dayID)] = walks
+	played, err := game.New(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clerk := played.Characters()[0]; clerk.Walking {
+		t.Fatalf("before its first step the clerk is walking: %+v", clerk)
+	}
+	var walked, stood int
+	for range 4 * play.StepTicks {
+		played.Step(play.Input{Held: 0, Pressed: 0})
+		clerk := played.Characters()[0]
+		switch {
+		case clerk.Walking && stood > 0:
+			t.Fatalf("the clerk stood for %d ticks between its two steps", stood)
+		case clerk.Walking:
+			walked++
+		case walked > 0:
+			stood++
+		}
+	}
+	clerk := played.Characters()[0]
+	if walked < 2*play.StepTicks-2 || stood == 0 || clerk.X != 7 || clerk.Faces != image.Pt(-1, 0) {
+		t.Fatalf("the clerk walked for %d ticks and then stood for %d, at %v facing %v", walked, stood, clerk.X, clerk.Faces)
 	}
 }

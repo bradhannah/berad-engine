@@ -77,7 +77,7 @@ func NewScreen() *Screen {
 // its art, drawn now from the project's documents.
 func (s *Screen) Start(loaded gameload.Loaded, source gameload.Source) {
 	s.tile, s.npcSprites = loaded.TileSize, loaded.NPCSprites
-	s.art.Draw(source, loaded.Sprites, loaded.TileSize)
+	s.art.Draw(source, loaded.Sprites, loaded.Figures, loaded.TileSize)
 }
 
 // Art is the art the game shows.
@@ -314,14 +314,26 @@ func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, fill col
 	}
 }
 
-// figure is a character or the player, drawn in order of the row it stands
+// body is a character or the player, drawn in order of the row it stands
 // on, so whoever is lower on the screen is drawn in front. faces is which
-// of the four ways it faces, a step of one cell.
-type figure struct {
+// of the four ways it faces, a step of one cell, and action what it is
+// doing, standing or walking, which a figure shows apart (increment 86).
+type body struct {
 	key    string
 	x, y   float64
 	faces  image.Point
+	action art.Action
 	player bool
+}
+
+// actionOf is what a character is doing as a figure tells it apart:
+// walking while it takes a step, and standing otherwise.
+func actionOf(stepping bool) art.Action {
+	if stepping {
+		return art.ActionWalk
+	}
+
+	return art.ActionStand
 }
 
 // spriteOf is the key of the art an NPC shows now: the sprite in its
@@ -349,16 +361,18 @@ func (s *Screen) spriteOf(played *game.Game, npcID ids.ULID) string {
 func (s *Screen) drawCharacters(played *game.Game, view game.View) {
 	player := played.Player()
 	playerX, playerY := player.At()
-	figures := []figure{{key: art.Player, x: playerX, y: playerY, faces: player.Faces, player: true}}
+	bodies := []body{{
+		key: art.Player, x: playerX, y: playerY, faces: player.Faces, action: actionOf(player.Moving()), player: true,
+	}}
 	for _, character := range played.Characters() {
 		if character.Floor == view.Floor {
-			figures = append(figures, figure{
+			bodies = append(bodies, body{
 				key: s.spriteOf(played, character.NPC), x: character.X, y: character.Y, faces: character.Faces,
-				player: false,
+				action: actionOf(character.Walking), player: false,
 			})
 		}
 	}
-	slices.SortStableFunc(figures, func(a, b figure) int {
+	slices.SortStableFunc(bodies, func(a, b body) int {
 		switch {
 		case a.y < b.y:
 			return -1
@@ -368,10 +382,10 @@ func (s *Screen) drawCharacters(played *game.Game, view game.View) {
 
 		return 0
 	})
-	for _, each := range figures {
+	for _, each := range bodies {
 		corner := s.CellAt(view, each.x, each.y)
-		if picture, shown := s.art.Facing(each.key, each.faces); shown {
-			drawArt(s.canvas, picture, corner)
+		if pose, shown := s.art.Pose(each.key, each.action, each.faces); shown {
+			drawPose(s.canvas, pose, corner)
 
 			continue
 		}
@@ -392,6 +406,20 @@ func drawArt(canvas, picture *ebiten.Image, at image.Point) {
 	var place ebiten.DrawImageOptions
 	place.GeoM.Translate(float64(at.X), float64(at.Y))
 	canvas.DrawImage(picture, &place)
+}
+
+// drawPose draws what a character shows at a canvas point, one pixel for
+// one, turned over left to right when the pose is.
+func drawPose(canvas *ebiten.Image, pose Pose, corner image.Point) {
+	if !pose.Flipped {
+		drawArt(canvas, pose.Picture, corner)
+
+		return
+	}
+	var place ebiten.DrawImageOptions
+	place.GeoM.Scale(-1, 1)
+	place.GeoM.Translate(float64(corner.X+pose.Picture.Bounds().Dx()), float64(corner.Y))
+	canvas.DrawImage(pose.Picture, &place)
 }
 
 // fillRect fills a rectangle of whole pixels.

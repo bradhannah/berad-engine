@@ -22,7 +22,11 @@ type Art struct {
 	// shown is the sprite that shows each key, and drawn the picture of each
 	// of their tiles.
 	shown map[string]art.Sprite
-	drawn map[ids.ULID]*ebiten.Image
+	// figures is the figure that shows a key, for the player and the NPCs
+	// a figure shows and not one sprite (increment 86). The sprite in each
+	// of its slots is in shown under the sprite's own key.
+	figures map[string]art.Figure
+	drawn   map[ids.ULID]*ebiten.Image
 	// blank says which of the tiles drawn are empty: a wall's piece still
 	// empty is shown as the piece that joins nothing (increment 73).
 	blank map[ids.ULID]bool
@@ -30,14 +34,20 @@ type Art struct {
 
 // NewArt returns art with nothing drawn yet.
 func NewArt() *Art {
-	return &Art{shown: map[string]art.Sprite{}, drawn: map[ids.ULID]*ebiten.Image{}, blank: map[ids.ULID]bool{}}
+	return &Art{
+		shown: map[string]art.Sprite{}, figures: map[string]art.Figure{}, drawn: map[ids.ULID]*ebiten.Image{},
+		blank: map[ids.ULID]bool{},
+	}
 }
 
 // Draw draws the tiles a game shows again, from a project's documents: the
-// tiles of each sprite under the key it shows, as gameload gathers them.
-// Only tiles of the project's tile size are kept; a sprite with any other
-// shows as its stand-in does without art.
-func (a *Art) Draw(source gameload.Source, sprites map[string]art.Sprite, tileSize int) {
+// tiles of each sprite under the key it shows, as gameload gathers them,
+// and notes the figure that shows a key. Only tiles of the project's tile
+// size are kept; a sprite with any other shows as its stand-in does
+// without art, and in a figure's slot as an empty slot does.
+func (a *Art) Draw(
+	source gameload.Source, sprites map[string]art.Sprite, figures map[string]art.Figure, tileSize int,
+) {
 	a.Deallocate()
 	for key, sprite := range sprites {
 		whole := true
@@ -47,6 +57,9 @@ func (a *Art) Draw(source gameload.Source, sprites map[string]art.Sprite, tileSi
 		if whole {
 			a.shown[key] = sprite
 		}
+	}
+	for key, figure := range figures {
+		a.figures[key] = figure
 	}
 }
 
@@ -81,8 +94,14 @@ func (a *Art) draw(source gameload.Source, tileID ids.ULID, tileSize int) bool {
 
 // Image returns the art that shows a key, if a sprite does: its first
 // tile, which is what a character shows when nothing says which way it
-// faces.
+// faces. A key a figure shows has what the figure shows standing and
+// facing south.
 func (a *Art) Image(key string) (*ebiten.Image, bool) {
+	if _, isFigure := a.figures[key]; isFigure {
+		pose, shown := a.Pose(key, art.ActionStand, art.FacingSouth.Step())
+
+		return pose.Picture, shown
+	}
 	sprite, ok := a.shown[key]
 	if !ok {
 		return nil, false
@@ -92,30 +111,75 @@ func (a *Art) Image(key string) (*ebiten.Image, bool) {
 	return picture, drawn
 }
 
-// Facing returns the art that shows a key for a character facing a way, a
-// step of one cell: the tile of that facing when its sprite is arranged as
-// facings, or the first while that one is empty; for any other sprite its
-// first tile, as Image does (increment 85).
-func (a *Art) Facing(key string, faces image.Point) (*ebiten.Image, bool) {
-	sprite, ok := a.shown[key]
-	if !ok {
-		return nil, false
-	}
-	picture, drawn := a.drawn[sprite.FacingTile(art.FacingOf(faces), a.empty)]
-
-	return picture, drawn
+// Pose is what a character shows: a picture, and whether it is drawn
+// turned over left to right, as a figure's empty west or east slot shows
+// its opposite (increment 86).
+type Pose struct {
+	Picture *ebiten.Image
+	Flipped bool
 }
 
-// Faces says, for a key and the way a character faces, a step of one cell,
-// the facing and which of its sprite's tiles shows for it, counted from
-// one, as "east:4": what a scripted walk waits on. It is empty when no
-// sprite shows the key.
-func (a *Art) Faces(key string, faces image.Point) string {
+// Pose returns what shows a key for a character doing something and
+// facing a way, a step of one cell. A key a figure shows has the sprite of
+// the slot for that action and facing, or what an empty slot shows in its
+// place, which may be turned over (increment 86); a slot whose sprite is
+// not drawn, or has nothing painted on it, counts as empty. A key one
+// sprite shows has that sprite whatever the character does: the tile of
+// the facing when it is arranged as facings, and otherwise its first tile.
+func (a *Art) Pose(key string, action art.Action, faces image.Point) (Pose, bool) {
+	figure, isFigure := a.figures[key]
+	if !isFigure {
+		sprite, ok := a.shown[key]
+		if !ok {
+			return Pose{Picture: nil, Flipped: false}, false
+		}
+		picture, drawn := a.drawn[sprite.FacingTile(art.FacingOf(faces), a.empty)]
+
+		return Pose{Picture: picture, Flipped: false}, drawn
+	}
+	shown, ok := figure.Shows(art.Slot{Action: action, Facing: art.FacingOf(faces)}, a.undrawn)
+	if !ok {
+		return Pose{Picture: nil, Flipped: false}, false
+	}
+	picture, drawn := a.drawn[a.shown[gameload.SpriteKey(shown.Sprite)].Tile]
+
+	return Pose{Picture: picture, Flipped: shown.Flipped}, drawn
+}
+
+// undrawn reports a sprite in a figure's slot that shows nothing: one that
+// is not drawn, having not arrived or being of another tile size, or one
+// whose first tile has nothing painted on it.
+func (a *Art) undrawn(sprite ids.ULID) bool {
+	held, drawn := a.shown[gameload.SpriteKey(sprite)]
+
+	return !drawn || a.empty(held.Tile)
+}
+
+// Faces says, for a key, what a character is doing and the way it faces, a
+// step of one cell, what shows it: what a scripted walk waits on. It is
+// empty when nothing shows the key. For a key a figure shows it is the
+// facing and the slot whose sprite is drawn, with ":flipped" when that is
+// turned over, as "east:walk:east" and "west:walk:east:flipped". For a key
+// one sprite shows it is the facing and which of the sprite's tiles shows
+// for it, counted from one, as "east:4".
+func (a *Art) Faces(key string, action art.Action, faces image.Point) string {
+	facing := art.FacingOf(faces)
+	if figure, isFigure := a.figures[key]; isFigure {
+		shown, ok := figure.Shows(art.Slot{Action: action, Facing: facing}, a.undrawn)
+		if !ok {
+			return ""
+		}
+		flipped := ""
+		if shown.Flipped {
+			flipped = ":flipped"
+		}
+
+		return facing.String() + ":" + shown.From.String() + flipped
+	}
 	sprite, ok := a.shown[key]
 	if !ok {
 		return ""
 	}
-	facing := art.FacingOf(faces)
 	number := slices.Index(sprite.Tiles(), sprite.FacingTile(facing, a.empty)) + 1
 
 	return facing.String() + ":" + strconv.Itoa(number)
@@ -204,6 +268,7 @@ func (a *Art) Deallocate() {
 		picture.Deallocate()
 	}
 	clear(a.shown)
+	clear(a.figures)
 	clear(a.drawn)
 	clear(a.blank)
 }
