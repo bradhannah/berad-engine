@@ -1,6 +1,7 @@
 // Package art is a project's art: the palettes it is painted with, the tiles
-// drawn in the pixel editor, the sprites that definitions show, the game's
-// tile size, and which sprite shows each stand-in until definitions arrive.
+// drawn in the pixel editor, the sprites that definitions show, the figures
+// that tie a character's sprites together, the game's tile size, and which
+// sprite shows each stand-in until definitions arrive.
 //
 // A tile is one cell-sized piece of art and a sprite is one or more tiles.
 // A pixel names its colour, a shade of a palette's ramp, by permanent IDs, so
@@ -26,6 +27,7 @@ const (
 	PaletteFormatName  = "palette"
 	TileFormatName     = "tile"
 	SpriteFormatName   = "sprite"
+	FigureFormatName   = "figure"
 	SettingsFormatName = "art-setting"
 	StandInsFormatName = "standin-sprite"
 )
@@ -34,11 +36,13 @@ const (
 // and moved colours' shadow records, of tiles loose colours, and of sprites
 // the template a sprite is drawn to; each reads version 1 unchanged.
 // Version 3 of sprites added further tiles and how a cell chooses among
-// them (increment 70), and reads versions 1 and 2 unchanged.
+// them (increment 70), and reads versions 1 and 2 unchanged. Figures began
+// at version 1 (increment 86).
 const (
 	PaletteVersion  = 2
 	TileVersion     = 2
 	SpriteVersion   = 3
+	FigureVersion   = 1
 	SettingsVersion = 1
 	StandInsVersion = 1
 )
@@ -142,6 +146,11 @@ func SpriteFormat() content.Format {
 	return content.Format{
 		Name: SpriteFormatName, Current: SpriteVersion, Migrations: map[int]content.Migration{first: same, second: same},
 	}
+}
+
+// FigureFormat returns the figure format registration.
+func FigureFormat() content.Format {
+	return content.Format{Name: FigureFormatName, Current: FigureVersion, Migrations: nil}
 }
 
 // SettingsFormat returns the art settings format registration.
