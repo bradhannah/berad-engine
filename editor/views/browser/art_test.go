@@ -408,3 +408,80 @@ func TestScreenSetting(t *testing.T) {
 		t.Fatalf("screen %d %+v %q", len(sent), args, f.status())
 	}
 }
+
+// TestWalkingPaceSetting types a walking pace into the settings' inspector
+// (increment 88): it waits for Save, as any field does, a pace no game walks
+// at is refused there, and the pace a project walks at without setting one
+// is not a change.
+func TestWalkingPaceSetting(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withArt(f)
+	f.ctx.Docs.(*frametest.Docs).Put(game.SettingsID(), game.SettingsName,
+		&gameplugin.SettingsDocument{Settings: game.DefaultSettings()})
+	f.click("row:Settings", false)
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	f.click("ui:walking-pace", false)
+	f.keys("Cmd+A")
+	f.typeText("6")
+	f.keys("Enter")
+	if len(f.requests.Of(gameplugin.PaceEdit)) != 0 || f.state.Unsaved(f.ctx.Docs) != 0 {
+		t.Fatalf("six is what a project walks at until it sets a pace: %q", f.status())
+	}
+	f.click("ui:walking-pace", false)
+	f.keys("Cmd+A")
+	f.typeText("7")
+	f.keys("Enter")
+	if len(f.requests.Of(gameplugin.PaceEdit)) != 0 ||
+		f.status() != "Enter a whole number of cells a second from 1 to 6" {
+		t.Fatalf("a pace of seven is refused: %q", f.status())
+	}
+	f.click("ui:walking-pace", false)
+	f.keys("Cmd+A")
+	f.typeText("4")
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	if len(f.requests.Of(gameplugin.PaceEdit)) != 0 || f.state.Unsaved(f.ctx.Docs) != 1 {
+		t.Fatalf("a typed pace waits for Save: %d unsaved", f.state.Unsaved(f.ctx.Docs))
+	}
+	f.keys("Enter")
+	sent := f.requests.Of(gameplugin.PaceEdit)
+	var args gameplugin.PaceArgs
+	if len(sent) != 1 || sent[0].Command.Document != game.SettingsID() || sent[0].Decode(&args) != nil ||
+		args != (gameplugin.PaceArgs{Pace: 4}) {
+		t.Fatalf("pace %d %+v %q", len(sent), args, f.status())
+	}
+}
+
+// TestSettingsScrollInAShortWindow keeps the walking pace within reach in a
+// window too short for the settings' inspector (increment 88): it scrolls,
+// as a document's inspector does, and a script's click on the field brings
+// it into view from behind the save bar.
+func TestSettingsScrollInAShortWindow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withArt(f)
+	f.ctx.Docs.(*frametest.Docs).Put(game.SettingsID(), game.SettingsName,
+		&gameplugin.SettingsDocument{Settings: game.DefaultSettings()})
+	f.click("row:Settings", false)
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	if _, most := f.state.InspectorScroll(); most != 0 {
+		t.Fatalf("in a window with room for them the settings do not scroll: %d", most)
+	}
+	f.ctx.Size = image.Pt(1200, 480)
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	if offset, most := f.state.InspectorScroll(); offset != 0 || most == 0 {
+		t.Fatalf("in a short window they start at the top and scroll: %d of %d", offset, most)
+	}
+	hidden, _ := f.state.LocateInPlace("ui:walking-pace", f.ctx.Docs)
+	save, _ := f.state.LocateInPlace("ui:save", f.ctx.Docs)
+	if hidden.Y < save.Y-ui.SaveBarHeight(0) {
+		t.Fatalf("the pace starts behind the save bar or below it: %v and %v", hidden, save)
+	}
+	f.click("ui:walking-pace", false)
+	f.keys("Cmd+A")
+	f.typeText("4")
+	f.keys("Enter")
+	if offset, _ := f.state.InspectorScroll(); offset == 0 || len(f.requests.Of(gameplugin.PaceEdit)) != 1 {
+		t.Fatalf("a script's click scrolls the pace into view and types into it: %d", offset)
+	}
+}

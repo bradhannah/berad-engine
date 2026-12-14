@@ -152,7 +152,8 @@ func (s *State) addSprite(ctx *frame.Context, sprite newArt, tileID ids.ULID) {
 	}, removeTile)
 }
 
-// syncSettings keeps the tile size and screen fields showing what is saved.
+// syncSettings keeps the tile size, screen and walking pace fields showing
+// what is saved; a project that sets no pace shows the one it walks at.
 func (s *State) syncSettings(docs frame.Docs) {
 	if size, ok := s.projectTileSize(docs); ok {
 		s.tileSize.Field.SetSaved(strconv.Itoa(size))
@@ -160,17 +161,22 @@ func (s *State) syncSettings(docs frame.Docs) {
 	if settings, ok := s.gameSettings(docs); ok {
 		s.screenCols.Field.SetSaved(strconv.Itoa(settings.Columns))
 		s.screenRows.Field.SetSaved(strconv.Itoa(settings.Rows))
+		s.pace.Field.SetSaved(strconv.Itoa(settings.WalkingPace()))
 	}
 }
 
 // layoutSettings places the settings' inspector: the tile size field, the
-// screen's fields, and the save bar at the foot.
+// screen's fields, the player's and the walking pace, and the save bar at
+// the foot. What does not fit above the save bar scrolls, as a document's
+// inspector does (increment 88).
 func (s *State) layoutSettings(docs frame.Docs, left, width int) {
-	s.tileSize.Rect = image.Rect(left, nameFieldTop, left+tileSizeWidth, nameFieldTop+ui.ButtonH)
+	top := nameFieldTop - s.scroll.offset
+	s.tileSize.Rect = image.Rect(left, top, left+tileSizeWidth, top+ui.ButtonH)
 	s.layoutScreen(left)
 	bottom := frame.Inspector(s.size).Max.Y - ui.Inset
 	s.save.Rect = image.Rect(left, bottom-ui.SaveBarHeight(width), left+width, bottom)
 	s.save.Unsaved = s.Unsaved(docs)
+	s.fitScroll(docs, s.paceBottom())
 }
 
 // commitTileSize saves the typed tile size, a whole number of pixels that a
@@ -199,21 +205,24 @@ func (s *State) commitTileSize(ctx *frame.Context) {
 }
 
 // drawSettings draws the settings' inspector: the tile size and what it
-// decides.
+// decides, and the game settings under it, clipped to what shows between
+// the header and the save bar.
 func (s *State) drawSettings(screen *ebiten.Image, docs frame.Docs, left int) {
 	s.drawHeader(screen, ui.IconSettings, "Settings", art.SettingsName, left)
-	s.theme.Heading(screen, "TILE SIZE", left, nameFieldTop-ui.LineHeight)
-	s.tileSize.Draw(screen)
-	s.theme.DrawText(screen, "pixels square", s.tileSize.Rect.Max.X+ui.Gap*ui.Half,
+	body := s.bodyImage(screen)
+	s.theme.Heading(body, "TILE SIZE", left, s.tileSize.Rect.Min.Y-ui.LineHeight)
+	s.tileSize.Draw(body)
+	s.theme.DrawText(body, "pixels square", s.tileSize.Rect.Max.X+ui.Gap*ui.Half,
 		s.tileSize.Rect.Min.Y+(ui.ButtonH-ui.TextSize)/ui.Half-1, ui.ColorMuted())
 	top := s.tileSize.Rect.Max.Y + ui.Gap
 	for _, line := range []string{
 		fmt.Sprintf("From %d to %d pixels.", art.MinTileSize, art.MaxTileSize),
 		"A new sprite's tile is this size.", "Tiles of another size are flagged.",
 	} {
-		s.theme.DrawText(screen, line, left, top, ui.ColorSubdued())
+		s.theme.DrawText(body, line, left, top, ui.ColorSubdued())
 		top += ui.LineHeight
 	}
-	s.drawScreen(screen, docs, left)
+	s.drawScreen(body, docs, left)
+	s.drawThumb(screen)
 	s.save.Draw(screen, s.theme)
 }

@@ -44,6 +44,7 @@ func TestEditsMeetUndoContract(t *testing.T) {
 		{gameplugin.SetScreen{}, encode(t, gameplugin.ScreenArgs{Columns: 15, Rows: 11})},
 		{gameplugin.SetStart{}, encode(t, gameplugin.StartArgs{Start: start})},
 		{gameplugin.SetPlayer{}, encode(t, gameplugin.PlayerArgs{Sprite: id(7)})},
+		{gameplugin.SetPace{}, encode(t, gameplugin.PaceArgs{Pace: 4})},
 	} {
 		if err := model.VerifyUndo(document, check.kind, check.args, registry.Edit); err != nil {
 			t.Fatalf("%s: %v", check.kind.Name(), err)
@@ -66,6 +67,14 @@ func TestEditsMeetUndoContract(t *testing.T) {
 	}
 	if document.Settings.Columns != 15 {
 		t.Fatal("a refused edit leaves the settings alone")
+	}
+	fast := encode(t, gameplugin.PaceArgs{Pace: 7})
+	if _, err := (gameplugin.SetPace{}).Apply(document, fast); !errors.Is(err, model.ErrArgs) || document.Settings.Pace != 4 {
+		t.Fatalf("a pace no game walks at is refused and the pace kept: %v, %d", err, document.Settings.Pace)
+	}
+	if _, err := (gameplugin.SetPace{}).Apply(document, encode(t, gameplugin.PaceArgs{Pace: 0})); err != nil ||
+		document.Settings.Pace != 0 {
+		t.Fatalf("no pace sets none: %v, %d", err, document.Settings.Pace)
 	}
 }
 

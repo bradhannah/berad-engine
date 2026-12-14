@@ -6,12 +6,15 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/bradhannah/berad-engine/editor/client"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
+	gameplugin "github.com/bradhannah/berad-engine/editor/plugins/game"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/figureart"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
+	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/play"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
@@ -74,12 +77,26 @@ func (g *stage) fit(cols int) {
 	g.run = play.Start(ids.ULID{}, image.Pt(cols/ui.Half, stageRows/ui.Half))
 }
 
-// step runs the stage for a tick with the directions held now.
-func (g *stage) step(held play.Direction) {
+// step runs the stage for a tick with the directions held now, walking at a
+// pace, the project's, so the figure walks here as fast as in the game.
+func (g *stage) step(held play.Direction, pace int) {
 	if g.run != nil {
+		g.run.Walk(pace)
 		g.run.Step(play.Levels{{ID: ids.ULID{}, Floor: g.floor}}, play.Input{Held: held, Pressed: held &^ g.held})
 	}
 	g.held = held
+}
+
+// walkingPace reads the pace the project's game walks at (increment 88).
+func walkingPace(docs frame.Docs) int {
+	pace := play.DefaultPace
+	docs.View(game.SettingsID(), func(document client.Document) {
+		if settings, ok := document.Model.(*gameplugin.SettingsDocument); ok {
+			pace = settings.Settings.WalkingPace()
+		}
+	})
+
+	return pace
 }
 
 // slot is the slot the figure shows on the stage now: walking while a step

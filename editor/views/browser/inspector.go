@@ -107,8 +107,8 @@ func (s *State) layoutInspector(docs frame.Docs) {
 	s.spritePalettes = nil
 	s.tagBns, s.remove.Disabled, s.audio.open.Rect = nil, false, ui.Zero()
 	s.name.Rect, s.tags.Rect, s.save.Rect, s.tileSize.Rect = ui.Zero(), ui.Zero(), ui.Zero(), ui.Zero()
-	s.screenCols.Rect, s.screenRows.Rect, s.playerChoose.Rect, s.playerOpen.Rect = ui.Zero(), ui.Zero(), ui.Zero(),
-		ui.Zero()
+	s.screenCols.Rect, s.screenRows.Rect, s.playerChoose.Rect, s.playerOpen.Rect, s.pace.Rect = ui.Zero(), ui.Zero(),
+		ui.Zero(), ui.Zero(), ui.Zero()
 	if s.layoutRow(docs, left, width) {
 		s.layoutPanels(docs, left, width, 0)
 
@@ -249,6 +249,7 @@ func (s *State) syncName(docs frame.Docs) {
 		s.tileSize.Field.Revert()
 		s.screenCols.Field.Revert()
 		s.screenRows.Field.Revert()
+		s.pace.Field.Revert()
 		s.named = s.list.Selected
 	}
 	if layer, ok := s.selectedLayer(docs); ok {
@@ -290,10 +291,10 @@ func (s *State) guardSelection(ctx *frame.Context) {
 }
 
 // Unsaved counts the inspector's typed changes not saved yet: the name, a
-// document's tags, a selected NPC's path name and notes, the tile size and
-// the screen.
+// document's tags, a selected NPC's path name and notes, the tile size, the
+// screen and the walking pace.
 func (s *State) Unsaved(frame.Docs) int {
-	count := frame.UnsavedFields(s.name, s.tags, s.tileSize, s.screenCols, s.screenRows)
+	count := frame.UnsavedFields(s.name, s.tags, s.tileSize, s.screenCols, s.screenRows, s.pace)
 	if !s.npc.npc.IsZero() {
 		count += frame.UnsavedFields(s.npc.path, s.npc.notes)
 	}
@@ -308,14 +309,17 @@ func (s *State) Unsaved(frame.Docs) int {
 }
 
 // Save saves the name, the tags, an NPC's path name and notes, the tile
-// size and the screen. They are separate changes, so saving several is
-// several undo steps.
+// size, the screen and the walking pace. They are separate changes, so
+// saving several is several undo steps.
 func (s *State) Save(ctx *frame.Context) bool {
 	if s.tileSize.Field.Unsaved() {
 		s.commitTileSize(ctx)
 	}
 	if s.screenCols.Field.Unsaved() || s.screenRows.Field.Unsaved() {
 		s.commitScreen(ctx)
+	}
+	if s.pace.Field.Unsaved() {
+		s.commitPace(ctx)
 	}
 	if s.name.Field.Unsaved() {
 		s.commitName(ctx)
@@ -369,6 +373,7 @@ func (s *State) discard() {
 	s.tileSize.Field.Revert()
 	s.screenCols.Field.Revert()
 	s.screenRows.Field.Revert()
+	s.pace.Field.Revert()
 }
 
 // commitName renames the selected document or folder.

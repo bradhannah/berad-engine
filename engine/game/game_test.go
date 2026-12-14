@@ -408,13 +408,10 @@ func TestRunnersShowEachNPC(t *testing.T) {
 	}
 }
 
-// TestACharacterIsWalkingWhileItTakesAStep holds what a figure goes by
-// (increment 86): a character is walking for as long as a step of its is
-// under way, through one step into the next with no gap, and standing
-// before its first and after its last.
-func TestACharacterIsWalkingWhileItTakesAStep(t *testing.T) {
-	t.Parallel()
-	project := town(t)
+// clerkWalksLeft gives the town's clerk a day of two steps to the left and
+// then a long wait.
+func clerkWalksLeft(t *testing.T, project game.Project) {
+	t.Helper()
 	walks, err := flow.New(id(30))
 	if err != nil {
 		t.Fatal(err)
@@ -443,6 +440,16 @@ func TestACharacterIsWalkingWhileItTakesAStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	project.Workflows[id(dayID)] = walks
+}
+
+// TestACharacterIsWalkingWhileItTakesAStep holds what a figure goes by
+// (increment 86): a character is walking for as long as a step of its is
+// under way, through one step into the next with no gap, and standing
+// before its first and after its last.
+func TestACharacterIsWalkingWhileItTakesAStep(t *testing.T) {
+	t.Parallel()
+	project := town(t)
+	clerkWalksLeft(t, project)
 	played, err := game.New(project)
 	if err != nil {
 		t.Fatal(err)
@@ -466,5 +473,54 @@ func TestACharacterIsWalkingWhileItTakesAStep(t *testing.T) {
 	clerk := played.Characters()[0]
 	if walked < 2*play.StepTicks-2 || stood == 0 || clerk.X != 7 || clerk.Faces != image.Pt(-1, 0) {
 		t.Fatalf("the clerk walked for %d ticks and then stood for %d, at %v facing %v", walked, stood, clerk.X, clerk.Faces)
+	}
+}
+
+// TestAGameWalksAtItsPace walks the player and an NPC at the pace the game's
+// settings give, four cells a second, where a game that sets none walks at
+// six; a pace changed while the game is played is walked at from then on
+// (increment 88).
+func TestAGameWalksAtItsPace(t *testing.T) {
+	t.Parallel()
+	project := town(t)
+	clerkWalksLeft(t, project)
+	project.Settings.Pace = 4
+	played, err := game.New(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, clerk := played.Player().Cell, played.Characters()[0].X
+	const quarter = 15
+	walk(played, play.West, quarter)
+	if cell := played.Player().Cell; cell.X != start.X-1 || played.Player().Pace != 4 {
+		t.Fatalf("a held step lasts a quarter of a second: %v from %v", cell, start)
+	}
+	played.Step(play.Input{Held: play.West, Pressed: 0})
+	if cell := played.Player().Cell; cell.X != start.X-2 {
+		t.Fatalf("the next step comes after a quarter of a second: %v from %v", cell, start)
+	}
+	for range 6 {
+		played.Step(play.Input{Held: 0, Pressed: 0})
+	}
+	if now := played.Characters()[0]; !now.Walking || now.X <= clerk-2 {
+		t.Fatalf("twenty-two ticks in, when two steps at six cells a second are over, the clerk still walks: %+v", now)
+	}
+	for range quarter {
+		played.Step(play.Input{Held: 0, Pressed: 0})
+	}
+	if now := played.Characters()[0]; now.Walking || now.X != clerk-2 {
+		t.Fatalf("the clerk's two steps took half a second: %+v", now)
+	}
+	project.Settings.Pace = 2
+	played.Update(project)
+	before := played.Player().Cell
+	walk(played, play.East, 2*quarter)
+	if cell := played.Player().Cell; cell.X != before.X+1 || played.Player().Pace != 2 {
+		t.Fatalf("after the pace changed to two, a step lasts half a second: %v from %v", cell, before)
+	}
+	project.Settings.Pace = 0
+	played.Update(project)
+	if pace := played.Player().Pace; pace != play.DefaultPace {
+		t.Fatalf("a game that sets no pace walks at %d, want %d", pace, play.DefaultPace)
 	}
 }

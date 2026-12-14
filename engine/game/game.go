@@ -149,10 +149,12 @@ func New(project Project) (*Game, error) {
 	if !play.CanStand(levels, start.Floor, cell) {
 		return nil, fmt.Errorf("%w: cell %d,%d of its floor", ErrStart, start.Col, start.Row)
 	}
+	run := play.Start(start.Floor, cell)
+	run.Walk(project.Settings.WalkingPace())
 	game := &Game{
 		settings: project.Settings, zone: start.Zone, seed: project.Seed, started: 0, levels: levels,
 		sounds: project.Zone.Sounds(),
-		run:    play.Start(start.Floor, cell),
+		run:    run,
 		npcs:   nil, flows: map[ids.ULID]*flow.Workflow{}, behaviours: map[ids.ULID]ids.ULID{},
 		workflows: project.Workflows, clock: clock.New(project.Seconds, clock.MinutePerSecond), values: nil,
 		loop: nil, loopFlow: nil, loopID: ids.ULID{}, names: project.Names, stage: show.NewStage(), cueTicks: nil,
@@ -268,7 +270,7 @@ func (g *Game) Tick() []npcrun.Sound {
 		world := npcrun.World{
 			Names: g.names, Zone: g.levels, Workflow: g.flows[character.NPC], Behaviour: g.behaviours[character.NPC],
 			Workflows: g.Workflow, Clock: g.clock, Passed: passed, State: g.values, Here: g.zone,
-			Others: others, Stage: g.stage, CueTicks: g.cueTicks, Signals: g.signals,
+			Others: others, Stage: g.stage, CueTicks: g.cueTicks, Signals: g.signals, Pace: g.settings.WalkingPace(),
 		}
 		character.Step(world, g.run.Tick())
 		cues = heard(cues, character.Sounds)
@@ -278,7 +280,7 @@ func (g *Game) Tick() []npcrun.Sound {
 		g.loop.Step(npcrun.World{
 			Names: g.names, Zone: g.levels, Workflow: g.loopFlow, Behaviour: g.loopID, Workflows: g.Workflow, Clock: g.clock,
 			Passed: passed, State: g.values, Here: g.zone, Others: others, Stage: g.stage,
-			CueTicks: g.cueTicks, Signals: g.signals,
+			CueTicks: g.cueTicks, Signals: g.signals, Pace: g.settings.WalkingPace(),
 		}, g.run.Tick())
 		cues = heard(cues, g.loop.Sounds)
 		g.sent = append(g.sent, g.loop.Sent...)

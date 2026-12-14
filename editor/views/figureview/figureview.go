@@ -190,7 +190,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	frame.CommonKeys(input, ctx)
 	s.updateInspector(input, ctx, figure)
 	s.updateBoard(input, ctx, figure)
-	s.stage.step(heldKeys(input))
+	s.stage.step(heldKeys(input), walkingPace(ctx.Docs))
 }
 
 // updateBoard takes the slot pressed in hand, and on a double-click opens

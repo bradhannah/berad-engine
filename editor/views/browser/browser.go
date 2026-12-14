@@ -121,6 +121,8 @@ type State struct {
 	tileSize   *ui.TextField
 	screenCols *ui.TextField
 	screenRows *ui.TextField
+	// pace is the walking pace, in the Settings inspector (increment 88).
+	pace *ui.TextField
 	// playerChoose and playerOpen choose and open the sprite that shows the
 	// player, in the Settings inspector (increment 71).
 	playerChoose, playerOpen *ui.Button
@@ -241,6 +243,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 		tileSize:     ui.NewTextField("tile-size", textedit.NewField("", false, tileSizeBytes), false, theme),
 		screenCols:   ui.NewTextField("screen-columns", textedit.NewField("", false, tileSizeBytes), false, theme),
 		screenRows:   ui.NewTextField("screen-rows", textedit.NewField("", false, tileSizeBytes), false, theme),
+		pace:         ui.NewTextField("walking-pace", textedit.NewField("", false, tileSizeBytes), false, theme),
 		playerChoose: ui.NewQuietButton("player-choose-sprite", "Choose…"),
 		playerOpen:   ui.NewQuietButton("player-open-sprite", "Open sprite"),
 		newMenu:      button("new", "New"), menu: ui.Menu{Items: menuItems(), Width: 0},
@@ -286,7 +289,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 	view.viewName.Placeholder = "Name the view"
 	view.focus.Register(view.search, view.name, view.tags, view.npc.path, view.npc.notes, view.definition.colour,
 		view.zoneNotes, view.tileSize,
-		view.screenCols, view.screenRows, view.viewName)
+		view.screenCols, view.screenRows, view.pace, view.viewName)
 
 	return view
 }
@@ -674,6 +677,8 @@ func (s *State) commitField(field *ui.TextField, ctx *frame.Context) {
 		s.commitTileSize(ctx)
 	case s.screenCols, s.screenRows:
 		s.commitScreen(ctx)
+	case s.pace:
+		s.commitPace(ctx)
 	}
 }
 
@@ -1513,6 +1518,9 @@ func (s *State) hasState(docs frame.Docs, state string) bool {
 	if found, answered := s.hasShownByState(docs, state); answered {
 		return found
 	}
+	if found, answered := s.hasPaceState(docs, state); answered {
+		return found
+	}
 
 	return s.hasRowState(state)
 }
@@ -1586,7 +1594,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 	}
 	fields := []*ui.TextField{
 		s.search, s.name, s.tags, s.npc.path, s.npc.notes, s.definition.colour, s.zoneNotes, s.tileSize, s.screenCols,
-		s.screenRows,
+		s.screenRows, s.pace,
 		s.viewName,
 	}
 	for _, field := range fields {

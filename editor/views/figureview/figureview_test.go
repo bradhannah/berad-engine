@@ -546,6 +546,26 @@ func TestTheArrowKeysWalkTheFigure(t *testing.T) {
 	}
 }
 
+// TestTheFigureWalksAtTheGamesPace walks the figure on the stage as fast as
+// the project's game walks (increment 88): at three cells a second a step
+// lasts twenty ticks, where it lasts ten until a pace is set.
+func TestTheFigureWalksAtTheGamesPace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, roomy)
+	settings := game.DefaultSettings()
+	settings.Player, settings.Pace = heroID, 3
+	f.docs.Put(game.SettingsID(), game.SettingsName, &gameplugin.SettingsDocument{Settings: settings})
+	f.hold(1, ui.KeyRight)
+	f.hold(play.StepTicks + 1)
+	if !f.has("faces:east:walk:east") {
+		t.Fatal("eleven ticks into a step of twenty, the figure is still walking")
+	}
+	f.hold(play.StepTicksAt(settings.Pace) - play.StepTicks)
+	if !f.has("faces:east:stand:west:flipped") || !f.has("at:6,1") {
+		t.Fatal("after twenty ticks it stands a cell to the right")
+	}
+}
+
 // TestAShortWindowLeavesTheStageOut keeps the board whole in a window too
 // short for the stage as well.
 func TestAShortWindowLeavesTheStageOut(t *testing.T) {

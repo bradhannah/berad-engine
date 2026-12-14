@@ -6,9 +6,12 @@
 // A tap moves exactly one cell; holding a direction keeps walking, a step
 // every StepTicks ticks, in any of eight directions. A step is taken the tick
 // its key goes down: the player stands in the new cell at once, and is only
-// drawn sliding into it over SlideTicks. A key pressed while a step is under
-// way cuts that step short and takes its own at once, so taps are never lost
-// however quickly they come, and tapping can outrun holding (increment 67).
+// drawn sliding into it over SlideTicks. A run walks at a pace, so many cells
+// a second, which sets how long its steps and their slides last (increment
+// 88); StepTicks and SlideTicks are those of DefaultPace. A key pressed while
+// a step is under way cuts that step short and takes its own at once, so taps
+// are never lost however quickly they come, and tapping can outrun holding
+// (increment 67).
 // The player cannot squeeze diagonally between two cells that block. Walking
 // onto stairs takes the player to the same cell of the floor above or below;
 // every floor of a zone shares the zone origin, so stairs line up.
@@ -18,25 +21,59 @@ import (
 	"image"
 	"slices"
 
+	"github.com/bradhannah/berad-engine/engine/clock"
 	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tilefloor"
 )
 
+// A pace is how fast a run's characters walk, in cells a second (increment
+// 88). Every pace from MinPace to MaxPace makes a step a whole number of
+// ticks.
+const (
+	// DefaultPace is the pace of a run that is not given one.
+	DefaultPace = 6
+	MinPace     = 1
+	MaxPace     = 6
+)
+
 // Timing, in ticks of the game loop (60 a second).
 const (
-	// StepTicks is how long a step lasts: a held direction takes the next
-	// step this many ticks after the last.
-	StepTicks = 10
-	// SlideTicks is how long the player is drawn sliding into the cell a
-	// step took them to, fast at first and slowing into the cell, so the
-	// tick a key goes down already shows a third of the step. It changes
-	// only how the step looks.
-	SlideTicks = 8
+	// StepTicks is how long a step lasts at DefaultPace: a held direction
+	// takes the next step this many ticks after the last.
+	StepTicks = clock.TicksPerSecond / DefaultPace
+	// SlideTicks is how long, at DefaultPace, the player is drawn sliding
+	// into the cell a step took them to, fast at first and slowing into the
+	// cell, so the tick a key goes down already shows a third of the step.
+	// It changes only how the step looks.
+	SlideTicks = StepTicks * slideShare / slideOf
 	// JoinTicks is how soon after a step a second direction, pressed while
 	// the first is still held, turns it into a diagonal, so two keys pressed
 	// almost together move diagonally.
 	JoinTicks = 4
 )
+
+// A slide lasts four fifths of its step.
+const (
+	slideShare = 4
+	slideOf    = 5
+)
+
+// PaceAllowed reports whether a run can walk at a pace.
+func PaceAllowed(pace int) bool { return pace >= MinPace && pace <= MaxPace }
+
+// StepTicksAt returns how long a step lasts at a pace. A pace no run can
+// walk at, as zero is, walks at DefaultPace.
+func StepTicksAt(pace int) int {
+	if !PaceAllowed(pace) {
+		pace = DefaultPace
+	}
+
+	return clock.TicksPerSecond / pace
+}
+
+// SlideTicksAt returns how long the player is drawn sliding into a step's
+// cell at a pace: four fifths of the step, in whole ticks.
+func SlideTicksAt(pace int) int { return StepTicksAt(pace) * slideShare / slideOf }
 
 // Direction is a set of directions, as held keys give them.
 type Direction uint8
@@ -142,6 +179,9 @@ type Player struct {
 	// up, down, left or right: Facing turned by Turn, so a diagonal step
 	// still faces one of the four (increment 85).
 	Faces image.Point
+	// Pace is how fast the run walks, in cells a second, which says how
+	// long the slide lasts; zero walks at DefaultPace.
+	Pace int
 }
 
 // Turn returns which of the four ways a character faces after a step or an
@@ -180,14 +220,15 @@ func sign(value int) int {
 func (p Player) Moving() bool { return p.Progress > 0 }
 
 // At returns where the player is drawn, in cells: sliding to Cell during the
-// first SlideTicks of a step, easing out, from where they were drawn when the
-// step was taken.
+// first ticks of a step, as many as SlideTicksAt gives its pace, easing out,
+// from where they were drawn when the step was taken.
 func (p Player) At() (float64, float64) {
 	cellX, cellY := float64(p.Cell.X), float64(p.Cell.Y)
-	if !p.Moving() || p.Progress >= SlideTicks {
+	slide := SlideTicksAt(p.Pace)
+	if !p.Moving() || p.Progress >= slide {
 		return cellX, cellY
 	}
-	left := 1 - float64(p.Progress)/SlideTicks
+	left := 1 - float64(p.Progress)/float64(slide)
 	share := 1 - left*left*left
 
 	return p.SlideX + (cellX-p.SlideX)*share, p.SlideY + (cellY-p.SlideY)*share
@@ -217,12 +258,23 @@ type Run struct {
 	player Player
 }
 
-// Start begins a run with the player standing on a cell.
+// Start begins a run with the player standing on a cell, walking at
+// DefaultPace until Walk gives it another.
 func Start(floor ids.ULID, cell image.Point) *Run {
 	return &Run{
 		tick:   0,
-		player: standing(floor, cell, image.Pt(0, 1), image.Pt(0, 1)),
+		player: standing(floor, cell, image.Pt(0, 1), image.Pt(0, 1), DefaultPace),
 	}
+}
+
+// Walk sets the pace the run walks at from now on, in cells a second. A step
+// under way ends when it has lasted a step of the new pace. A pace no run
+// can walk at walks at DefaultPace.
+func (r *Run) Walk(pace int) {
+	if !PaceAllowed(pace) {
+		pace = DefaultPace
+	}
+	r.player.Pace = pace
 }
 
 // CanStand reports whether the player can stand on a cell of a floor.
@@ -237,14 +289,15 @@ func CanStand(zone Zone, floor ids.ULID, cell image.Point) bool {
 // they were, wherever they were and whatever step was under way. The run
 // goes on from there: its ticks count on.
 func (r *Run) Place(floor ids.ULID, cell image.Point) {
-	r.player = standing(floor, cell, r.player.Facing, r.player.Faces)
+	r.player = standing(floor, cell, r.player.Facing, r.player.Faces, r.player.Pace)
 }
 
-// standing is a player standing still on a cell, facing as given.
-func standing(floor ids.ULID, cell, facing, faces image.Point) Player {
+// standing is a player standing still on a cell, facing as given, in a run
+// that walks at a pace.
+func standing(floor ids.ULID, cell, facing, faces image.Point, pace int) Player {
 	return Player{
 		Floor: floor, Cell: cell, From: cell, SlideX: float64(cell.X), SlideY: float64(cell.Y), Progress: 0,
-		Facing: facing, Faces: faces,
+		Facing: facing, Faces: faces, Pace: pace,
 	}
 }
 
@@ -287,12 +340,12 @@ func (r *Run) walk(floor *tilefloor.Floor, input Input) int {
 		if climb, took := r.begin(floor, input.Pressed.Delta()); took {
 			return climb
 		}
-		if r.player.Progress < StepTicks {
+		if r.player.Progress < StepTicksAt(r.player.Pace) {
 			r.player.Progress++
 
 			return 0
 		}
-		r.player = standing(r.player.Floor, r.player.Cell, r.player.Facing, r.player.Faces)
+		r.player = standing(r.player.Floor, r.player.Cell, r.player.Facing, r.player.Faces, r.player.Pace)
 	}
 	climb, _ := r.begin(floor, (input.Held | input.Pressed).Delta())
 

@@ -115,6 +115,37 @@ func (r *runner) run(ticks int) {
 
 const eight = 8 * 3600
 
+// TestAnNPCWalksAtItsWorldsPace moves two tiles at three cells a second, a
+// tile every twenty ticks, and is drawn half way after ten (increment 88).
+func TestAnNPCWalksAtItsWorldsPace(t *testing.T) {
+	t.Parallel()
+	workflow := workflowOf(t, []flow.Node{
+		node(t, 2, flow.KindMove, map[string]any{"direction": flow.DirectionRight, "tiles": 2}),
+		node(t, 3, flow.KindWait, map[string]any{"duration": waitFor(4, flow.UnitSeconds, flow.ClockGame)}),
+	}, link(1, flow.OutputNext, 2), link(2, flow.OutputNext, 3))
+	r := newRunner(t, workflow, image.Pt(0, 6), eight, clock.Real)
+	slowly := func(ticks int) {
+		for range ticks {
+			r.tick++
+			passed := r.clock.Advance()
+			r.npc.Step(npcrun.World{Zone: r.zone, Workflow: r.workflow, Clock: r.clock, Passed: passed, Pace: 3}, r.tick)
+		}
+	}
+	slowly(1)
+	slowly(10)
+	if x, y := r.npc.At(); x != 0.5 || y != 6 || !r.npc.Moving() {
+		t.Fatalf("ten ticks into a step of twenty: %v,%v", x, y)
+	}
+	slowly(9)
+	if !r.npc.Moving() || r.npc.Cell != image.Pt(0, 6) {
+		t.Fatalf("a step at three cells a second lasts twenty ticks: %v", r.npc.Cell)
+	}
+	slowly(21)
+	if r.npc.Cell != image.Pt(2, 6) || r.npc.Node != id(3) {
+		t.Fatalf("two tiles in forty ticks, then the wait: %v on %v", r.npc.Cell, r.npc.Node)
+	}
+}
+
 // TestMoveThenWait moves two tiles, one every play.StepTicks, then waits two
 // game seconds and goes back to the start to move again.
 func TestMoveThenWait(t *testing.T) {
