@@ -48,11 +48,17 @@ Agreed by its author, before building:
   build".
 - **Each tile has its own,** as it has frames of its own: "Each its own".
 
+Agreed by its author, after it was built:
+
+- **A sequence is told from the others by a letter, for now.** Asked on
+  2026-12-14, with the letters marked on a picture of the frames row,
+  whether they are enough for now or sequences need names, he chose
+  "Letters for now". A name for a sequence waits: see Not in this
+  increment.
+
 Chosen while building, for its author to check:
 
-- **A sequence is named by a letter,** A to H, in the order they were
-  made. Giving a sequence a name of its own is not built: see Not in this
-  increment.
+- **The letters go from A to H,** in the order the sequences were made.
 - **A tile has at most eight sequences,** and each of their frames counts
   toward the 64 drawings a sprite can hold.
 - **How often a sequence comes next is a number from none to 9,** as the
@@ -186,9 +192,9 @@ Not in a pull request yet.
 
 ## Not in this increment
 
-- A name for a sequence in place of its letter. It needs the Pixel
-  editor's first field for words, and where it goes is its author's to
-  say.
+- A name for a sequence in place of its letter. Its author chose letters
+  for now (2026-12-14). A name needs the Pixel editor's first field for
+  words, and where it goes is his to say.
 - A sequence that plays once and stops, or one a game asks for by name: a
   door that opens, a character that strikes.
 - Changing the order of sequences, or moving a frame from one to another.

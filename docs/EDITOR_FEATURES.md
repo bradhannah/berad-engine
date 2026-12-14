@@ -927,8 +927,10 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   number for each says how often it comes next when the one in hand ends,
   as tiles picked at random have. A game follows the numbers by its clock,
   the same each time it is played, and so do the Play tab, a Map's Preview
-  and the Figure editor's stage. Chosen while building, for him to check: a
-  sequence is named by a letter, A to H, and has no name of its own yet; a
+  and the Figure editor's stage. Asked on 2026-12-14 whether
+  a letter for each sequence is enough for now or sequences need names, he
+  chose "Letters for now". Chosen while building, for him to check: the
+  letters go from A to H, in the order the sequences were made; a
   number goes from none to 9, and something always comes next; a new
   sequence is one frame, a copy of the frame in hand, and comes next after
   the one that was in hand, which comes next after it; Remove takes a
