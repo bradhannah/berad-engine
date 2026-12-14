@@ -188,7 +188,11 @@ Not in a pull request yet.
   and playing. The first try at those pictures ran on the wrong tabs: the
   copy opened the tabs its author had left open, which took the scripts.
   A game was not played on that copy. The whole real-window suite was not
-  run.
+  run while this was built.
+- **The whole suite, after the pull request was opened:** at its author's
+  word, on 2026-12-14, it was run on the branch as pushed, `ea2294f`, which
+  holds increments 85 to 91. All 109 real-window walks pass, none skipped,
+  in about 23 minutes: the 99 on `main` and the ten these increments add.
 
 ## Not in this increment
 
