@@ -166,7 +166,8 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Select those** / **Narrowed** | Select those, on a card, keeps of the cells selected the ones its layer holds something in: one kind, chosen from a menu where the layer holds several. The cells are then narrowed, and stay the same cells whatever is done to them after |
 | **Select walls** | The button on the card of Walls and doors: it selects the walls among the cells selected, in the cells' place, so that a family clicked on the left changes them. Doors and stairs are left out |
 | **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
-| **Arrangement** | How a cell chooses among a sprite's tiles (one, a pattern, at random); also the number that fixes every random pick, which Shuffle changes |
+| **Arrangement** | How a cell chooses among a sprite's tiles: one tile, a pattern, one picked at random, a wall's pieces or a ground's. It is chosen when the sprite is made and then stays. Also the number that fixes every random pick, which Shuffle changes |
+| **Make it…** | The button on the Pixel editor's strip for a sprite of one tile, the one way an arrangement changes: it makes the sprite a pattern, tiles picked at random, a wall's pieces or a ground's, once, its tile the first of them |
 | **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall or a door each shows the ground of a cell beside it |
 | **Draft** | A text field's unsaved text; Save, Cmd+S, or Enter in a one-line field saves it as an ordinary edit |
 | **Save bar** | The strip at the foot of an inspector, or of Text, that says how many changes are unsaved and holds Revert and Save |

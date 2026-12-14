@@ -445,8 +445,8 @@ under consideration), **open** (undecided).
   needs to have angles like walls", imagining "something underneath it for
   the parts that don't take the whole tile", for "a fountain, or a stream
   or river". Shown his own pond three ways, he chose the rule for areas:
-  "Yes, build it". A ground is drawn as five pieces, set as Ground pieces
-  in the Pixel editor: the wall's four, named by which of its sides have
+  "Yes, build it". A ground is drawn as five pieces, a sprite of a ground's
+  pieces in the Pixel editor: the wall's four, named by which of its sides have
   more of the same ground, and Middle, with more of it all round. Each
   quarter of a cell comes from the one of the five that fits the neighbour
   above or below it, the one beside it and the one at its corner. Where a
@@ -795,8 +795,27 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   zone's origin and painted as one picture. Tiles picked at random are the
   alternatives above: each has a number, how often it is picked, and
   Shuffle gives every map a new arrangement, which painting never does.
-  Changing between the three keeps the tiles. Pinning one cell's tile by
-  hand is not built. See [increment 70](increments/0070-a-sprites-tiles.md).
+  Changing between the three kept the tiles, until its author took that
+  back on 2026-12-13, below. Pinning one cell's tile by hand is not built.
+  See [increment 70](increments/0070-a-sprites-tiles.md).
+- **Agreed (2026-12-13):** **a sprite's arrangement is chosen when it is
+  made.** Its author wrote: "when I am bouncing between One tile, a pattern
+  etc - it gets messy because artifacts from stick from the other. I wonder
+  if we select up front when we create a sprite and don't let it change?"
+  Shown three ways weighed, he chose that it is fixed when the sprite is
+  made and that a sprite of one tile can grow once. New in the Project
+  window asks which of the five a sprite is: one tile, a pattern, picked at
+  random, a wall's pieces or a ground's. The Pixel editor's row of choices
+  is gone; the first line of its strip says what the sprite is, and on a
+  sprite of one tile Make it… makes it one of the other four, its tile the
+  first of them, with undo. After that nothing changes it but a pattern's
+  size, which is not a new arrangement. (Rejected: changing it freely, as
+  before; fixing it outright, so that a tile that should later be a pattern
+  needs a new sprite.) Chosen while building, for him to check: a wall's
+  pieces that a ground shows can still be made a ground's, and a sprite of
+  one tile that carries others from before is offered Take the others
+  away. See
+  [increment 89](increments/0089-a-sprites-arrangement-chosen-when-made.md).
 - **Agreed (2026-12-13):** **a character's facings.** Its author asked for
   "a title sprite pattern similar to ground pieces - but for npc
   directions, there will be four cardinal directions. We would describe the
