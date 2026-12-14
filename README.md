@@ -169,6 +169,13 @@ game's project is.
   a map turn together or each on its own. A game, the Play tab, a Map's
   Preview and the Figure editor's stage turn the frames by the clock
   ([increment 90](docs/increments/0090-each-tiles-own-frames.md)).
+- **Sequences:** a tile's frames are in sequences, so a torch can burn, now
+  and then glint, and burn on. + Sequence in the frames row gives the tile
+  in hand another, a copy of the frame in hand; a letter takes a sequence
+  in hand; and under the cards a number for each, from none to 9, says how
+  often it comes next when the one in hand ends. Play follows the numbers
+  and marks the sequence showing, as a game does
+  ([increment 91](docs/increments/0091-a-tiles-sequences.md)).
 
 `Cmd+Z` / `Cmd+Shift+Z` undo and redo (a whole stroke is one step); `Cmd+N`
 opens another view of the same zone, and the views update live and share undo;

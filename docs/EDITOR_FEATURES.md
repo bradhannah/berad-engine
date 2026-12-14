@@ -911,8 +911,8 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   length its author gave it, whatever else happens: "By the clock". So do
   the Play tab, a Map's Preview and the Figure editor's stage; a map being
   edited shows each tile's first frame. When a tile's last frame has shown
-  its first shows again: the sequences above, and what comes next, are not
-  built yet. (Not built: a gust that crosses the map, drawn for him as a
+  its first shows again: the sequences above came after, in the entry
+  below. (Not built: a gust that crosses the map, drawn for him as a
   third way for cells to keep time, which "was just an illustration".)
   Chosen while building, for him to check: a frame's length is set in
   steps, from a twentieth of a second to ten seconds; a character's frames
@@ -920,6 +920,24 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   canvas stops Play and paints nothing; and a strip higher than the room
   it may take scrolls, so that the canvas keeps room in a small window. See
   [increment 90](increments/0090-each-tiles-own-frames.md).
+- **Agreed (2026-12-13):** **sequences are in the first build of frames.**
+  Asked whether the runs and their chances wait, he chose "First build". A
+  tile starts with one sequence, which shows again when it ends. + Sequence
+  in the frames row gives the tile in hand another, and under the cards a
+  number for each says how often it comes next when the one in hand ends,
+  as tiles picked at random have. A game follows the numbers by its clock,
+  the same each time it is played, and so do the Play tab, a Map's Preview
+  and the Figure editor's stage. Chosen while building, for him to check: a
+  sequence is named by a letter, A to H, and has no name of its own yet; a
+  number goes from none to 9, and something always comes next; a new
+  sequence is one frame, a copy of the frame in hand, and comes next after
+  the one that was in hand, which comes next after it; Remove takes a
+  sequence away with its last frame; a character starts at the first frame
+  of the first sequence when it begins to show a sprite; and a tile has at
+  most eight sequences. (Not built: a name for a sequence, a sequence that
+  plays once and stops or that a game asks for, and a picture of which
+  leads to which.) See
+  [increment 91](increments/0091-a-tiles-sequences.md).
 - **Candidate:** palette cycling: a ramp turning its shades over time, so
   everything painted with it shimmers without extra frames.
 
