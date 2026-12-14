@@ -897,6 +897,29 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   or each from its own point is chosen per sprite: water in step, so
   neighbouring cells join up; torches offset, so they don't flicker in unison.
   The offset comes from the cell, so the editor and the game always agree.
+- **Agreed (2026-12-13):** **each tile has frames of its own.** Its author
+  asked for "a 2x2 pattern of grass, plus it needs to be animated
+  individually". Asked whether a sprite's tiles move together, frame for
+  frame, or each has frames of its own, he chose "Each its own". The Pixel
+  editor's strip has a second row, for the frames of the tile in hand:
+  + Frame adds a copy of the frame in hand, a card takes its frame in hand
+  and holds how long it shows, + Frame in every tile gives each tile a
+  frame at once, Play turns the frames on the canvas, and Frame before
+  shows the frame before the one in hand faintly. The cells of a map keep
+  time Together or Each on its own; of the second he wrote "'each on it's
+  own' sounds good". A game turns the frames by its clock, each for the
+  length its author gave it, whatever else happens: "By the clock". So do
+  the Play tab, a Map's Preview and the Figure editor's stage; a map being
+  edited shows each tile's first frame. When a tile's last frame has shown
+  its first shows again: the sequences above, and what comes next, are not
+  built yet. (Not built: a gust that crosses the map, drawn for him as a
+  third way for cells to keep time, which "was just an illustration".)
+  Chosen while building, for him to check: a frame's length is set in
+  steps, from a twentieth of a second to ten seconds; a character's frames
+  turn from the first when it begins to show a sprite; a press on the
+  canvas stops Play and paints nothing; and a strip higher than the room
+  it may take scrolls, so that the canvas keeps room in a small window. See
+  [increment 90](increments/0090-each-tiles-own-frames.md).
 - **Candidate:** palette cycling: a ramp turning its shades over time, so
   everything painted with it shimmers without extra frames.
 

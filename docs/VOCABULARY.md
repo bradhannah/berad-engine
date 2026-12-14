@@ -50,7 +50,11 @@ for a grid position (use cell).
 | --- | --- |
 | **Tile** | One cell-sized piece of art, drawn in the pixel editor; the game sets its size |
 | **Sprite** | What a definition shows: one or more tiles. A static sprite has one frame; a sprite bigger than one cell has a grid of tiles in each frame |
-| **Frame** | One picture of a sprite, a tile or a grid of tiles, shown for its own duration |
+| **Frame** | One picture of a tile, shown for its own length. Each of a sprite's tiles has frames of its own; the first is the tile itself, and after the last the first shows again |
+| **Turn** | Once through a tile's frames, from the first to the last; its length is the sum of theirs |
+| **Frames row** | The second row of the Pixel editor's strip: the frames of the tile in hand, each on a card with how long it shows, with Play, + Frame and Remove |
+| **Frame before** | The tick in the Pixel editor's toolbar that shows the frame before the one in hand faintly over it; before a tile's first frame it shows its last |
+| **Cells keep time** | How the cells of a map that show a moving sprite turn its frames: Together, every cell at the same frame, or Each on its own, each cell from a point of its own in the turn, fixed by where the cell is |
 | **Sequence** | A sprite's frames played in order; when it ends, weighted choices pick the sequence that plays next |
 | **Alternative** | One of a sprite's interchangeable tiles, such as one of three grasses; each cell picks one by weight from its position |
 | **Linked tile** | A tile shared by several places, so a change to it follows everywhere; reuse copies a tile unless it is pasted linked |

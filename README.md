@@ -159,6 +159,16 @@ game's project is.
   figure's slots under the canvas: click one to go to its sprite, or an
   empty one for a new sprite
   ([increment 87](docs/increments/0087-a-sprites-figure-under-its-canvas.md)).
+- **Frames:** each of a sprite's tiles can move. Under the Pixel editor's
+  canvas, the strip's second row holds the frames of the tile in hand:
+  + Frame adds a copy of the frame in hand, a card takes its frame in hand,
+  and − and + under a card change how long it shows. Play turns the frames
+  on the canvas, and Frame before, by Grid, shows the frame before the one
+  in hand faintly. For a sprite of several tiles, + Frame in every tile
+  gives each a frame at once, and Cells keep time says whether the cells of
+  a map turn together or each on its own. A game, the Play tab, a Map's
+  Preview and the Figure editor's stage turn the frames by the clock
+  ([increment 90](docs/increments/0090-each-tiles-own-frames.md)).
 
 `Cmd+Z` / `Cmd+Shift+Z` undo and redo (a whole stroke is one step); `Cmd+N`
 opens another view of the same zone, and the views update live and share undo;
