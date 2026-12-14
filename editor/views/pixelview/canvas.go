@@ -50,8 +50,8 @@ func zoomSteps() []int { return []int{1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 
 func toolbarTop() int { return ui.Inset }
 
 // layoutToolbar places the zoom, the template toggle, while the sprite has
-// a template, and the grid toggle at the right of the toolbar, which runs
-// from the left panel. The tools themselves are in that panel
+// a template, the grid toggle and, while a tile of the sprite moves, Frame
+// before at the right of the toolbar, which runs from the left panel. The tools themselves are in that panel
 // (increment 69).
 func (s *State) layoutToolbar(docs frame.Docs) {
 	content := frame.Content(s.size)
@@ -61,7 +61,11 @@ func (s *State) layoutToolbar(docs frame.Docs) {
 		trail = append(trail, templateWidth)
 	}
 	trail = append(trail, gridApart+gridWidth)
-	_, pieced := s.pieces(docs)
+	sprite, _ := s.spriteNow(docs)
+	moving, pieced := sprite.Moving(), sprite.Pieced()
+	if moving {
+		trail = append(trail, beforeWidth)
+	}
 	if pieced {
 		trail = append(trail, shadowWidth)
 	}
@@ -75,9 +79,12 @@ func (s *State) layoutToolbar(docs frame.Docs) {
 	if templated {
 		s.overlay.Rect = trails[2]
 	}
-	s.shadowBox.Rect = ui.Zero()
+	s.shadowBox.Rect, s.onion.Rect = ui.Zero(), ui.Zero()
 	if pieced {
 		s.shadowBox.Rect, trails = trails[len(trails)-1], trails[:len(trails)-1]
+	}
+	if moving {
+		s.onion.Rect, trails = trails[len(trails)-1], trails[:len(trails)-1]
 	}
 	grid := trails[len(trails)-1]
 	s.grid.Rect = image.Rect(grid.Max.X-gridWidth, grid.Min.Y, grid.Max.X, grid.Max.Y)
@@ -91,11 +98,14 @@ const gridApart = ui.Inset - ui.Gap
 
 // canvas is the area that shows the tile, between the toolbar and the
 // readout.
-func (s *State) canvas() image.Rectangle {
+func (s *State) canvas() image.Rectangle { return s.canvasOver(s.strip.height) }
+
+// canvasOver is the canvas over a strip that high.
+func (s *State) canvasOver(strip int) image.Rectangle {
 	content := frame.Content(s.size)
 	top := max(s.toolbarBottom, toolbarTop()+ui.ButtonH) + ui.Inset
 
-	return image.Rect(s.panelWidth(), top, content.Max.X, max(top, content.Max.Y-readoutSpace-s.strip.height))
+	return image.Rect(s.panelWidth(), top, content.Max.X, max(top, content.Max.Y-readoutSpace-strip))
 }
 
 // stage is the canvas in its own points, where the tile is placed: the
@@ -265,9 +275,9 @@ func newPicture() picture {
 	return picture{checker: nil, checkerZoom: 0}
 }
 
-// refresh redraws the picture of each of the sprite's tiles whose tile or
-// palette changed, and forgets those of tiles it no longer has. It reports
-// whether every tile is there to show.
+// refresh redraws the picture of each of the sprite's drawings, every
+// frame of every tile, whose tile or palette changed, and forgets those of
+// drawings it no longer has. It reports whether every one is there to show.
 func (s *State) refresh(docs frame.Docs) bool {
 	sprite, ok := s.spriteNow(docs)
 	if !ok {
@@ -275,7 +285,7 @@ func (s *State) refresh(docs frame.Docs) bool {
 	}
 	ready := true
 	used := map[ids.ULID]bool{}
-	for _, tileID := range sprite.Tiles() {
+	for _, tileID := range sprite.Held() {
 		used[tileID] = true
 		ready = s.shot(tileID).Refresh(docs, tileID) && ready
 	}
@@ -361,9 +371,7 @@ func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 		s.drawPieceSheet(area, sprite, size)
 	} else {
 		s.drawRepeats(area, sprite, size)
-		for _, shown := range s.sheetTiles(sprite) {
-			s.drawOne(area, shown.tile, s.placeRect(shown.place, size), fullShown)
-		}
+		s.drawSheet(area, sprite, size)
 	}
 	rect := s.sheetRect(size)
 	if s.grid.On && s.zoom >= minGridZoom {
@@ -422,6 +430,9 @@ func (s *State) drawToolbar(screen *ebiten.Image) {
 	s.theme.DrawMono(screen, label, between.Min.X+(between.Dx()-s.theme.MonoWidth(label))/ui.Half,
 		between.Min.Y+(between.Dy()-ui.MonoSize)/ui.Half-1, ui.ColorInk())
 	s.grid.Draw(screen, s.theme)
+	if !s.onion.Rect.Empty() {
+		s.onion.Draw(screen, s.theme)
+	}
 	if !s.shadowBox.Rect.Empty() {
 		s.shadowBox.Draw(screen, s.theme)
 	}
@@ -453,9 +464,10 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 		}
 	}
 	left := canvas.Min.X + ui.Inset
-	s.theme.DrawText(screen, line, left, top, ui.ColorInk())
 	measure := s.measure(docs, size)
-	s.theme.DrawText(screen, measure, canvas.Max.X-ui.Inset-s.theme.TextWidth(measure), top, ui.ColorMuted())
+	measured := canvas.Max.X - ui.Inset - s.theme.TextWidth(measure)
+	s.theme.DrawText(screen, s.theme.FitText(line, measured-ui.Inset-left), left, top, ui.ColorInk())
+	s.theme.DrawText(screen, measure, measured, top, ui.ColorMuted())
 	room := canvas.Dx() - ui.Half*ui.Inset
 	for _, widget := range []image.Rectangle{s.clearThem.Rect, s.marks.Rect} {
 		if !widget.Empty() {

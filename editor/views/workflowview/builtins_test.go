@@ -100,6 +100,41 @@ func TestSettingASprite(t *testing.T) {
 	}
 }
 
+// TestSettingAFigure sets its NPC's sprite to a figure: a project with
+// figures lists them before its sprites, each kind under its heading, as
+// what shows an NPC can be either.
+func TestSettingAFigure(t *testing.T) {
+	t.Parallel()
+	f := withNode(t, flow.KindSetValue)
+	f.withApron()
+	f.click("ui:pick-value")
+	f.click("valuerow:npc.sprite")
+	f.click("ui:pick-to")
+	if f.has("dialog-row=Figures") || f.has("dialog-row=Sprites") {
+		t.Fatal("a project with no figures lists its sprites plainly")
+	}
+	f.click("ui:cancel")
+	var entries []project.Entry
+	f.docs.View(project.IndexID(), func(document client.Document) {
+		entries = document.Model.(*project.Index).Entries()
+	})
+	f.docs.Put(project.IndexID(), "Project", project.NewIndex(append(entries, project.Entry{
+		ID: frametest.ID(98), Name: "Hero", Format: art.FigureFormatName, Folder: "", Tags: nil, Kind: "",
+	})))
+	f.click("ui:pick-to")
+	for _, row := range []string{"Figures", "Hero", "Sprites", "Apron"} {
+		if !f.has("dialog-row=" + row) {
+			t.Fatalf("the list holds %s", row)
+		}
+	}
+	f.click("row:Hero")
+	f.click("ui:use")
+	if !f.has("holds:to=Hero") || f.has("problem:"+flow.KindSetValue+":1") ||
+		!f.has("title:"+flow.KindSetValue+":1=Set var.npc.sprite to Hero") {
+		t.Fatal("it sets the sprite to the figure Hero, named on the node")
+	}
+}
+
 // TestTextFromAnyValue sets a text local to its NPC's zone: Another value
 // offers values of every type, as text.
 func TestTextFromAnyValue(t *testing.T) {

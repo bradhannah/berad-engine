@@ -91,14 +91,34 @@ type State struct {
 	// the one tile in hand, and spot the tile in hand's place among them, as
 	// last laid out (increment 70). shots is each tile's picture, and strip
 	// the tiles' strip under the canvas.
-	current   int
+	current int
+	// inFrame is the frame in hand of each tile that is not at its first,
+	// by the tile, counted from zero; frames is the frames row on the
+	// strip, play whether the frames are being played, and onion shows the
+	// frame before the one in hand faintly over it (increment 90).
+	inFrame map[ids.ULID]int
+	// inSeq is the sequence in hand of each tile that is not at its
+	// first, by the tile, counted from zero, and turns remembers the order
+	// each tile's sequences show in while they play (increment 91).
+	inSeq  map[ids.ULID]int
+	turns  *art.Turns
+	frames framesRow
+	play   playing
+	onion  *ui.Toggle
+	// under is how far the strip is scrolled, when it needs more height
+	// than the canvas can spare (increment 90).
+	under     ui.Scroll
 	sheetSize image.Point
 	// sheetArrange is how the sprite's tiles were arranged when the sheet
-	// was last laid out.
+	// was last laid out, and sheetMoving whether any of them moved.
 	sheetArrange art.Arrangement
+	sheetMoving  bool
 	spot         image.Point
 	shots        map[ids.ULID]*tileart.Picture
 	strip        tileStrip
+	// sits is the board of the figure the sprite sits in, on the strip
+	// (increment 87).
+	sits figureBoard
 	// tileSubs is the tiles subscribed to as the sprite's. One the sprite no
 	// longer holds is forgotten, so that a tile deleted and then made again,
 	// as undo and redo do, is subscribed to afresh: the orchestrator drops a
@@ -115,9 +135,12 @@ type State struct {
 	fold           frame.Rail
 	left           int
 	outline, solid *ui.Button
-	zoomOut        *ui.Button
-	zoomIn         *ui.Button
-	zoomFit        *ui.Button
+	// whole is the buttons that copy, paste over and flip the tile in hand
+	// (increment 85).
+	whole   whole
+	zoomOut *ui.Button
+	zoomIn  *ui.Button
+	zoomFit *ui.Button
 	// toolbarBottom is where the toolbar's last line ends, as last laid out:
 	// the canvas starts below it.
 	toolbarBottom int
@@ -154,12 +177,17 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
-		current: 0, sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, spot: image.Pt(0, 0),
+		current: 0, inFrame: map[ids.ULID]int{}, frames: newFramesRow(), play: playing{on: false, clock: 0},
+		inSeq: map[ids.ULID]int{}, turns: art.NewTurns(),
+		under:     ui.NewScroll(),
+		onion:     &ui.Toggle{ID: "frame-before", Label: "Frame before", Rect: ui.Zero(), On: false},
+		sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, sheetMoving: false, spot: image.Pt(0, 0),
 		shots: map[ids.ULID]*tileart.Picture{},
-		strip: newTileStrip(), tileSubs: map[ids.ULID]bool{},
+		strip: newTileStrip(), sits: newFigureBoard(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
 		toolList: ui.NewList("tools", string(ToolPencil)), fold: frame.NewRail(railTools()), left: 0,
 		outline: ui.NewButton("shape-outline", "Outline"), solid: ui.NewButton("shape-filled", "Filled"),
+		whole:   newWhole(),
 		zoomOut: ui.NewButton("zoom-out", "−"), zoomIn: ui.NewButton("zoom-in", "+"),
 		zoomFit: ui.NewButton("zoom-fit", "Fit"), toolbarBottom: 0,
 		grid:      &ui.Toggle{ID: "grid", Label: "Grid", Rect: ui.Zero(), On: true},
@@ -235,17 +263,19 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 }
 
 // syncSubscriptions subscribes to the sprite's tiles and its template, every
-// palette of the project and every palette a tile is painted from, and the
-// zones and their floors.
+// palette of the project and every palette a tile is painted from, the
+// zones and their floors, and the figures, with what the one the sprite
+// sits in shows.
 func (s *State) syncSubscriptions(ctx *frame.Context) {
 	sprite, _ := s.spriteNow(ctx.Docs)
+	held := sprite.Held()
 	for tileID := range s.tileSubs {
-		if !slices.Contains(sprite.Tiles(), tileID) {
+		if !slices.Contains(held, tileID) {
 			delete(s.tileSubs, tileID)
 			delete(s.subs, tileID)
 		}
 	}
-	for _, tileID := range sprite.Tiles() {
+	for _, tileID := range held {
 		if tileID.IsZero() {
 			continue
 		}
@@ -274,6 +304,7 @@ func (s *State) syncSubscriptions(ctx *frame.Context) {
 	for _, document := range zonesAndFloors(ctx.Docs) {
 		s.subscribe(document, ctx)
 	}
+	s.syncFigures(ctx)
 }
 
 // spriteNow returns the sprite, once it is loaded.
@@ -288,16 +319,16 @@ func (s *State) spriteNow(docs frame.Docs) (art.Sprite, bool) {
 	return held, !held.Tile.IsZero()
 }
 
-// tileID returns the tile in hand: the sprite's only tile, or the one of
-// several last pressed on or chosen in the strip.
+// tileID returns the drawing in hand: the frame in hand of the sprite's
+// only tile, or of the one of several last pressed on or chosen in the
+// strip.
 func (s *State) tileID(docs frame.Docs) (ids.ULID, bool) {
 	sprite, ok := s.spriteNow(docs)
 	if !ok {
 		return ids.ULID{}, false
 	}
-	tiles := sprite.Tiles()
 
-	return tiles[min(s.current, len(tiles)-1)], true
+	return s.drawingOf(sprite, min(s.current, len(sprite.More))), true
 }
 
 // tileSize returns the size of the sprite's tile, once it is loaded.
@@ -455,23 +486,37 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 
 		return
 	}
+	if s.sits.menu.IsOpen() {
+		s.updateFigureMenu(input, ctx)
+
+		return
+	}
+	if s.strip.menu.IsOpen() {
+		s.updateMakeIt(input, ctx)
+
+		return
+	}
+	if s.play.on {
+		s.play.clock++
+	}
 	s.keys(input, ctx)
 	frame.CommonKeys(input, ctx)
 	s.updateLeft(input, ctx)
 	s.updateToolbar(input, ctx)
-	s.updateStrip(input, ctx)
+	s.updateUnder(input, ctx)
 	s.marks.Update(input)
 	if s.clearThem.Update(input) {
 		s.clearNotAllowed(ctx)
 	}
 	s.updatePanel(input, ctx)
+	s.stopPlay(input)
 	s.updateCanvas(input, ctx)
 	s.keepColour(ctx)
 }
 
 // keys handles the window's own keys while no text field has focus: Escape
-// while a shape is dragged out, which drops it; a tool's letter; and
-// zooming.
+// while a shape is dragged out, which drops it; a tool's letter; copying,
+// pasting over and flipping the tile in hand; and zooming.
 func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	if s.shape.active && input.Consume(ui.KeyEscape, ui.Plain()) {
 		s.shape = noShape()
@@ -484,6 +529,7 @@ func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	if hasChoice(s.tool) && input.Consume(choiceKey, ui.Plain()) {
 		s.switchChoice(ctx)
 	}
+	s.wholeKeys(input, ctx)
 	switch {
 	case input.Consume(ui.KeyEqual, ui.Cmd()):
 		s.zoomBy(1)
@@ -505,6 +551,7 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 		s.fit(ctx.Docs)
 	}
 	s.grid.Update(input)
+	s.onion.Update(input)
 	s.shadowBox.Update(input)
 	s.overlay.Update(input)
 }
@@ -521,13 +568,15 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.layout(docs)
 	screen.Fill(ui.ColorPage())
 	s.drawCanvas(screen, docs)
-	s.drawStrip(screen, docs)
+	s.drawUnder(screen, docs)
 	s.drawLeft(screen)
 	s.drawToolbar(screen)
 	s.drawReadout(screen, docs)
 	s.drawPanel(screen, docs)
 	s.drawTip(screen, docs, s.cursor)
 	s.templateMenu.Draw(screen, s.theme)
+	s.sits.menu.Draw(screen, s.theme)
+	s.strip.menu.Draw(screen, s.theme)
 }
 
 // layout places everything for the window's size: the left panel, the

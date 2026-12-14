@@ -26,6 +26,14 @@ func (s *State) Problem(docs frame.Docs) string {
 // Note is what the readout's second line says when nothing is wrong.
 func (s *State) Note(docs frame.Docs) string { return s.note(docs) }
 
+// Carried is what the strip says of the tiles a sprite of one tile carries
+// beside the one it shows.
+func (s *State) Carried(docs frame.Docs) string {
+	sprite, _ := s.spriteNow(docs)
+
+	return s.carried(docs, sprite)
+}
+
 // EditTemplateItem is the Template menu's Edit template… item.
 func EditTemplateItem() string { return editTemplateItem }
 
@@ -38,7 +46,9 @@ func (s *State) Toolbar() []frametest.Part {
 		{Name: "tools", Rect: s.toolList.Rect}, {Name: "Outline", Rect: s.outline.Rect},
 		{Name: "Filled", Rect: s.solid.Rect}, {Name: "zoom", Rect: zoom}, {Name: "Fit", Rect: s.zoomFit.Rect},
 		{Name: "template", Rect: s.overlay.Rect}, {Name: "Grid", Rect: s.grid.Rect},
-		{Name: "canvas", Rect: s.canvas()},
+		{Name: "canvas", Rect: s.canvas()}, {Name: "Copy", Rect: s.whole.copyIt.Rect},
+		{Name: "Paste", Rect: s.whole.paste.Rect}, {Name: "Flip horizontal", Rect: s.whole.across.Rect},
+		{Name: "Flip vertical", Rect: s.whole.downward.Rect},
 	}
 }
 
@@ -47,6 +57,13 @@ var (
 	ShapePixels = shapePixels
 	Regular     = regular
 )
+
+// SlotTip is the tip of the slot of the figure's board under a point.
+func (s *State) SlotTip(docs frame.Docs, at image.Point) string {
+	said, _ := s.slotTip(docs, at)
+
+	return said
+}
 
 // UsedBy is what the panel lists under Used by.
 func (s *State) UsedBy(docs frame.Docs) []string { return s.usedByLines(docs) }

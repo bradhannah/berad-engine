@@ -43,8 +43,8 @@ func drawToolIcon(screen *ebiten.Image, icon Icon, left, top float32, ink color.
 		stroke.line(toolCorner, toolCorner, toolFar-toolEdge, toolFar-toolEdge)
 		stroke.line(toolFar-toolEdge, toolCorner, toolCorner, toolFar-toolEdge)
 	case IconNone, IconZone, IconFloor, IconWorkflow, IconNPC, IconFolder, IconSound, IconProject, IconClock,
-		IconWatch, IconSprite, IconPalette, IconSettings, IconPlay, IconTemplate, IconPlace, IconZoneLoop, IconSignal,
-		IconHome, IconConstant:
+		IconWatch, IconSprite, IconPalette, IconSettings, IconPlay, IconTemplate, IconFigure, IconPlace, IconZoneLoop,
+		IconSignal, IconHome, IconConstant:
 	}
 }
 

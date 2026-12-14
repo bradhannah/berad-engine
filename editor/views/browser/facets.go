@@ -101,7 +101,7 @@ type kindInfo struct {
 func kindOrder() []string {
 	return []string{
 		zone.FormatName, floor.FormatName, flow.FormatName, npc.FormatName, art.SpriteFormatName,
-		art.PaletteFormatName, artplugin.TemplateFormatName, tiles.FormatName, kindSound,
+		art.FigureFormatName, art.PaletteFormatName, artplugin.TemplateFormatName, tiles.FormatName, kindSound,
 	}
 }
 
@@ -113,7 +113,7 @@ const zoneWord = "Zone"
 func kindInfoOf(format string) (kindInfo, bool) {
 	many, listed := map[string]string{
 		zone.FormatName: "Zones", floor.FormatName: floorsLabel, flow.FormatName: "Workflows", npc.FormatName: "NPCs",
-		art.SpriteFormatName: "Sprites", art.PaletteFormatName: "Palettes",
+		art.SpriteFormatName: "Sprites", art.FigureFormatName: "Figures", art.PaletteFormatName: "Palettes",
 		artplugin.TemplateFormatName: "Templates", tiles.FormatName: "Definitions", kindSound: "Sounds",
 	}[format]
 	if format == kindSound {

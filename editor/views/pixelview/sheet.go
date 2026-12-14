@@ -28,10 +28,12 @@ const (
 	faintShown = 0.35
 )
 
-// placedTile is a tile and its place on the sheet, in tiles.
+// placedTile is the drawing a tile shows and its place on the sheet, in
+// tiles, with which of the sprite's tiles it is.
 type placedTile struct {
 	tile  ids.ULID
 	place image.Point
+	index int
 }
 
 // layoutSheet works out which tiles the canvas shows: a pattern's grid, or
@@ -52,10 +54,12 @@ func (s *State) layoutSheet(docs frame.Docs) {
 		s.sheetSize = image.Pt(sprite.Across, sprite.Down())
 		s.spot = image.Pt(s.current%sprite.Across, s.current/sprite.Across)
 	}
-	if s.sheetSize != before || sprite.Arrange != s.sheetArrange {
+	// A sprite whose tiles begin to move, or all stop, has a strip of
+	// another height too (increment 90).
+	if s.sheetSize != before || sprite.Arrange != s.sheetArrange || sprite.Moving() != s.sheetMoving {
 		s.zoom = 0
 	}
-	s.sheetArrange = sprite.Arrange
+	s.sheetArrange, s.sheetMoving = sprite.Arrange, sprite.Moving()
 }
 
 // span is how many tiles the sheet is along its longer side.
@@ -76,13 +80,12 @@ func (s *State) split(docs frame.Docs, pixel image.Point) (ids.ULID, image.Point
 	if !place.In(image.Rectangle{Min: image.Pt(0, 0), Max: s.sheetSize}) {
 		return ids.ULID{}, pixel, false
 	}
-	tiles := sprite.Tiles()
 	index := s.current
 	if s.several() {
 		index = place.Y*s.sheetSize.X + place.X
 	}
 
-	return tiles[min(index, len(tiles)-1)], pixel.Sub(place.Mul(size)), true
+	return s.drawingOf(sprite, min(index, len(sprite.More))), pixel.Sub(place.Mul(size)), true
 }
 
 // onSheet is where a pixel of the tile in hand is on the sheet.
@@ -97,18 +100,36 @@ func (s *State) takeInHand(pixel image.Point, size int) {
 	s.current, s.spot = place.Y*s.sheetSize.X+place.X, place
 }
 
-// sheetTiles lists the tiles the sheet shows, each at its place.
+// sheetTiles lists the tiles the sheet shows, each at its place and as it
+// shows now: its frame in hand, or the one the clock gives while the
+// frames play.
 func (s *State) sheetTiles(sprite art.Sprite) []placedTile {
 	tiles := sprite.Tiles()
 	if !s.several() {
-		return []placedTile{{tile: tiles[min(s.current, len(tiles)-1)], place: image.Pt(0, 0)}}
+		index := min(s.current, len(tiles)-1)
+
+		return []placedTile{{tile: s.showing(sprite, tiles[index]), place: image.Pt(0, 0), index: index}}
 	}
 	placed := make([]placedTile, 0, len(tiles))
 	for index, tile := range tiles {
-		placed = append(placed, placedTile{tile: tile, place: image.Pt(index%s.sheetSize.X, index/s.sheetSize.X)})
+		place := image.Pt(index%s.sheetSize.X, index/s.sheetSize.X)
+		placed = append(placed, placedTile{tile: s.showsIn(sprite, tile, place), place: place, index: index})
 	}
 
 	return placed
+}
+
+// drawSheet draws the sheet's own tiles in full, each over its
+// checkerboard and, with Frame before set, under the frame before the one
+// in hand, faintly.
+func (s *State) drawSheet(area *ebiten.Image, sprite art.Sprite, size int) {
+	for _, shown := range s.sheetTiles(sprite) {
+		rect := s.placeRect(shown.place, size)
+		s.drawOne(area, shown.tile, rect, fullShown)
+		if before, onion := s.before(sprite, shown.index); onion {
+			s.drawArt(area, before, rect, onionShown)
+		}
+	}
 }
 
 // drawOne draws a tile over its checkerboard, magnified, at a rectangle.
@@ -156,13 +177,16 @@ func (s *State) drawRepeats(area *ebiten.Image, sprite art.Sprite, size int) {
 				continue
 			}
 			if sprite.Arrange == art.ArrangeRandom {
-				s.drawOne(area, sprite.TileAt(across, down), s.placeRect(image.Pt(across, down), size), faintShown)
+				beside := image.Pt(across, down)
+				s.drawOne(area, s.showsIn(sprite, sprite.TileAt(across, down), beside), s.placeRect(beside, size),
+					faintShown)
 
 				continue
 			}
 			shift := image.Pt(across*s.sheetSize.X, down*s.sheetSize.Y)
-			for _, shown := range s.sheetTiles(sprite) {
-				s.drawOne(area, shown.tile, s.placeRect(shown.place.Add(shift), size), faintShown)
+			for index, tile := range sprite.Tiles() {
+				place := image.Pt(index%s.sheetSize.X, index/s.sheetSize.X).Add(shift)
+				s.drawOne(area, s.showsIn(sprite, tile, place), s.placeRect(place, size), faintShown)
 			}
 		}
 	}
@@ -191,7 +215,7 @@ func gridInk(line, size int) color.RGBA {
 }
 
 // tileUnder says which tile a pixel of the sheet is on, " · tile 2", for a
-// sprite of several tiles.
+// sprite of several tiles, and which of its frames when it has several.
 func (s *State) tileUnder(docs frame.Docs, pixel image.Point, size int) string {
 	sprite, ok := s.spriteNow(docs)
 	if !ok || len(sprite.More) == 0 {
@@ -202,7 +226,7 @@ func (s *State) tileUnder(docs frame.Docs, pixel image.Point, size int) string {
 		index = floorDiv(pixel.Y, size)*s.sheetSize.X + floorDiv(pixel.X, size)
 	}
 
-	return " · tile " + strconv.Itoa(index+1)
+	return " · tile " + strconv.Itoa(index+1) + s.frameSaid(sprite, index)
 }
 
 // hasTiles answers input scripts about the sprite's tiles:
@@ -226,6 +250,9 @@ func (s *State) hasTiles(kind, value string, docs frame.Docs) bool {
 		return strconv.Itoa(s.current+1) == value
 	case piecesState, pieceState, pastState:
 		return s.hasPieces(kind, value, docs)
+	case "arranged":
+	default:
+		return s.hasFrames(kind, value, sprite)
 	}
 	count := strconv.Itoa(1 + len(sprite.More))
 	switch sprite.Arrange {

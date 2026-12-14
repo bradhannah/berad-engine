@@ -41,7 +41,7 @@ func pictureSizes() []int { return []int{48, 72, 112} }
 // none for a place that is not a kind's.
 func viewsOf(place string) []string {
 	switch kindOfPlace(place) {
-	case sectionSprites, sectionPalettes, sectionTemplates:
+	case sectionSprites, sectionFigures, sectionPalettes, sectionTemplates:
 		return []string{viewPictures, viewRows, viewPreview}
 	case sectionDefinitions:
 		return []string{viewRows, viewPictures, viewPreview}

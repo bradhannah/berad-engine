@@ -34,8 +34,8 @@ const (
 // placeKinds lists the kinds the column shows, in its order.
 func placeKinds() []string {
 	return []string{
-		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionPalettes, sectionTemplates,
-		sectionDefinitions,
+		sectionZones, sectionWorkflows, sectionNPCs, sectionAudio, sectionSprites, sectionFigures, sectionPalettes,
+		sectionTemplates, sectionDefinitions,
 	}
 }
 
@@ -344,7 +344,7 @@ func (s *State) updatePlaces(input *ui.Input, ctx *frame.Context) {
 		if kindOfPlace(s.place) != result.Added {
 			s.show(result.Added)
 		}
-		s.create(ctx, sectionNew(result.Added))
+		s.added(ctx, input.Cursor, result.Added)
 	}
 	if result.Context {
 		s.pick(result.ContextRow)

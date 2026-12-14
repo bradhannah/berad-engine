@@ -50,8 +50,13 @@ for a grid position (use cell).
 | --- | --- |
 | **Tile** | One cell-sized piece of art, drawn in the pixel editor; the game sets its size |
 | **Sprite** | What a definition shows: one or more tiles. A static sprite has one frame; a sprite bigger than one cell has a grid of tiles in each frame |
-| **Frame** | One picture of a sprite, a tile or a grid of tiles, shown for its own duration |
-| **Sequence** | A sprite's frames played in order; when it ends, weighted choices pick the sequence that plays next |
+| **Frame** | One picture of a tile, shown for its own length. Each of a sprite's tiles has frames of its own, in sequences; the first frame of its first sequence is the tile itself |
+| **Turn** | Once through a sequence's frames, from the first to the last; its length is the sum of theirs |
+| **Frames row** | The second row of the Pixel editor's strip: the frames of the tile in hand, of the sequence in hand, each on a card with how long it shows, with Play, + Frame, + Sequence and Remove, and under the cards how often each sequence comes next |
+| **Frame before** | The tick in the Pixel editor's toolbar that shows the frame before the one in hand faintly over it; before a sequence's first frame it shows its last |
+| **Cells keep time** | How the cells of a map that show a moving sprite turn its frames: Together, every cell at the same frame, or Each on its own, each cell from a point of its own, fixed by where the cell is |
+| **Sequence** | Frames of a tile played in order, named by a letter. A tile starts with one, which shows again when it ends; with more, a number for each, from none to 9, says how often it comes next when one ends |
+| **Comes next** | What a sequence's numbers say: how often each of the tile's sequences is the one that plays when it ends |
 | **Alternative** | One of a sprite's interchangeable tiles, such as one of three grasses; each cell picks one by weight from its position |
 | **Linked tile** | A tile shared by several places, so a change to it follows everywhere; reuse copies a tile unless it is pasted linked |
 | **Base row** | The row of a sprite where it touches the ground; what stands on the map is drawn in order of base row, lower on screen in front |
@@ -148,6 +153,12 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Piece** (of a ground) | One of the five drawings a ground with an edge is shown by: Alone, Straight across, Straight down and Cross, named by which of its sides have more of the same ground, and Middle, with more of it all round. A cell shows each of its quarters from one of the five; none is put together for its author or drawn by hand. Middle not yet drawn shows the middle of Cross |
 | **Edge** (of a ground) | Where a ground drawn as pieces ends on its layer: the clear part of its pieces, through which whatever is painted on the layers below shows, and nothing where nothing is. Nothing is worked out under it. The floor's edge counts as more of the same ground, so there is no edge against it. Beside a wall there is an edge where another ground shows behind the wall, and none where the same ground does |
 | **More of the same** (ground) | What a neighbour is to a quarter of a cell of a ground drawn as pieces when it shows the same ground on the same layer where it touches that quarter, or is off the floor: the quarter joins it, at a side or a corner. A neighbour with a wall on it shows the ground behind the wall, which may differ from one of its quarters to the next |
+| **Facing** | One of the four ways a character looks: south, down the screen and towards whoever plays; west; north; and east. A character faces the way it last stepped, and starts facing south. A figure holds a sprite for each; a character one sprite shows looks the same every way |
+| **Figure** | What ties a character's sprites together: a thing of the project with a slot for each action and each facing, so that the player or an NPC shown by a figure shows the sprite for what it is doing and the way it faces. It opens in a tab of its own, and several characters can share one. It took the place of the Facings arrangement, a sprite of four tiles, before that was merged |
+| **Slot** | One action and one facing of a figure, such as Walk · Facing east: it holds a sprite or is empty. An empty west or east slot shows its opposite turned over left to right; where that does not serve, an empty Walk slot shows what Stand shows for the same facing, and an empty Stand slot shows Stand · Facing south. A slot whose sprite has nothing painted on it yet counts as empty. The word was drawn for its author and is not yet settled |
+| **Action** | What a character is doing, for a figure: **Stand**, or **Walk** while it takes a step. The two words were drawn for its author and are not yet settled |
+| **Slot in hand** | The slot of a figure its tab's inspector shows and sets: the one outlined on the board |
+| **Tile in hand** | The one of a sprite's tiles the Pixel editor's canvas shows and paints on: the card ringed in its strip. Copy, Paste and the two flips act on it as a whole |
 | **Layer** (of a floor) | One of the levels every floor of a project has, listed top first: Things, Walls and doors, and the ground layers. A cell holds at most one ground on each ground layer, one wall, door or stairs on Walls and doors, and one pickup on Things, the layer the NPCs and anchors placed on a floor belong to as well; the Map counts all three for Things, and Layers in the Project window its pickups alone. A project has one list of them, a record called Layers, and a floor keeps its cells by a layer's permanent ID, so a layer can be renamed or moved without touching a floor. They are named and ordered in Layers, a place in the Project window. Not a layer of the soundscape, nor a drawing layer of a tile |
 | **Layers** (the place) | The place in the Project window, beside Settings, where a project's layers are set: listed top first with what each holds and how much is on it across every floor. A layer selected there is named, moved among the grounds or deleted, and + Ground layer adds one. A change there is on every floor. Edit layers… in the Map opens it |
 | **Ground layer** | A layer that holds grounds. A project starts with two, Ground 1 and above it Ground 2, and a cell's grounds are drawn lowest first, so water on Ground 2 lies over grass on Ground 1. More are added in Layers, where a ground layer is moved among the grounds and deleted once nothing is on it. The first, Ground 1 until it is renamed, is never deleted |
@@ -160,7 +171,8 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Select those** / **Narrowed** | Select those, on a card, keeps of the cells selected the ones its layer holds something in: one kind, chosen from a menu where the layer holds several. The cells are then narrowed, and stay the same cells whatever is done to them after |
 | **Select walls** | The button on the card of Walls and doors: it selects the walls among the cells selected, in the cells' place, so that a family clicked on the left changes them. Doors and stairs are left out |
 | **Pattern** | A sprite's tiles laid in a grid that repeats across a map, counted from the zone origin |
-| **Arrangement** | How a cell chooses among a sprite's tiles (one, a pattern, at random); also the number that fixes every random pick, which Shuffle changes |
+| **Arrangement** | How a cell chooses among a sprite's tiles: one tile, a pattern, one picked at random, a wall's pieces or a ground's. It is chosen when the sprite is made and then stays. Also the number that fixes every random pick, which Shuffle changes |
+| **Make it…** | The button on the Pixel editor's strip for a sprite of one tile, the one way an arrangement changes: it makes the sprite a pattern, tiles picked at random, a wall's pieces or a ground's, once, its tile the first of them |
 | **Quarter** | One of the four parts of a cell, cut across and down at half a tile; behind a wall or a door each shows the ground of a cell beside it |
 | **Draft** | A text field's unsaved text; Save, Cmd+S, or Enter in a one-line field saves it as an ordinary edit |
 | **Save bar** | The strip at the foot of an inspector, or of Text, that says how many changes are unsaved and holds Revert and Save |
@@ -175,6 +187,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Launch** | Playing the project as a game would, in a Play tab, from the player start and as the project was when launched |
 | **Play tab** | The tab Launch opens: the game's screen with nothing of the editor around it |
 | **Player start** | The one cell, on one floor of one zone, where Launch puts the player |
+| **Walking pace** | How fast a game's player and NPCs walk, in cells a second, set in the Settings inspector; a game that sets none walks at six |
 | **Game runtime** | The engine package that runs a project's zone as a game: the player, NPCs, what is drawn and what is heard; the Play tab and a game's own program both use it |
 | **Run** | One play of a zone from its start; a preview is a run, and each has its own ID |
 

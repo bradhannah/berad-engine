@@ -1,7 +1,8 @@
 // Package art is the editor half of a project's art: the palette, tile,
-// sprite, settings, stand-in sprite and template documents, the edits that
-// change them, and the documents every project holds: Default, the engine's
-// palette, which is read only, the art settings and the stand-in sprites.
+// sprite, figure, settings, stand-in sprite and template documents, the
+// edits that change them, and the documents every project holds: Default,
+// the engine's palette, which is read only, the art settings and the
+// stand-in sprites.
 package art
 
 import (
@@ -161,12 +162,14 @@ func (d *SpriteDocument) Encode() (json.RawMessage, error) {
 func (d *SpriteDocument) Clone() model.Document {
 	sprite := d.Sprite
 	sprite.More, sprite.Weights = slices.Clone(sprite.More), slices.Clone(sprite.Weights)
+	sprite.Pieces, sprite.Moves = slices.Clone(sprite.Pieces), art.CloneMoves(sprite.Moves)
 
 	return &SpriteDocument{Sprite: sprite}
 }
 
-// Parts lists the sprite's tiles.
-func (d *SpriteDocument) Parts() []ids.ULID { return d.Sprite.Tiles() }
+// Parts lists every drawing the sprite holds: its tiles, and the frames
+// after each.
+func (d *SpriteDocument) Parts() []ids.ULID { return d.Sprite.Held() }
 
 // References lists the template the sprite is drawn to, so deleting the
 // template shows the sprites drawn to it.
@@ -343,13 +346,14 @@ func Plugin() plugin.Plugin {
 			{Format: art.PaletteFormat(), Decode: DecodePalette, Layout: nil, Prepare: preparePalette},
 			{Format: art.TileFormat(), Decode: DecodeTile, Layout: nil, Prepare: nil},
 			{Format: art.SpriteFormat(), Decode: DecodeSprite, Layout: nil, Prepare: nil},
+			{Format: art.FigureFormat(), Decode: DecodeFigure, Layout: nil, Prepare: nil},
 			{Format: art.SettingsFormat(), Decode: DecodeSettings, Layout: nil, Prepare: nil},
 			{Format: art.StandInsFormat(), Decode: DecodeStandIns, Layout: nil, Prepare: nil},
 			{Format: TemplateFormat(), Decode: DecodeTemplate, Layout: nil, Prepare: nil},
 		},
 		Edits: []model.EditKind{
 			AddRamp{}, RemoveRamp{}, RenameRamp{}, MoveRamp{}, AddShade{}, RemoveShade{}, SetShade{},
-			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{},
+			MoveShade{}, Paint{}, SetTileSize{}, SetStandIn{}, SetTemplate{}, UseTemplate{}, Arrange{}, SetSlot{},
 		},
 		Required: []model.RequiredDocument{
 			{

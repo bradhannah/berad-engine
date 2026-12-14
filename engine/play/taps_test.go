@@ -168,3 +168,58 @@ func TestTheSlideCarriesOnFromWhereItWas(t *testing.T) {
 		t.Fatalf("the slide ends in the new cell: %v,%v", x, y)
 	}
 }
+
+// TestTheFourWaysACharacterFaces holds the rule of increment 85: a step up,
+// down, left or right faces that way; a diagonal step keeps the way faced
+// when it is one of the step's two, and otherwise faces left or right; and
+// no step leaves it as it was.
+func TestTheFourWaysACharacterFaces(t *testing.T) {
+	t.Parallel()
+	north, east, south, west := image.Pt(0, -1), image.Pt(1, 0), image.Pt(0, 1), image.Pt(-1, 0)
+	for _, check := range []struct {
+		name              string
+		faces, step, want image.Point
+	}{
+		{"a step right", south, east, east},
+		{"a step left", south, west, west},
+		{"a step up", east, north, north},
+		{"a step down", north, south, south},
+		{"no step", west, image.Pt(0, 0), west},
+		{"up and right while facing up", north, image.Pt(1, -1), north},
+		{"up and right while facing right", east, image.Pt(1, -1), east},
+		{"up and right while facing down", south, image.Pt(1, -1), east},
+		{"up and right while facing left", west, image.Pt(1, -1), east},
+		{"down and left while facing down", south, image.Pt(-1, 1), south},
+		{"down and left while facing up", north, image.Pt(-1, 1), west},
+	} {
+		if faces := play.Turn(check.faces, check.step); faces != check.want {
+			t.Fatalf("%s: faces %v, want %v", check.name, faces, check.want)
+		}
+	}
+}
+
+// TestThePlayerFacesOneOfFour holds that the player starts facing down the
+// screen, turns with each step, also one a wall stops, and that a step
+// bent into a diagonal keeps the way already faced.
+func TestThePlayerFacesOneOfFour(t *testing.T) {
+	t.Parallel()
+	levels := oneLevel(newFloor(t, map[image.Point]string{image.Pt(-1, 0): "wall"}))
+	run := play.Start(floorID(1), image.Pt(0, 0))
+	if faces := run.Player().Faces; faces != image.Pt(0, 1) {
+		t.Fatalf("the player starts facing %v, want down the screen", faces)
+	}
+	tap(run, levels, play.West)
+	if player := run.Player(); player.Faces != image.Pt(-1, 0) || player.Cell != image.Pt(0, 0) {
+		t.Fatalf("a step a wall stops still turns the player: %+v", player)
+	}
+	run.Step(levels, play.Input{Held: play.East, Pressed: play.East})
+	run.Step(levels, play.Input{Held: play.East | play.North, Pressed: play.North})
+	if player := run.Player(); player.Cell != image.Pt(1, -1) || player.Facing != image.Pt(1, -1) ||
+		player.Faces != image.Pt(1, 0) {
+		t.Fatalf("a step bent into a diagonal keeps the way faced: %+v", player)
+	}
+	run.Place(floorID(1), image.Pt(3, 3))
+	if faces := run.Player().Faces; faces != image.Pt(1, 0) {
+		t.Fatalf("placed elsewhere, the player faces %v, want as before", faces)
+	}
+}

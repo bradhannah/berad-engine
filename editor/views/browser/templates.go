@@ -7,7 +7,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/client"
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
-	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/templateview"
@@ -29,20 +28,11 @@ const (
 // createTemplate makes a template with no rules and opens it in the Template
 // editor.
 func (s *State) createTemplate(ctx *frame.Context) {
-	name := uniqueName("Template", names(s.entries(ctx.Docs, artplugin.TemplateFormatName)))
 	data, err := artplugin.Template{Rules: nil, Guides: nil}.Encode()
-	if err != nil {
-		ctx.Frame.Status(err.Error())
-
-		return
-	}
-	args := newDocument(artplugin.TemplateFormatName, name, ids.ULID{}, data)
-	args.Folder = s.targetFolder(ctx.Docs, artplugin.TemplateFormatName)
-	s.command(ctx, project.IndexID(), project.CreateEdit, "", args, func(result protocol.Result, _ error) {
-		s.list.Selected = result.Created.String()
-		ctx.Requests.Open(templateView, result.Created, false)
-		ctx.Frame.Status("Made “" + name + "”. Add rules and guides in the Template editor.")
-	}, nil)
+	s.createOpened(ctx, opened{
+		format: artplugin.TemplateFormatName, view: templateView,
+		next: "Add rules and guides in the Template editor.",
+	}, data, err)
 }
 
 // createDrawn makes a sprite drawn to the template a New ▾ item names.

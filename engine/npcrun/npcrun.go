@@ -13,7 +13,7 @@
 // time-bound container, back to the container's first step; when the
 // container's time is up the NPC leaves by its exit at once, even partway
 // through a node. When the clock jumps the NPC starts its workflow again from
-// where it stands. NPCs walk one cell in play.StepTicks, the player's pace,
+// where it stands. NPCs walk at the pace their world gives, the player's,
 // whatever the clock's rate, and pass through each other and the player.
 //
 // A Together starts each of its lanes at once and runs them in lane order
@@ -99,6 +99,9 @@ type World struct {
 	// cue, carries on at once. It comes from the audio library, never from
 	// what is heard, so a run repeats whether or not sound is on.
 	CueTicks func(cue string) int
+	// Pace is how fast NPCs walk, in cells a second, as the player does
+	// (increment 88); zero walks at play.DefaultPace.
+	Pace int
 }
 
 // NPC is one NPC running in a zone, or a zone's loop, which runs as an NPC
@@ -116,7 +119,13 @@ type NPC struct {
 	// step goes, equal to Cell when it stands still.
 	Cell, To image.Point
 	Progress int
-	Facing   image.Point
+	// Pace is the pace of the latest Step's world, which says how far
+	// through a step Progress is; zero walks at play.DefaultPace.
+	Pace   int
+	Facing image.Point
+	// Faces is which of the four ways it faces, a step of one cell up,
+	// down, left or right, as play.Turn turns it (increment 85).
+	Faces image.Point
 	// Node is the node it is on and Container the container it is in, zero
 	// at the top level.
 	Node      ids.ULID
@@ -225,7 +234,7 @@ func Start(placement tilefloor.Placement, floor ids.ULID, seed uint64) *NPC {
 
 	return &NPC{
 		Placement: placement.ID, NPC: placement.NPC, Floor: floor, Loop: ids.ULID{}, Cell: cell, To: cell, Progress: 0,
-		Facing: image.Pt(0, 1), Node: ids.ULID{}, Container: ids.ULID{},
+		Pace: 0, Facing: image.Pt(0, 1), Faces: image.Pt(0, 1), Node: ids.ULID{}, Container: ids.ULID{},
 		Last:    Change{From: ids.ULID{}, Output: "", To: ids.ULID{}, Tick: 0, Status: "", Lane: "", Why: ""},
 		Changes: 0, Taken: nil, Sounds: nil, Lines: nil, Status: "", work: idle(), jumps: 0, locals: nil, calls: nil,
 		module: ids.ULID{}, speech: show.Speech{}, lanes: nil, Sent: nil, heard: nil, handling: nil,
@@ -254,7 +263,7 @@ func (n *NPC) Moving() bool { return n.To != n.Cell }
 
 // At returns where the NPC is in cells, between Cell and To during a step.
 func (n *NPC) At() (float64, float64) {
-	share := float64(n.Progress) / play.StepTicks
+	share := float64(n.Progress) / float64(play.StepTicksAt(n.Pace))
 
 	return float64(n.Cell.X) + float64(n.To.X-n.Cell.X)*share, float64(n.Cell.Y) + float64(n.To.Y-n.Cell.Y)*share
 }
@@ -300,6 +309,7 @@ func (n *NPC) clearing() string {
 // cells, leaves a container whose time is up, and follows its workflow.
 func (n *NPC) Step(world World, tick uint64) {
 	n.Taken, n.Sounds, n.Lines, n.Sent = n.Taken[:0], n.Sounds[:0], n.Lines[:0], n.Sent[:0]
+	n.Pace = world.Pace
 	n.speech.Tick()
 	if world.Workflow == nil {
 		n.Node, n.Container, n.Status = ids.ULID{}, ids.ULID{}, StatusNoBehaviour
@@ -336,7 +346,7 @@ func (n *NPC) walk(zone play.Zone) {
 		return
 	}
 	n.Progress++
-	if n.Progress >= play.StepTicks {
+	if n.Progress >= play.StepTicksAt(n.Pace) {
 		n.Cell, n.Progress = n.To, 0
 		n.climb(zone)
 	}
@@ -663,7 +673,7 @@ func deltaOf(direction string) image.Point {
 // step starts a step of one cell when it can be taken, and reports whether
 // it did.
 func (n *NPC) step(zone play.Zone, delta image.Point) bool {
-	n.Facing = delta
+	n.Facing, n.Faces = delta, play.Turn(n.Faces, delta)
 	can := false
 	zone.Floor(n.Floor, func(floor *tilefloor.Floor) { can = play.CanStep(floor, n.Cell, delta) })
 	if can {

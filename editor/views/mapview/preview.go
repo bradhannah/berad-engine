@@ -387,6 +387,7 @@ func entityOf(player play.Player) protocol.PreviewEntity {
 
 	return protocol.PreviewEntity{
 		ID: protocol.EntityPlayer, Floor: player.Floor, X: x, Y: y, Face: [2]int{player.Facing.X, player.Facing.Y},
+		Faces: [2]int{player.Faces.X, player.Faces.Y}, Walking: player.Moving(),
 		NPC: ids.ULID{}, Workflow: ids.ULID{}, Node: ids.ULID{}, Activity: "", Status: "",
 		Last:    protocol.PreviewChange{From: ids.ULID{}, Output: "", To: ids.ULID{}, Tick: 0, Status: "", Lane: "", Why: ""},
 		Changes: 0, Calls: nil, Way: nil, Loop: ids.ULID{}, Sprite: ids.ULID{}, Saying: "", SayingLeft: 0, Lanes: nil,
@@ -425,6 +426,20 @@ func (s *State) previewChanged(update client.Update, ctx *frame.Context) {
 	}
 }
 
+// previewClock is the tick of the preview the window shows, its own or
+// another window's of the zone, and whether it shows one: the frames of
+// what it draws turn by it (increment 90).
+func (s *State) previewClock() (uint64, bool) {
+	switch {
+	case s.preview != nil:
+		return s.preview.game.Ticks(), true
+	case s.remote != nil:
+		return s.remote.tick, true
+	}
+
+	return 0, false
+}
+
 // shownPlayer returns the player of this window's preview or of another
 // window's preview of the zone.
 func (s *State) shownPlayer() (protocol.PreviewEntity, bool) {
@@ -438,15 +453,16 @@ func (s *State) shownPlayer() (protocol.PreviewEntity, bool) {
 	return protocol.PreviewEntity{}, false //nolint:exhaustruct_v5 // No player.
 }
 
-// drawPlayer draws the player on the shown floor: their sprite, or a disc
-// with a dot towards where they face.
+// drawPlayer draws the player on the shown floor: what shows them, which
+// for a figure is the slot for what they are doing and the way they face
+// (increment 86), or a disc with a dot towards where they face.
 func (s *State) drawPlayer(area *ebiten.Image, grid image.Rectangle) {
 	player, ok := s.shownPlayer()
 	if !ok || player.Floor != s.floor {
 		return
 	}
-	if picture, shown := s.sprites.image(art.Player); shown {
-		drawSprite(area, picture, s.entityRect(grid, player.X, player.Y), fullAlpha)
+	if shown, drawn := s.sprites.pose(art.Player, poseOf(player)); drawn {
+		drawPose(area, shown, s.entityRect(grid, player.X, player.Y), fullAlpha)
 
 		return
 	}

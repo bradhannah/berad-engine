@@ -15,6 +15,7 @@ import (
 	npcplugin "github.com/bradhannah/berad-engine/editor/plugins/npc"
 	"github.com/bradhannah/berad-engine/editor/plugins/project"
 	"github.com/bradhannah/berad-engine/editor/plugins/tilefloor"
+	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui/pen"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/kinds"
@@ -44,14 +45,120 @@ type spriteArt struct {
 	// project's tile size, which every zoom level scales uniformly. Art of
 	// another size is not shown.
 	shown map[string]art.Sprite
+	// figures is this frame's figure by what it shows, art.Player or an
+	// NPC's key, where a figure shows it and not one sprite (increment
+	// 86). The sprite in each of its slots is in shown under the sprite's
+	// own key.
+	figures map[string]art.Figure
+	// clock is the tick the frames of what a preview shows have turned
+	// to, and turning whether the window shows a preview: a map being
+	// edited shows each tile's first frame (increment 90). began is the
+	// sprite each character shows and the tick it began to, so that its
+	// frames turn from the first.
+	clock   uint64
+	turning bool
+	began   map[string]beginning
+	// turns remembers the order each tile's sequences show in (increment
+	// 91).
+	turns *art.Turns
+}
+
+// beginning is the sprite a character shows, by its key, and the tick it
+// began to show it.
+type beginning struct {
+	key  string
+	tick uint64
+}
+
+// since is how long ago that was at a tick of the clock.
+func (b beginning) since(clock uint64) art.Since {
+	return art.Since{Began: b.tick, Ticks: clock - b.tick}
+}
+
+// keepTime sets the tick the frames have turned to, while the window shows
+// a preview; without one, every tile shows its first frame and no
+// character is remembered.
+func (a *spriteArt) keepTime(clock uint64, turning bool) {
+	if !turning {
+		clear(a.began)
+	}
+	a.clock, a.turning = clock, turning
+}
+
+// moved is the drawing a cell shows of one of a sprite's tiles: the tile
+// itself, its first frame, or in a preview the frame the clock gives,
+// which each cell counts from its own point when the sprite's cells keep
+// their own time.
+func (a *spriteArt) moved(sprite art.Sprite, tile ids.ULID, cell Cell) ids.ULID {
+	if !a.turning {
+		return tile
+	}
+
+	return a.turns.Moved(sprite, tile, sprite.CellClock(a.clock, cell.X, cell.Y))
+}
+
+// turned is the drawing a character shows of its sprite, kept under a key:
+// its first tile, or in a preview the frame of it counted from when the
+// character began to show that sprite, as it started to walk, stopped or
+// turned.
+func (a *spriteArt) turned(who, key string) ids.ULID {
+	sprite := a.shown[key]
+	if !a.turning {
+		return sprite.Tile
+	}
+	began, known := a.began[who]
+	if !known || began.key != key || began.tick > a.clock {
+		began = beginning{key: key, tick: a.clock}
+	}
+	a.began[who] = began
+
+	return a.turns.DrawingAt(sprite, 0, a.turns.Reads(sprite, 0, began.since(a.clock)))
+}
+
+// frameOf is which frame of its sprite a character was last drawn with,
+// counted from zero, for what it is doing and the way it faces.
+func (a *spriteArt) frameOf(who string, now doing) int {
+	key, _, ok := a.slot(who, now)
+	began := a.began[who]
+	if !ok || !a.turning || began.key != key || began.tick > a.clock {
+		return 0
+	}
+
+	return a.turns.FrameAt(a.shown[key], 0, a.turns.Reads(a.shown[key], 0, began.since(a.clock)))
 }
 
 // npcKey is what an NPC's art is kept under.
 func npcKey(npcID ids.ULID) string { return "npc:" + npcID.String() }
 
-// shownSprites returns the sprite that shows each stand-in, the player and
-// every NPC placed on the zone's floors that has one: during a preview, the
-// sprite each NPC shows now, when its workflows have set one.
+// spriteKey is what the sprite in a figure's slot is kept under.
+func spriteKey(sprite ids.ULID) string { return "sprite:" + sprite.String() }
+
+// doing is what a character is doing and the way it faces, a step of one
+// cell: what a figure goes by to choose a slot.
+type doing struct {
+	action art.Action
+	faces  image.Point
+}
+
+// placed is a character where it is placed on a map: standing and facing
+// south, the way it starts.
+func placed() doing { return doing{action: art.ActionStand, faces: art.FacingSouth.Step()} }
+
+// poseOf is what a preview's entity is doing: walking while a step of its
+// is under way, and the way it faces.
+func poseOf(entity protocol.PreviewEntity) doing {
+	action := art.ActionStand
+	if entity.Walking {
+		action = art.ActionWalk
+	}
+
+	return doing{action: action, faces: image.Pt(entity.Faces[0], entity.Faces[1])}
+}
+
+// shownSprites returns what shows each stand-in, the player and every NPC
+// placed on the zone's floors that has something: a sprite, or for the
+// player and an NPC a figure (increment 86). During a preview it is what
+// each NPC shows now, when its workflows have set it.
 func (s *State) shownSprites(docs frame.Docs) map[string]ids.ULID {
 	record := standInSprites(docs)
 	if kinds.Owned(docs) {
@@ -104,6 +211,51 @@ func (s *State) hasNPCSprite(state string, docs frame.Docs) bool {
 	return false
 }
 
+// hasNPCFacing answers "npc-faces:<NPC>=<way>:<what>": the way the named
+// NPC faces as the Map draws it now, "south", "west", "north" or "east",
+// which is south where it is placed and the way it last stepped in a
+// preview, and what shows for it. For an NPC a figure shows that is the
+// slot whose sprite is drawn, with ":flipped" when it is turned over, as
+// "west:walk:east:flipped" (increment 86); for one a sprite shows,
+// "sprite", as "east:sprite".
+func (s *State) hasNPCFacing(state string, docs frame.Docs) bool {
+	name, want, _ := strings.Cut(state, "=")
+	npcID, now, found := s.npcDoing(name, docs)
+
+	return found && want == s.sprites.faces(npcKey(npcID), now)
+}
+
+// hasNPCFrame answers "npc-frame:<name>=<number>" for input scripts: the
+// frame of its sprite the Map draws an NPC with now, counted from one,
+// which is the first until a preview turns it (increment 90).
+func (s *State) hasNPCFrame(state string, docs frame.Docs) bool {
+	name, want, _ := strings.Cut(state, "=")
+	npcID, now, found := s.npcDoing(name, docs)
+
+	return found && want == strconv.Itoa(s.sprites.frameOf(npcKey(npcID), now)+1)
+}
+
+// npcDoing finds a placed NPC by its name, with what it is doing and the
+// way it faces: standing and facing south where it is placed, or as a
+// preview has it.
+func (s *State) npcDoing(name string, docs frame.Docs) (ids.ULID, doing, bool) {
+	for _, npcID := range s.placedNPCs(docs) {
+		if s.names.Name(npcID, "") != name {
+			continue
+		}
+		now := placed()
+		for _, entity := range s.liveNPCs() {
+			if entity.NPC == npcID {
+				now = poseOf(entity)
+			}
+		}
+
+		return npcID, now, true
+	}
+
+	return ids.ULID{}, placed(), false
+}
+
 // placedNPCs returns the NPCs placed on the zone's floors, each once.
 func (s *State) placedNPCs(docs frame.Docs) []ids.ULID {
 	var placed []ids.ULID
@@ -125,6 +277,8 @@ func (s *State) placedNPCs(docs frame.Docs) []ids.ULID {
 func newSpriteArt() *spriteArt {
 	return &spriteArt{
 		pictures: map[ids.ULID]*tileart.Picture{}, subscribed: map[ids.ULID]bool{}, shown: map[string]art.Sprite{},
+		figures: map[string]art.Figure{}, clock: 0, turning: false, began: map[string]beginning{},
+		turns: art.NewTurns(),
 	}
 }
 
@@ -154,6 +308,19 @@ func spriteOf(docs frame.Docs, sprite ids.ULID) (art.Sprite, bool) {
 	return held, !held.Tile.IsZero()
 }
 
+// figureOf returns a figure, once it is loaded, when that is what an ID
+// names.
+func figureOf(docs frame.Docs, figure ids.ULID) (art.Figure, bool) {
+	held, found := art.NewFigure(), false
+	docs.View(figure, func(document client.Document) {
+		if figureDoc, ok := document.Model.(*artplugin.FigureDocument); ok {
+			held, found = figureDoc.Figure, true
+		}
+	})
+
+	return held, found
+}
+
 // projectTileSize returns the project's tile size, or the default until the
 // art settings load.
 func projectTileSize(docs frame.Docs) int {
@@ -167,29 +334,24 @@ func projectTileSize(docs frame.Docs) int {
 	return size
 }
 
-// refresh redraws the art whose tile or palette changed, for the sprites
-// shownSprites returns. It runs before the floors are drawn, since a document
-// is viewed one at a time.
+// refresh redraws the art whose tile or palette changed, for what
+// shownSprites returns: each sprite, and for a figure the sprite in each
+// of its slots. It runs before the floors are drawn, since a document is
+// viewed one at a time.
 func (a *spriteArt) refresh(docs frame.Docs, tileSize int, sprites map[string]ids.ULID) {
 	clear(a.shown)
+	clear(a.figures)
 	used := map[ids.ULID]bool{}
-	for standIn, spriteID := range sprites {
-		sprite, ok := spriteOf(docs, spriteID)
-		if !ok {
+	for standIn, shownBy := range sprites {
+		figure, isFigure := figureOf(docs, shownBy)
+		if !isFigure {
+			a.hold(docs, tileSize, standIn, shownBy, used)
+
 			continue
 		}
-		whole := true
-		for _, tileID := range sprite.Tiles() {
-			used[tileID] = true
-			picture, made := a.pictures[tileID]
-			if !made {
-				picture = tileart.NewPicture()
-				a.pictures[tileID] = picture
-			}
-			whole = picture.Refresh(docs, tileID) && picture.Size() == tileSize && whole
-		}
-		if whole {
-			a.shown[standIn] = sprite
+		a.figures[standIn] = figure
+		for _, spriteID := range figure.Sprites() {
+			a.hold(docs, tileSize, spriteKey(spriteID), spriteID, used)
 		}
 	}
 	for tileID, picture := range a.pictures {
@@ -200,15 +362,108 @@ func (a *spriteArt) refresh(docs frame.Docs, tileSize int, sprites map[string]id
 	}
 }
 
+// hold keeps a sprite under a key for this frame, once it and its tiles,
+// with every frame of each, are loaded and all of the project's tile size,
+// redrawing the pictures of those that changed and noting them as used.
+func (a *spriteArt) hold(docs frame.Docs, tileSize int, key string, spriteID ids.ULID, used map[ids.ULID]bool) {
+	sprite, ok := spriteOf(docs, spriteID)
+	if !ok {
+		return
+	}
+	whole := true
+	for _, tileID := range sprite.Held() {
+		used[tileID] = true
+		picture, made := a.pictures[tileID]
+		if !made {
+			picture = tileart.NewPicture()
+			a.pictures[tileID] = picture
+		}
+		whole = picture.Refresh(docs, tileID) && picture.Size() == tileSize && whole
+	}
+	if whole {
+		a.shown[key] = sprite
+	}
+}
+
 // image returns the art that shows a stand-in this frame, if a sprite does:
-// its first tile, which is what a character shows.
+// its first tile, which is what a character shows. One a figure shows has
+// what the figure shows standing and facing south.
 func (a *spriteArt) image(standIn string) (*ebiten.Image, bool) {
-	sprite, ok := a.shown[standIn]
+	key, _, ok := a.slot(standIn, placed())
 	if !ok {
 		return nil, false
 	}
 
-	return a.pictures[sprite.Tile].Image(), true
+	return a.pictures[a.shown[key].Tile].Image(), true
+}
+
+// pose is what a character shows: a picture, and whether it is drawn
+// turned over left to right, as a figure's empty west or east slot shows
+// its opposite (increment 86).
+type pose struct {
+	picture *ebiten.Image
+	flipped bool
+}
+
+// pose returns what shows a character for what it is doing and the way it
+// faces. One a figure shows has the sprite of that slot, or what an empty
+// slot shows in its place, which may be turned over; a slot whose sprite
+// is not held, or has nothing painted on it, counts as empty (increment
+// 86). One a sprite shows has that sprite's first tile, as image does,
+// whatever it is doing and whichever way it faces. In a preview the tile's
+// frames turn, from the first when the character begins to show the sprite
+// (increment 90).
+func (a *spriteArt) pose(standIn string, now doing) (pose, bool) {
+	key, flipped, ok := a.slot(standIn, now)
+	if !ok {
+		return pose{picture: nil, flipped: false}, false
+	}
+
+	return pose{picture: a.pictures[a.turned(standIn, key)].Image(), flipped: flipped}, true
+}
+
+// slot is the key of the sprite that shows a character for what it is
+// doing and the way it faces, and whether it is drawn turned over.
+func (a *spriteArt) slot(standIn string, now doing) (string, bool, bool) {
+	figure, isFigure := a.figures[standIn]
+	if !isFigure {
+		_, ok := a.shown[standIn]
+
+		return standIn, false, ok
+	}
+	shown, ok := figure.Shows(art.Slot{Action: now.action, Facing: art.FacingOf(now.faces)}, a.undrawn)
+
+	return spriteKey(shown.Sprite), shown.Flipped, ok
+}
+
+// undrawn reports a sprite in a figure's slot that shows nothing: one not
+// held this frame, or one whose first tile has nothing painted on it.
+func (a *spriteArt) undrawn(sprite ids.ULID) bool {
+	held, ok := a.shown[spriteKey(sprite)]
+
+	return !ok || a.blank(held.Tile)
+}
+
+// faces says what shows a character for what it is doing and the way it
+// faces, for input scripts, as the game's own screen says it: the facing,
+// then for one a figure shows the slot whose sprite is drawn, with
+// ":flipped" when it is turned over, and for one a sprite shows "sprite".
+// It is empty when nothing shows it.
+func (a *spriteArt) faces(standIn string, now doing) string {
+	facing := art.FacingOf(now.faces)
+	if figure, isFigure := a.figures[standIn]; isFigure {
+		shown, ok := figure.Shows(art.Slot{Action: now.action, Facing: facing}, a.undrawn)
+		if !ok {
+			return ""
+		}
+
+		return shown.Said(facing)
+	}
+	if _, ok := a.shown[standIn]; !ok {
+		return ""
+	}
+
+	return art.SaidOfOneSprite(facing)
 }
 
 // piecePart is a part of a cell drawn from pieces: a rectangle of the
@@ -235,13 +490,13 @@ func (a *spriteArt) blank(tile ids.ULID) bool {
 
 // pieces returns what a cell of a wall shows for what it joins, when a
 // sprite arranged as a wall's pieces shows the stand-in (increment 73).
-func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]piecePart, bool) {
+func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int, cell Cell) ([]piecePart, bool) {
 	sprite, ok := a.shown[standIn]
 	if !ok || sprite.Arrange != art.ArrangePieces {
 		return nil, false
 	}
 
-	return a.parts(sprite.PieceParts(joins, tileSize, a.blank))
+	return a.parts(sprite, cell, sprite.PieceParts(joins, tileSize, a.blank))
 }
 
 // groundPieces returns what a cell of a ground shows for the neighbours
@@ -249,34 +504,37 @@ func (a *spriteArt) pieces(standIn string, joins tiles.Mask, tileSize int) ([]pi
 // (increment 77). A wall's pieces shown by a ground are read as a
 // ground's.
 func (a *spriteArt) groundPieces(
-	standIn string, around [floor.Quarters]tiles.Mask, tileSize int,
+	standIn string, around [floor.Quarters]tiles.Mask, tileSize int, cell Cell,
 ) ([]piecePart, bool) {
 	sprite, ok := a.shown[standIn]
 	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
-	return a.parts(sprite.GroundQuarterParts(around, tileSize, a.blank))
+	return a.parts(sprite, cell, sprite.GroundQuarterParts(around, tileSize, a.blank))
 }
 
 // groundPlain returns what shows a ground drawn as pieces where it has no
 // neighbours to go by, behind a wall or under another ground's edge
 // (increment 77): as much as lies in a rectangle of the cell of what a cell
 // with more of the same all round shows.
-func (a *spriteArt) groundPlain(standIn string, within image.Rectangle, tileSize int) ([]piecePart, bool) {
+func (a *spriteArt) groundPlain(
+	standIn string, within image.Rectangle, tileSize int, cell Cell,
+) ([]piecePart, bool) {
 	sprite, ok := a.shown[standIn]
 	if !ok || !sprite.Pieced() {
 		return nil, false
 	}
 
-	return a.parts(art.PartsWithin(sprite.PlainParts(tileSize, a.blank), within))
+	return a.parts(sprite, cell, art.PartsWithin(sprite.PlainParts(tileSize, a.blank), within))
 }
 
-// parts returns the pictures of a cell's pieces, when all are held.
-func (a *spriteArt) parts(pieces []art.PiecePart) ([]piecePart, bool) {
+// parts returns the pictures of a cell's pieces, when all are held: each
+// from the drawing its tile shows on that cell.
+func (a *spriteArt) parts(sprite art.Sprite, cell Cell, pieces []art.PiecePart) ([]piecePart, bool) {
 	parts := make([]piecePart, 0, len(pieces))
 	for _, piece := range pieces {
-		picture, held := a.pictures[piece.Tile]
+		picture, held := a.pictures[a.moved(sprite, piece.Tile, cell)]
 		if !held {
 			return nil, false
 		}
@@ -359,14 +617,34 @@ func (a *spriteArt) chip(standIn string) *ebiten.Image {
 }
 
 // imageAt returns the art that shows a stand-in on a cell: the tile of its
-// sprite that cell chooses, by the sprite's pattern or at random.
+// sprite that cell chooses, by the sprite's pattern or at random, and in a
+// preview the frame of it the clock gives.
 func (a *spriteArt) imageAt(standIn string, cell Cell) (*ebiten.Image, bool) {
 	sprite, ok := a.shown[standIn]
 	if !ok {
 		return nil, false
 	}
 
-	return a.pictures[sprite.TileAt(cell.X, cell.Y)].Image(), true
+	return a.pictures[a.moved(sprite, sprite.TileAt(cell.X, cell.Y), cell)].Image(), true
+}
+
+// frameAt answers "frame-at:<stand-in>:<col>,<row>=<number>" for input
+// scripts: whether that cell shows that frame, counted from one, of the
+// tile of the stand-in's sprite it chooses.
+func (a *spriteArt) frameAt(value string) bool {
+	where, want, _ := strings.Cut(value, "=")
+	standIn, cell, _ := strings.Cut(where, ":")
+	sprite, shown := a.shown[standIn]
+	var col, row int
+	if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil || !shown {
+		return false
+	}
+	frame := 0
+	if a.turning {
+		frame = a.turns.FrameAt(sprite, sprite.IndexAt(col, row), sprite.CellClock(a.clock, col, row))
+	}
+
+	return strconv.Itoa(frame+1) == want
 }
 
 // tileAt answers "tile-at:<stand-in>:<col>,<row>=<number>" for input scripts:
@@ -419,8 +697,9 @@ func (a *spriteArt) hasPixel(value string) bool {
 // syncArt subscribes to the art the Map draws: the art settings for the tile
 // size, the record of which sprite shows each stand-in and the player, the
 // NPCs placed on the zone's floors, and each of those sprites with its tile
-// and palettes. A sprite deleted since it was chosen is
-// left alone, and its stand-in keeps its flat colour.
+// and palettes, or for a figure the sprite in each of its slots. A sprite
+// deleted since it was chosen is left alone, and its stand-in keeps its
+// flat colour.
 func (s *State) syncArt(ctx *frame.Context) {
 	s.subscribe(art.SettingsID(), ctx)
 	s.subscribe(art.StandInsID(), ctx)
@@ -456,24 +735,43 @@ func (s *State) syncArt(ctx *frame.Context) {
 		s.sprites.subscribed[document] = true
 		s.subscribe(document, ctx)
 	}
-	for _, spriteID := range s.shownSprites(ctx.Docs) {
-		if !exists(spriteID) {
+	for _, shownBy := range s.shownSprites(ctx.Docs) {
+		if !exists(shownBy) {
 			continue
 		}
-		shows(spriteID)
-		sprite, ok := spriteOf(ctx.Docs, spriteID)
-		if !ok {
+		shows(shownBy)
+		// What shows a character may be a figure: the sprite in each of
+		// its slots is then shown too (increment 86).
+		figure, isFigure := figureOf(ctx.Docs, shownBy)
+		if !isFigure {
+			showTiles(ctx.Docs, shownBy, exists, shows)
+
 			continue
 		}
-		for _, tileID := range sprite.Tiles() {
-			if !exists(tileID) {
-				continue
+		for _, spriteID := range figure.Sprites() {
+			if exists(spriteID) {
+				shows(spriteID)
+				showTiles(ctx.Docs, spriteID, exists, shows)
 			}
-			shows(tileID)
-			for _, paletteID := range tileart.Palettes(ctx.Docs, tileID) {
-				if exists(paletteID) {
-					shows(paletteID)
-				}
+		}
+	}
+}
+
+// showTiles has shows take each tile of a sprite that the project holds,
+// with every frame of each, and each palette one is painted from.
+func showTiles(docs frame.Docs, spriteID ids.ULID, exists func(ids.ULID) bool, shows func(ids.ULID)) {
+	sprite, ok := spriteOf(docs, spriteID)
+	if !ok {
+		return
+	}
+	for _, tileID := range sprite.Held() {
+		if !exists(tileID) {
+			continue
+		}
+		shows(tileID)
+		for _, paletteID := range tileart.Palettes(docs, tileID) {
+			if exists(paletteID) {
+				shows(paletteID)
 			}
 		}
 	}
@@ -484,6 +782,30 @@ func (s *State) syncArt(ctx *frame.Context) {
 // floor below.
 func drawSprite(area, picture *ebiten.Image, rect image.Rectangle, alpha uint8) {
 	drawSpritePart(area, picture, picture.Bounds(), rect, alpha)
+}
+
+// drawPose draws what a character shows to fill a cell, as drawSprite
+// does, turned over left to right when the pose is.
+func drawPose(area *ebiten.Image, shown pose, rect image.Rectangle, alpha uint8) {
+	if !shown.flipped {
+		drawSprite(area, shown.picture, rect, alpha)
+
+		return
+	}
+	source := shown.picture.Bounds()
+	if source.Empty() || rect.Empty() {
+		return
+	}
+	var place ebiten.DrawImageOptions
+	across := float64(rect.Dx()) / float64(source.Dx())
+	down := float64(rect.Dy()) / float64(source.Dy())
+	place.GeoM.Scale(-across, down)
+	place.GeoM.Translate(float64(rect.Max.X), float64(rect.Min.Y))
+	if min(across, down)*pen.Scale() < 1 {
+		place.Filter = ebiten.FilterLinear
+	}
+	place.ColorScale.ScaleAlpha(float32(alpha) / fullAlpha)
+	pen.DrawImage(area, shown.picture, &place)
 }
 
 // drawSpritePart draws part of a stand-in's art, source in the art's own
@@ -633,7 +955,10 @@ func (s *State) showsBehind(value string, docs frame.Docs) bool {
 // "tile-at:<stand-in>:<col>,<row>=<number>" for the tile a cell shows,
 // "art:<stand-in>:<col>,<row>:<colour>" once that tile has the colour at a
 // pixel, "on:<layer>@<col>,<row>=<what>" for what a cell holds on a layer,
-// and "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite).
+// "npc-sprite:<NPC>=<sprite>" (see hasNPCSprite),
+// "npc-faces:<NPC>=<way>:<what>" (see hasNPCFacing),
+// "frame-at:<stand-in>:<col>,<row>=<number>" for the frame of its tile a
+// cell shows and "npc-frame:<NPC>=<number>" (see hasNPCFrame).
 func (s *State) hasArt(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
 	if kind == "behind" {
@@ -654,10 +979,19 @@ func (s *State) hasArt(state string, docs frame.Docs) bool {
 	if kind == "npc-sprite" {
 		return s.hasNPCSprite(value, docs)
 	}
+	if kind == "npc-faces" {
+		return s.hasNPCFacing(value, docs)
+	}
+	if kind == "npc-frame" {
+		return s.hasNPCFrame(value, docs)
+	}
 	if kind == "sprite" {
 		_, shown := s.sprites.image(value)
 
 		return shown
+	}
+	if kind == "frame-at" {
+		return s.sprites.frameAt(value)
 	}
 
 	return s.sprites.hasPixel(value)

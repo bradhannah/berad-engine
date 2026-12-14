@@ -43,8 +43,7 @@ func (f *fixture) piecesNow() []int {
 func TestAGroundsFivePieces(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-ground")
-	f.settle()
+	f.makeIt(art.ArrangeGroundPieces)
 	if got := f.said(artplugin.ArrangeEdit); !f.has("arranged:ground-pieces:5") || !f.has("pieces:0+0") ||
 		got != "Made Lantern a ground's pieces: its tile is Alone, with the other four of the five to draw" {
 		t.Fatalf("a ground's pieces start as five tiles, none painted: %q", got)
@@ -82,24 +81,40 @@ func TestAGroundsFivePieces(t *testing.T) {
 	}
 }
 
-// TestAWallsPiecesBecomeAGrounds changes a wall's pieces to a ground's and
-// back (increment 77): the four are kept with what is painted on them and
-// Middle is added, empty; going back takes Middle away. A piece drawn by
-// hand has no place among a ground's five, and is refused.
-func TestAWallsPiecesBecomeAGrounds(t *testing.T) {
+// TestAWallsPiecesAGroundShowsBecomeAGrounds: a project made before
+// grounds had pieces may hold a ground shown by a wall's (increment 77).
+// Nothing is changed for it: the Pixel editor says how a map reads the
+// four, and the strip has a button of its own that makes them a ground's
+// pieces, the one change of arrangement beside Make it… (increment 89).
+// The four are kept with what is painted on them and Middle is added,
+// empty. A wall's pieces nothing shows, or a wall shows, have no such
+// button, and a ground's pieces never go back to a wall's.
+func TestAWallsPiecesAGroundShowsBecomeAGrounds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-pieces")
-	f.settle()
+	f.makeIt(art.ArrangePieces)
 	f.click("piece:10")
 	f.settle()
 	f.click("swatch:gloomy / grey 5")
 	f.drag("pixel:3,3")
 	f.settle()
-	f.click("ui:tiles-ground")
+	if !f.has("arranged:pieces:4") || f.state.Note(f.docs) != "" || f.offers("make-ground") {
+		t.Fatalf("a wall's pieces nothing shows have no note and no button: %q", f.state.Note(f.docs))
+	}
+	f.shownBy("wall.a")
+	if f.state.Note(f.docs) != "" || f.offers("make-ground") {
+		t.Fatal("a wall's pieces a wall shows stay a wall's")
+	}
+	f.shownBy("water")
+	want := "“Water” is a ground: a map takes its edge from these four. " +
+		"A ground's pieces show them so, with a Middle to draw."
+	if got := f.state.Note(f.docs); got != want || !f.has("arranged:pieces:4") || !f.offers("make-ground") {
+		t.Fatalf("a wall's pieces a ground shows: %q", got)
+	}
+	f.click("ui:make-ground")
 	f.settle()
 	if got := f.said(artplugin.ArrangeEdit); !f.has("arranged:ground-pieces:5") || !f.has("pieces:1+0") ||
-		!slices.Equal(f.piecesNow(), []int{10, 5, 15, 255}) ||
+		!slices.Equal(f.piecesNow(), []int{10, 5, 15, 255}) || f.state.Note(f.docs) != "" ||
 		got != "Made Lantern a ground's pieces: its four are kept, with Middle to draw" {
 		t.Fatalf("a wall's four are kept and Middle added: %q, %v", got, f.piecesNow())
 	}
@@ -108,85 +123,56 @@ func TestAWallsPiecesBecomeAGrounds(t *testing.T) {
 	if !f.has("pixel:3,3:gloomy / grey 5") || !f.has("piece:10=drawn") {
 		t.Fatal("Straight across keeps what was painted on it")
 	}
-	f.click("ui:tiles-pieces")
-	f.settle()
-	if got := f.said(artplugin.ArrangeEdit); !f.has("arranged:pieces:4") || !slices.Equal(f.piecesNow(), []int{10, 5, 15}) ||
-		got != "Made Lantern a wall's pieces, keeping its four: Middle was taken away, and undo brings it back" {
-		t.Fatalf("going back to a wall's pieces takes Middle away: %q, %v", got, f.piecesNow())
+	if f.offers("make-ground") || f.offers("make-it") {
+		t.Fatal("a ground's pieces stay a ground's")
 	}
-	f.click("piece:6")
-	f.settle()
-	f.click("ui:piece-draw")
-	f.settle()
-	before := len(f.requests.Commands)
-	f.click("ui:tiles-ground")
-	f.settle()
-	want := "Refused: A ground has five pieces and none drawn by hand: put those drawn by hand together again first"
-	if got := f.status(); len(f.requests.Commands) != before || got != want {
+
+	hand := newFixture(t)
+	hand.makeIt(art.ArrangePieces)
+	hand.click("piece:6")
+	hand.settle()
+	hand.click("ui:piece-draw")
+	hand.settle()
+	hand.shownBy("water")
+	before := len(hand.requests.Commands)
+	hand.click("ui:make-ground")
+	hand.settle()
+	want = "Refused: A ground has five pieces and none drawn by hand: put those drawn by hand together again first"
+	if got := hand.status(); len(hand.requests.Commands) != before || got != want {
 		t.Fatalf("a piece drawn by hand is refused to a ground: %q", got)
 	}
 }
 
 // TestPiecesAreForTheirKind: a wall's pieces are for walls and a ground's
-// for grounds (increment 77). A sprite a ground shows is refused Wall
+// for grounds (increment 77). A sprite a ground shows is refused a wall's
 // pieces, which made its author's water a square in every cell, and is
-// told of Ground pieces; a sprite a wall shows is refused Ground pieces.
+// told of a ground's; a sprite a wall shows is refused a ground's.
 func TestPiecesAreForTheirKind(t *testing.T) {
 	t.Parallel()
 	water := newFixture(t)
 	water.shownBy("water")
 	before := len(water.requests.Commands)
-	water.click("ui:tiles-pieces")
-	water.settle()
-	want := "Refused: “Water” is a ground and shows this sprite: Wall pieces are for walls. " +
-		"Ground pieces give a ground its edge."
+	water.makeIt(art.ArrangePieces)
+	want := "Refused: “Water” is a ground and shows this sprite: a wall's pieces are for walls. " +
+		"A ground's pieces give a ground its edge."
 	if got := water.status(); len(water.requests.Commands) != before || got != want {
-		t.Fatalf("a ground's sprite is refused Wall pieces: %q", got)
+		t.Fatalf("a ground's sprite is refused a wall's pieces: %q", got)
 	}
-	water.click("ui:tiles-ground")
-	water.settle()
+	water.makeIt(art.ArrangeGroundPieces)
 	if !water.has("arranged:ground-pieces:5") {
-		t.Fatal("a ground's sprite takes Ground pieces")
+		t.Fatal("a ground's sprite takes a ground's pieces")
 	}
 
 	wall := newFixture(t)
 	wall.shownBy("wall.a")
 	before = len(wall.requests.Commands)
-	wall.click("ui:tiles-ground")
-	wall.settle()
-	want = "Refused: “Wall family A” is a wall and shows this sprite: Ground pieces are for grounds."
+	wall.makeIt(art.ArrangeGroundPieces)
+	want = "Refused: “Wall family A” is a wall and shows this sprite: a ground's pieces are for grounds."
 	if got := wall.status(); len(wall.requests.Commands) != before || got != want {
-		t.Fatalf("a wall's sprite is refused Ground pieces: %q", got)
+		t.Fatalf("a wall's sprite is refused a ground's pieces: %q", got)
 	}
-	wall.click("ui:tiles-pieces")
-	wall.settle()
+	wall.makeIt(art.ArrangePieces)
 	if !wall.has("arranged:pieces:4") {
-		t.Fatal("a wall's sprite takes Wall pieces")
-	}
-}
-
-// TestAWallsPiecesAGroundShows: a project made before grounds had pieces
-// may hold a ground shown by a wall's. Nothing is changed for it: the
-// Pixel editor says how a map reads the four and what Ground pieces adds,
-// and Ground pieces keeps the four with Middle to draw.
-func TestAWallsPiecesAGroundShows(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.click("ui:tiles-pieces")
-	f.settle()
-	if !f.has("arranged:pieces:4") || f.state.Note(f.docs) != "" {
-		t.Fatalf("a wall's pieces nothing shows have no note: %q", f.state.Note(f.docs))
-	}
-	f.shownBy("water")
-	want := "“Water” is a ground: a map takes its edge from these four. " +
-		"Ground pieces shows them so, with a Middle to draw."
-	if got := f.state.Note(f.docs); got != want || !f.has("arranged:pieces:4") {
-		t.Fatalf("a wall's pieces a ground shows: %q", got)
-	}
-	f.click("ui:tiles-ground")
-	f.settle()
-	if got := f.piecesNow(); !f.has("arranged:ground-pieces:5") || !slices.Equal(got, []int{10, 5, 15, 255}) ||
-		f.state.Note(f.docs) != "" {
-		t.Fatalf("Ground pieces keeps the four and adds Middle: %v %q", got, f.state.Note(f.docs))
+		t.Fatal("a wall's sprite takes a wall's pieces")
 	}
 }

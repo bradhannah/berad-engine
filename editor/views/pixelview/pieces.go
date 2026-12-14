@@ -168,8 +168,10 @@ func (s *State) drawRoom(screen *ebiten.Image, sprite art.Sprite) {
 		joins := tiles.MaskOf(walls[cell.Add(image.Pt(0, -1))], walls[cell.Add(image.Pt(1, 0))],
 			walls[cell.Add(image.Pt(0, 1))], walls[cell.Add(image.Pt(-1, 0))])
 		corner := room.Min.Add(cell.Mul(roomCell))
-		s.drawPiece(screen, sprite, joins, image.Rectangle{Min: corner, Max: corner.Add(image.Pt(roomCell, roomCell))},
-			fullShown)
+		if size := s.shotSize(sprite); size > 0 {
+			s.drawParts(screen, s.partsShown(sprite, sprite.PieceParts(joins, size, s.isBlank), &cell), size,
+				image.Rectangle{Min: corner, Max: corner.Add(image.Pt(roomCell, roomCell))}, fullShown)
+		}
 	}
 	ui.StrokeRect(screen, room, ui.Hairline, ui.ColorRule())
 }
@@ -368,7 +370,7 @@ func (s *State) asPieces(docs frame.Docs, sprite art.Sprite, next plan) (plan, b
 		return next, false
 	}
 	for _, joins := range art.TheFour()[1:] {
-		next.tiles, next.fresh = append(next.tiles, ids.ULID{}), append(next.fresh, data)
+		next.add(data)
 		next.pieces = append(next.pieces, int(joins))
 	}
 
@@ -400,7 +402,7 @@ func (s *State) drawByHand(ctx *frame.Context, sprite art.Sprite) {
 
 		return
 	}
-	next.tiles, next.fresh = append(next.tiles, ids.ULID{}), append(next.fresh, data)
+	next.add(data)
 	next.pieces = append(next.pieces, int(joins))
 	next.inHand = len(next.tiles) - 1
 	s.rearrange(ctx, next)
@@ -416,9 +418,9 @@ func (s *State) putBack(ctx *frame.Context, sprite art.Sprite) {
 		return
 	}
 	next := planFrom(sprite)
-	next.tiles = slices.Delete(next.tiles, place+1, place+ui.Half)
+	next.drop(place + 1)
 	next.pieces = slices.Delete(next.pieces, place, place+1)
-	next.gone, next.inHand = []ids.ULID{tile}, 0
+	next.inHand = 0
 	next.says = fmt.Sprintf("Put %s of %s together again", pieceName(joins), s.spriteName(ctx.Docs))
 	s.rearrange(ctx, next)
 }
@@ -430,7 +432,7 @@ func (s *State) drawPiece(
 	area *ebiten.Image, sprite art.Sprite, joins tiles.Mask, rect image.Rectangle, strength float32,
 ) {
 	if size := s.shotSize(sprite); size > 0 {
-		s.drawParts(area, sprite.PieceParts(joins, size, s.isBlank), size, rect, strength)
+		s.drawParts(area, s.partsShown(sprite, sprite.PieceParts(joins, size, s.isBlank), nil), size, rect, strength)
 	}
 }
 
@@ -500,7 +502,7 @@ func (s *State) drawPieceSheet(area *ebiten.Image, sprite art.Sprite, size int) 
 		switch {
 		case !joins.Has(side):
 		case held && !s.isBlank(tile):
-			s.drawOne(area, tile, s.placeRect(place, size), faintShown)
+			s.drawOne(area, s.showing(sprite, tile), s.placeRect(place, size), faintShown)
 		case !held:
 			s.drawPiece(area, sprite, joins, s.placeRect(place, size), faintShown)
 		}
@@ -510,7 +512,10 @@ func (s *State) drawPieceSheet(area *ebiten.Image, sprite art.Sprite, size int) 
 		// nothing is painted yet (increment 75).
 		s.drawBoard(area, rect, fullShown)
 		s.drawShadow(area, joins, size)
-		s.drawArt(area, tile, rect, fullShown)
+		s.drawArt(area, s.showing(sprite, tile), rect, fullShown)
+		if before, onion := s.before(sprite, s.current); onion {
+			s.drawArt(area, before, rect, onionShown)
+		}
 
 		return
 	}
@@ -621,7 +626,7 @@ func (s *State) drawCardPicture(screen *ebiten.Image, sprite art.Sprite, joins t
 		s.drawPiece(screen, sprite, joins, thumb, fullShown)
 	default:
 		tile, _ := sprite.PieceTile(joins)
-		s.drawThumb(screen, tile, thumb)
+		s.drawThumb(screen, s.showing(sprite, tile), thumb)
 	}
 }
 

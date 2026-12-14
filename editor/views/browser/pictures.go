@@ -87,7 +87,8 @@ func (s *State) syncPictures(ctx *frame.Context) {
 	}
 }
 
-// cellSprites returns the sprites a tile shows: a sprite's own, an NPC's,
+// cellSprites returns what a tile's picture is drawn from: a sprite's own,
+// a figure and the sprites in its slots, the same for what shows an NPC,
 // or a sprite folder's first few.
 func (s *State) cellSprites(docs frame.Docs, index *project.Index, rowID string) []ids.ULID {
 	if folder, isFolder := parseFolderRow(rowID); isFolder && folder.Format == art.SpriteFormatName {
@@ -101,11 +102,11 @@ func (s *State) cellSprites(docs frame.Docs, index *project.Index, rowID string)
 	switch {
 	case !found:
 		return nil
-	case entry.Format == art.SpriteFormatName:
-		return []ids.ULID{documentID}
+	case entry.Format == art.SpriteFormatName, entry.Format == art.FigureFormatName:
+		return s.drawnFrom(docs, documentID)
 	case entry.Format == npc.FormatName:
-		if person, loaded := s.npcOf(docs, documentID); loaded && !person.Sprite.IsZero() {
-			return []ids.ULID{person.Sprite}
+		if person, loaded := s.npcOf(docs, documentID); loaded {
+			return s.drawnFrom(docs, person.Sprite)
 		}
 	}
 
@@ -199,8 +200,9 @@ func (s *State) drawTileText(screen *ebiten.Image, row ui.Row, rect image.Rectan
 		rect.Min.Y+tileTextTop+ui.TextSize+ui.Gap, ui.ColorMuted())
 }
 
-// drawPicture draws what a tile shows in its box: a sprite, a palette's
-// swatches, a template's marks, a folder's first sprites, or an icon.
+// drawPicture draws what a tile shows in its box: a sprite, a figure as it
+// stands facing south, a palette's swatches, a template's marks, a
+// folder's first sprites, or an icon.
 func (s *State) drawPicture(
 	screen *ebiten.Image, docs frame.Docs, index *project.Index, row ui.Row, box image.Rectangle,
 ) {
@@ -218,6 +220,12 @@ func (s *State) drawPicture(
 	case entry.Format == art.SpriteFormatName:
 		if picture, ok := s.spritePicture(docs, documentID); ok {
 			drawScaled(screen, picture, box)
+		}
+	case entry.Format == art.FigureFormatName:
+		if picture, ok := s.shownPicture(docs, documentID); ok {
+			drawScaled(screen, picture, box)
+		} else {
+			ui.DrawIcon(screen, row.Icon, ui.Center(box).Sub(image.Pt(ui.IconSize/ui.Half, ui.IconSize/ui.Half)))
 		}
 	case entry.Format == art.PaletteFormatName:
 		if palette, ok := paletteOf(docs, documentID); ok {

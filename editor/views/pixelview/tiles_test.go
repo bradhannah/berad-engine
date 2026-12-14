@@ -26,6 +26,22 @@ func (f *fixture) said(edit string) string {
 	return sent[len(sent)-1].Command.Says
 }
 
+// makeIt makes the fixture's sprite of one tile one of the other four, by
+// Make it… and its menu (increment 89).
+func (f *fixture) makeIt(arrange art.Arrangement) {
+	f.t.Helper()
+	f.click("ui:make-it")
+	f.click("menu:make-" + string(arrange))
+	f.settle()
+}
+
+// offers reports whether the strip has a button.
+func (f *fixture) offers(button string) bool {
+	_, found := f.state.Locate("ui:"+button, f.ctx.Docs)
+
+	return found
+}
+
 // TestASpriteBecomesAPatternPaintedAsOnePicture makes a sprite a pattern
 // and widens it (increment 70): the new tile is made first, as a copy of
 // the first, and the sprite then takes it, in one gesture. A stroke across
@@ -37,10 +53,9 @@ func TestASpriteBecomesAPatternPaintedAsOnePicture(t *testing.T) {
 	f.click("swatch:gloomy / grey 3")
 	f.drag("pixel:1,1")
 	f.settle()
-	f.click("ui:tiles-pattern")
-	f.settle()
-	if !f.has("arranged:pattern:1x1") {
-		t.Fatal("A pattern starts as the sprite's one tile")
+	f.makeIt(art.ArrangePattern)
+	if !f.has("arranged:pattern:1x1") || f.said(artplugin.ArrangeEdit) != "Made Lantern a pattern of 1 × 1 tiles" {
+		t.Fatalf("a pattern starts as the sprite's one tile: %q", f.said(artplugin.ArrangeEdit))
 	}
 	before := len(f.requests.Commands)
 	f.click("ui:across-more")
@@ -94,24 +109,25 @@ func TestASpriteBecomesAPatternPaintedAsOnePicture(t *testing.T) {
 	}
 }
 
-// TestTilesPickedAtRandom adds tiles to a sprite that picks one at random
-// for each cell: a clear one, taken in hand and painted on its own, and a
-// copy; says how often each is picked; shuffles; and takes one away.
+// TestTilesPickedAtRandom adds a tile to a sprite that picks one at random
+// for each cell: a copy of the tile in hand, taken in hand and painted on
+// its own; says how often each is picked; shuffles; and takes one away.
 func TestTilesPickedAtRandom(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.click("swatch:gloomy / grey 3")
 	f.drag("pixel:2,2")
 	f.settle()
-	f.click("ui:tiles-random")
-	f.settle()
+	f.makeIt(art.ArrangeRandom)
 	if !f.has("arranged:random:1") || !f.has("weights:1") {
 		t.Fatal("at random starts with the sprite's one tile, picked once")
 	}
 	f.click("ui:tile-add")
 	f.settle()
-	if !f.has("arranged:random:2") || !f.has("weights:1,1") || !f.has("in-hand:2") || !f.has("pixel:2,2:clear") {
-		t.Fatal("+ Tile adds a clear tile, as likely as the first, and takes it in hand")
+	if !f.has("arranged:random:2") || !f.has("weights:1,1") || !f.has("in-hand:2") || !f.has("pixel:2,2:gloomy / grey 3") ||
+		f.said(artplugin.ArrangeEdit) != "Added a copy of Tile 1 to Lantern" {
+		t.Fatalf("+ Tile adds a copy of the tile in hand, as likely as the first, and takes it in hand: %q",
+			f.said(artplugin.ArrangeEdit))
 	}
 	f.drag("pixel:4,4")
 	f.settle()
@@ -129,11 +145,12 @@ func TestTilesPickedAtRandom(t *testing.T) {
 	if says := f.said(artplugin.ArrangeEdit); says != "Shuffled Lantern: arrangement 1. Every map that uses it changes together." {
 		t.Fatalf("said %q", says)
 	}
-	f.click("ui:tile-copy")
+	f.click("card:2")
+	f.click("ui:tile-add")
 	f.settle()
-	if !f.has("arranged:random:3") || !f.has("in-hand:3") || !f.has("pixel:2,2:gloomy / grey 3") ||
-		f.said(artplugin.ArrangeEdit) != "Added a copy of Tile 1 to Lantern" {
-		t.Fatalf("Copy this one adds a copy of the tile in hand: %q", f.said(artplugin.ArrangeEdit))
+	if !f.has("arranged:random:3") || !f.has("in-hand:3") || !f.has("pixel:4,4:gloomy / grey 3") ||
+		f.said(artplugin.ArrangeEdit) != "Added a copy of Tile 2 to Lantern" {
+		t.Fatalf("+ Tile copies whichever tile is in hand: %q", f.said(artplugin.ArrangeEdit))
 	}
 	f.click("ui:tile-remove")
 	f.settle()
@@ -141,49 +158,109 @@ func TestTilesPickedAtRandom(t *testing.T) {
 		f.said(artplugin.ArrangeEdit) != "Took Tile 3 away from Lantern" {
 		t.Fatalf("Remove takes the tile in hand away and deletes it: %q", f.said(artplugin.ArrangeEdit))
 	}
+	if f.offers("tile-copy") {
+		t.Fatal("Copy this one is gone: + Tile copies the tile in hand")
+	}
 }
 
-// TestChangingHowTilesAreArrangedKeepsThem goes from at random to a pattern
-// to one tile and back: the tiles stay, a pattern starts as one row, and
-// tiles picked at random start equally likely.
-func TestChangingHowTilesAreArrangedKeepsThem(t *testing.T) {
+// TestAnArrangementStays: how a sprite's tiles are arranged is chosen when
+// it is made and then stays (increment 89). Only a sprite of one tile has
+// Make it…, which lists the other four; once it is a pattern, tiles picked
+// at random, a wall's pieces or a ground's, the strip has no way to make
+// it anything else, and the row of five choices is gone.
+func TestAnArrangementStays(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	f.click("ui:tiles-random")
-	f.settle()
-	f.click("ui:tile-add")
-	f.settle()
-	f.click("ui:weight-more-2")
-	f.settle()
-	f.click("ui:tiles-pattern")
-	f.settle()
-	if !f.has("arranged:pattern:2x1") || !f.has("weights:") {
-		t.Fatal("tiles picked at random become a pattern of one row")
+	one := newFixture(t)
+	if !one.offers("make-it") || !one.has("arranged:one:1") {
+		t.Fatal("a sprite of one tile has Make it…")
 	}
-	f.click("ui:tiles-one")
-	f.settle()
-	if !f.has("arranged:one:2") || f.said(artplugin.ArrangeEdit) != "Made Lantern show its first tile in every cell" {
-		t.Fatalf("one tile keeps the other: %q", f.said(artplugin.ArrangeEdit))
-	}
-	f.click("card:2")
-	if !f.has("in-hand:2") {
-		t.Fatal("the tile kept can still be taken in hand")
-	}
-	f.click("ui:tiles-random")
-	f.settle()
-	if !f.has("arranged:random:2") || !f.has("weights:1,1") {
-		t.Fatal("picked at random again, each tile is as likely as the other")
-	}
-	var sprite art.Sprite
-	for _, sent := range f.requests.Of(artplugin.ArrangeEdit) {
-		var args artplugin.ArrangeArgs
-		if err := sent.Decode(&args); err != nil || len(args.Tiles) == 0 {
-			t.Fatalf("an arrangement without tiles: %v", err)
+	one.click("ui:make-it")
+	for _, arrange := range []art.Arrangement{
+		art.ArrangePattern, art.ArrangeRandom, art.ArrangePieces, art.ArrangeGroundPieces,
+	} {
+		if _, listed := one.state.Locate("menu:make-"+string(arrange), one.ctx.Docs); !listed {
+			t.Fatalf("Make it… lists %q", arrange)
 		}
-		sprite.Arrange = args.Arrange
 	}
-	if sprite.Arrange != art.ArrangeRandom {
-		t.Fatalf("the last arrangement sent is %q", sprite.Arrange)
+	if _, listed := one.state.Locate("menu:make-", one.ctx.Docs); listed {
+		t.Fatal("Make it… does not list One tile")
+	}
+	one.keys("Escape")
+	if !one.has("arranged:one:1") || len(one.requests.Of(artplugin.ArrangeEdit)) != 0 {
+		t.Fatal("Escape closes the menu and changes nothing")
+	}
+	for arrange, state := range map[art.Arrangement]string{
+		art.ArrangePattern: "arranged:pattern:1x1", art.ArrangeRandom: "arranged:random:1",
+		art.ArrangePieces: "arranged:pieces:4", art.ArrangeGroundPieces: "arranged:ground-pieces:5",
+	} {
+		f := newFixture(t)
+		f.makeIt(arrange)
+		if !f.has(state) {
+			t.Fatalf("made %q: not %s", arrange, state)
+		}
+		for _, button := range []string{
+			"make-it", "make-ground", "tiles-one", "tiles-pattern", "tiles-random", "tiles-pieces", "tiles-ground",
+		} {
+			if f.offers(button) {
+				t.Fatalf("a sprite made %q still has %s", arrange, button)
+			}
+		}
+	}
+}
+
+// TestASpriteOfOneTileCarryingOthers opens a sprite of one tile that
+// carries two others, as one set back to one tile before its arrangement
+// stayed does (increment 89): the strip lists all three, says which no
+// cell shows, and offers Take the others away, which deletes them in one
+// step. Made a pattern instead, it keeps them as the pattern's one row.
+func TestASpriteOfOneTileCarryingOthers(t *testing.T) {
+	t.Parallel()
+	carrying := func() *fixture {
+		f := newFixture(t)
+		f.makeIt(art.ArrangeRandom)
+		f.click("ui:tile-add")
+		f.settle()
+		f.click("ui:tile-add")
+		f.settle()
+		tiles := f.requests.Of(artplugin.ArrangeEdit)
+		var last artplugin.ArrangeArgs
+		if err := tiles[len(tiles)-1].Decode(&last); err != nil || len(last.Tiles) != 3 {
+			t.Fatalf("three tiles to carry: %+v, %v", last, err)
+		}
+		f.docs.Put(spriteID, "Lantern", &artplugin.SpriteDocument{Sprite: art.Sprite{Tile: last.Tiles[0], More: last.Tiles[1:]}})
+		f.settle()
+
+		return f
+	}
+	f := carrying()
+	if !f.has("arranged:one:3") || !f.offers("tiles-take-away") || !f.offers("make-it") ||
+		f.state.Carried(f.ctx.Docs) != "It also carries Tile 2, Tile 3, which no cell of a map shows." {
+		t.Fatalf("a sprite of one tile carrying two others says so: %q", f.state.Carried(f.ctx.Docs))
+	}
+	f.click("card:3")
+	if !f.has("in-hand:3") {
+		t.Fatal("a tile it carries can still be taken in hand")
+	}
+	deleted := len(f.requests.Of(project.DeleteEdit))
+	f.click("ui:tiles-take-away")
+	f.settle()
+	if got := f.said(artplugin.ArrangeEdit); !f.has("arranged:one:1") || !f.has("in-hand:1") ||
+		len(f.requests.Of(project.DeleteEdit)) != deleted+2 || f.offers("tiles-take-away") ||
+		got != "Took Tile 2, Tile 3 away from Lantern, which no cell showed" {
+		t.Fatalf("Take the others away deletes the two and leaves one tile: %q", got)
+	}
+
+	kept := carrying()
+	kept.makeIt(art.ArrangePattern)
+	if !kept.has("arranged:pattern:3x1") {
+		t.Fatal("made a pattern, the tiles it carried are the pattern's one row")
+	}
+	refused := carrying()
+	before := len(refused.requests.Commands)
+	refused.makeIt(art.ArrangePieces)
+	if got := refused.status(); len(refused.requests.Commands) != before ||
+		got != "Refused: A wall's pieces start from one tile, the piece that joins nothing: take the others away first" {
+		t.Fatalf("a sprite carrying others cannot become a wall's pieces: %q", got)
 	}
 }
 
@@ -217,16 +294,15 @@ func (c *changing) View(document ids.ULID, show func(client.Document)) bool {
 }
 
 // TestTheSpriteChangesWhileItIsDrawn draws a sprite whose tiles are picked
-// at random while it becomes a sprite of one tile again, the change
-// arriving after each view of it in turn: the strip is drawn for the
-// sprite it was laid out for, whichever it was. Its author found the Pixel
-// editor's tab closed by this, the cards of tiles picked at random drawn
-// for a sprite that no longer had their numbers.
+// at random while it becomes a sprite of one tile again, as undo makes it,
+// the change arriving after each view of it in turn: the strip is drawn
+// for the sprite it was laid out for, whichever it was. Its author found
+// the Pixel editor's tab closed by this, the cards of tiles picked at
+// random drawn for a sprite that no longer had their numbers.
 func TestTheSpriteChangesWhileItIsDrawn(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-random")
-	f.settle()
+	f.makeIt(art.ArrangeRandom)
 	if !f.has("arranged:random:1") {
 		t.Fatal("the sprite's tile is picked at random")
 	}
@@ -235,14 +311,14 @@ func TestTheSpriteChangesWhileItIsDrawn(t *testing.T) {
 		during := &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: one}
 		f.state.Draw(ebiten.NewImage(1200, 800), during)
 	}
-	// And the other way: one tile becoming tiles picked at random.
+	// And the other way: one tile becoming tiles picked at random, while
+	// Make it… is pressed.
 	random := &artplugin.SpriteDocument{Sprite: art.Sprite{Tile: tileID, Arrange: art.ArrangeRandom, Weights: []int{1}}}
-	f.click("ui:tiles-one")
-	f.settle()
 	for views := range 40 {
+		f := newFixture(t)
 		during := &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: random}
 		f.state.Draw(ebiten.NewImage(1200, 800), during)
-		input := ui.NewInput(f.at("ui:tiles-one"))
+		input := ui.NewInput(f.at("ui:make-it"))
 		input.Pressed, input.Down = true, true
 		ctx := *f.ctx
 		ctx.Docs = &changing{Docs: f.ctx.Docs, sprite: spriteID, left: views, after: random}

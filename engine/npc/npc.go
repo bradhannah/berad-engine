@@ -46,7 +46,10 @@ type NPC struct {
 	Zone ids.ULID `json:"zone,omitzero"`
 	// Behaviour is the workflow the NPC follows; zero when none is chosen.
 	Behaviour ids.ULID `json:"behaviour,omitzero"`
-	// Sprite is the sprite the NPC shows; zero for its token.
+	// Sprite is what shows the NPC: a sprite, which it shows whatever it
+	// does, or a figure, which has a sprite for each thing it does and
+	// each way it faces (increment 86); zero for its token. Which of the
+	// two an ID names is read from the document it names.
 	Sprite ids.ULID `json:"sprite,omitzero"`
 	// Path is the name workflows read the NPC's values by, such as george;
 	// "" until one is given. It follows the rules for value names and is

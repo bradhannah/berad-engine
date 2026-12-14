@@ -58,6 +58,42 @@ func (s *State) SelectedRow(docs frame.Docs) (ui.Row, bool) {
 	return ui.Row{}, false
 }
 
+// DialogRows lists the open dialog's list by name, a heading in square
+// brackets, for tests.
+func (s *State) DialogRows() []string {
+	if s.dialog == nil || s.dialog.List == nil {
+		return nil
+	}
+	rows := make([]string, 0, len(s.dialog.List.Rows))
+	for _, row := range s.dialog.List.Rows {
+		if row.Heading {
+			rows = append(rows, "["+row.Label+"]")
+
+			continue
+		}
+		rows = append(rows, row.Label)
+	}
+
+	return rows
+}
+
+// ShownSprite returns the sprite whose picture stands for a figure or a
+// sprite, for tests.
+func (s *State) ShownSprite(docs frame.Docs, shownBy ids.ULID) (ids.ULID, bool) {
+	return s.shownSprite(docs, shownBy)
+}
+
+// ButtonLabel returns what a button of the window says, for tests.
+func (s *State) ButtonLabel(id string) string {
+	for _, button := range s.allButtons() {
+		if button.ID == id {
+			return button.Label
+		}
+	}
+
+	return ""
+}
+
 // Guarding reports whether the unsaved-changes question is open, for tests.
 func (s *State) Guarding() bool { return s.guard.Active() }
 

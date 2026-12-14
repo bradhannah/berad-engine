@@ -373,3 +373,82 @@ func TestRunsRepeatExactly(t *testing.T) {
 		t.Fatalf("runs differ: %+v and %+v", first, second)
 	}
 }
+
+// TestARunWalksAtItsPace walks a held direction at every pace a run can
+// walk at: a step every sixtieth of a minute divided by the pace, and a
+// slide of four fifths of it (increment 88).
+func TestARunWalksAtItsPace(t *testing.T) {
+	t.Parallel()
+	for pace, want := range map[int]int{1: 60, 2: 30, 3: 20, 4: 15, 5: 12, 6: 10} {
+		if got := play.StepTicksAt(pace); got != want || !play.PaceAllowed(pace) {
+			t.Fatalf("a step at %d cells a second lasts %d ticks, want %d", pace, got, want)
+		}
+		levels := oneLevel(newFloor(t, nil))
+		run := play.Start(floorID(1), image.Pt(-4, 0))
+		run.Walk(pace)
+		run.Step(levels, play.Input{Held: play.East, Pressed: play.East})
+		steps(run, levels, held(play.East), want-1)
+		if cell := run.Player().Cell; cell != image.Pt(-3, 0) {
+			t.Fatalf("at %d cells a second the next step waits %d ticks: %v", pace, want, cell)
+		}
+		steps(run, levels, held(play.East), 1)
+		if cell := run.Player().Cell; cell != image.Pt(-2, 0) {
+			t.Fatalf("at %d cells a second the next step comes after %d ticks: %v", pace, want, cell)
+		}
+	}
+	if play.StepTicksAt(play.DefaultPace) != play.StepTicks || play.SlideTicksAt(play.DefaultPace) != play.SlideTicks {
+		t.Fatalf("the default pace's step and slide: %d, %d", play.StepTicksAt(play.DefaultPace),
+			play.SlideTicksAt(play.DefaultPace))
+	}
+	for _, pace := range []int{0, -1, 7, 60} {
+		if play.PaceAllowed(pace) || play.StepTicksAt(pace) != play.StepTicks {
+			t.Fatalf("a pace of %d walks at the default: %d ticks", pace, play.StepTicksAt(pace))
+		}
+	}
+}
+
+// TestTheSlideLastsFourFifthsOfTheStep slides at four cells a second: the
+// tick of the press still shows a good part of the step, and the slide ends
+// three ticks before the step does.
+func TestTheSlideLastsFourFifthsOfTheStep(t *testing.T) {
+	t.Parallel()
+	levels := oneLevel(newFloor(t, nil))
+	run := play.Start(floorID(1), image.Pt(0, 0))
+	run.Walk(4)
+	if play.SlideTicksAt(4) != 12 {
+		t.Fatalf("the slide at four cells a second: %d ticks", play.SlideTicksAt(4))
+	}
+	tap(run, levels, play.East)
+	if x, y := run.Player().At(); x < 0.22 || x > 0.24 || y != 0 {
+		t.Fatalf("the tick of the press shows the start of the step: %v,%v", x, y)
+	}
+	steps(run, levels, held(0), 10)
+	if x, _ := run.Player().At(); x >= 1 {
+		t.Fatalf("eleven ticks in, the slide is still under way: %v", x)
+	}
+	steps(run, levels, held(0), 1)
+	if x, _ := run.Player().At(); x != 1 || !run.Player().Moving() {
+		t.Fatalf("the slide ends before the step: %v", x)
+	}
+	steps(run, levels, held(0), 4)
+	standsAt(t, run, image.Pt(1, 0))
+}
+
+// TestWalkChangesThePaceOfAStepUnderWay sets a slower pace during a step,
+// which then lasts a step of the new pace, and a faster one, which ends it
+// at once.
+func TestWalkChangesThePaceOfAStepUnderWay(t *testing.T) {
+	t.Parallel()
+	levels := oneLevel(newFloor(t, nil))
+	run := play.Start(floorID(1), image.Pt(0, 0))
+	tap(run, levels, play.East)
+	steps(run, levels, held(0), 4)
+	run.Walk(2)
+	steps(run, levels, held(0), 24)
+	if !run.Player().Moving() {
+		t.Fatal("a step lasts thirty ticks at two cells a second")
+	}
+	run.Walk(6)
+	steps(run, levels, held(0), 1)
+	standsAt(t, run, image.Pt(1, 0))
+}

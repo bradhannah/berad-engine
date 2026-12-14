@@ -1,5 +1,6 @@
 // Package game is the plug-in for a project's game settings: the screen's
-// size in cells and the player start (increment 14).
+// size in cells, the player start (increment 14), what shows the player
+// (increment 71) and the walking pace (increment 88).
 package game
 
 import (
@@ -21,12 +22,14 @@ const (
 	ScreenEdit = "game.settings.screen"
 	StartEdit  = "game.settings.start"
 	PlayerEdit = "game.settings.player"
+	PaceEdit   = "game.settings.pace"
 )
 
 // Undo-clash items.
 const (
 	screenItem = "screen"
 	startItem  = "start"
+	paceItem   = "pace"
 )
 
 // ErrNotSettings reports a document that is not game settings.
@@ -145,6 +148,33 @@ func (SetPlayer) Apply(document model.Document, args json.RawMessage) (model.App
 	})
 }
 
+// PaceArgs sets how fast the player and the NPCs walk, in cells a second;
+// zero sets none, so they walk at the engine's default pace.
+type PaceArgs struct {
+	Pace int `json:"pace,omitzero"`
+}
+
+// SetPace is the edit kind that sets the walking pace.
+type SetPace struct{}
+
+// Name identifies the edit kind.
+func (SetPace) Name() string { return PaceEdit }
+
+// Format names the document format the edit applies to.
+func (SetPace) Format() string { return game.SettingsFormatName }
+
+// Apply sets the pace; its inverse puts the previous one back.
+func (SetPace) Apply(document model.Document, args json.RawMessage) (model.Applied, error) {
+	var set PaceArgs
+
+	return change(document, args, &set, paceItem, func(settings *game.Settings) any {
+		previous := PaceArgs{Pace: settings.Pace}
+		settings.Pace = set.Pace
+
+		return previous
+	})
+}
+
 // SetStart is the edit kind that places the player start.
 type SetStart struct{}
 
@@ -199,7 +229,7 @@ func Plugin() plugin.Plugin {
 		Documents: []model.DocumentType{
 			{Format: game.SettingsFormat(), Decode: DecodeSettings, Layout: nil, Prepare: nil},
 		},
-		Edits: []model.EditKind{SetScreen{}, SetStart{}, SetPlayer{}},
+		Edits: []model.EditKind{SetScreen{}, SetStart{}, SetPlayer{}, SetPace{}},
 		Required: []model.RequiredDocument{{
 			ID: game.SettingsID(), Format: game.SettingsFormatName, Name: game.SettingsName,
 			Data: game.DefaultSettings().Encode, ReadOnly: false,

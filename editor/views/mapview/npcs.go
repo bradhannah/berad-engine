@@ -355,7 +355,7 @@ func (s *State) drawPlacements(area *ebiten.Image, floorData *floor.Floor, grid 
 		if name == "" {
 			name = "Deleted NPC"
 		}
-		s.drawNPC(area, rect, placement.NPC, placement.ID == s.placement)
+		s.drawNPC(area, rect, placement.NPC, placed(), placement.ID == s.placement)
 		if size < minLabel {
 			continue
 		}
@@ -366,15 +366,17 @@ func (s *State) drawPlacements(area *ebiten.Image, floorData *floor.Floor, grid 
 	}
 }
 
-// drawNPC draws an NPC filling a cell: its sprite, or a dark token with its
-// initials, grey with a question mark once its definition is deleted. A
-// selected or watched NPC has a blue ring.
-func (s *State) drawNPC(area *ebiten.Image, rect image.Rectangle, npcID ids.ULID, ringed bool) {
+// drawNPC draws an NPC filling a cell: what shows it, or a dark token with
+// its initials, grey with a question mark once its definition is deleted.
+// A figure shows the slot for what the NPC is doing and the way it faces
+// (increment 86): where it is placed, standing and facing south, the way
+// it starts. A selected or watched NPC has a blue ring.
+func (s *State) drawNPC(area *ebiten.Image, rect image.Rectangle, npcID ids.ULID, doing doing, ringed bool) {
 	size := rect.Dx()
 	centreX, centreY := float32(rect.Min.X)+float32(size)/ui.Half, float32(rect.Min.Y)+float32(size)/ui.Half
 	radius := max(float32(size)*tokenRadius, minTokenRadius)
-	if picture, shown := s.sprites.image(npcKey(npcID)); shown {
-		drawSprite(area, picture, rect, fullAlpha)
+	if shown, drawn := s.sprites.pose(npcKey(npcID), doing); drawn {
+		drawPose(area, shown, rect, fullAlpha)
 		radius = float32(size) / ui.Half
 	} else {
 		name := s.names.Name(npcID, "")

@@ -42,7 +42,7 @@ func BuiltIns(owner Owner) []Declaration {
 		builtIn(ZoneID(), "zone", TypeZone, owner.Zone, "The zone it lives in, set in its details."),
 		builtIn(BehaviourID(), "behaviour", TypeWorkflow, owner.Behaviour, "Its behaviour, set in its details."),
 		builtIn(SpriteID(), "sprite", TypeSprite, owner.Sprite,
-			"The sprite it shows. It starts as the sprite in its details, and its workflows can change it."),
+			"The sprite or figure it shows. It starts as the one in its details, and its workflows can change it."),
 	}
 }
 

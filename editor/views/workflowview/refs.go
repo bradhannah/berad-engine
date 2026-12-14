@@ -124,7 +124,9 @@ func checkOrSet(node flow.Node) string {
 }
 
 // chooseDocument asks which workflow or sprite an operand holds, from a
-// list of the project's.
+// list of the project's. A value that holds a sprite can hold a figure in
+// its place, as what shows an NPC can be either (increment 86), so a
+// project with figures lists them first, each kind under its heading.
 func (s *State) chooseDocument(ctx *frame.Context, kind worldstate.Type, held ids.ULID,
 	save func(*frame.Context, ids.ULID),
 ) {
@@ -137,12 +139,24 @@ func (s *State) chooseDocument(ctx *frame.Context, kind worldstate.Type, held id
 	if kind == worldstate.TypeSprite {
 		icon = ui.IconSprite
 	}
-	for _, entry := range s.names(ctx.Docs).OfFormat(formatOf(kind)) {
+	title := "Which " + string(kind) + "?"
+	names := s.names(ctx.Docs)
+	if figures := names.OfFormat(art.FigureFormatName); kind == worldstate.TypeSprite && len(figures) > 0 {
+		title = "Which figure or sprite?"
+		list.Rows = append(list.Rows, ui.NewHeading("group:figures", "Figures"))
+		for _, entry := range figures {
+			row := ui.NewRow(entry.ID.String(), entry.Name)
+			row.Icon = ui.IconFigure
+			list.Rows = append(list.Rows, row)
+		}
+		list.Rows = append(list.Rows, ui.NewHeading("group:sprites", "Sprites"))
+	}
+	for _, entry := range names.OfFormat(formatOf(kind)) {
 		row := ui.NewRow(entry.ID.String(), entry.Name)
 		row.Icon = icon
 		list.Rows = append(list.Rows, row)
 	}
-	s.dialog = ui.NewDialog("Which "+string(kind)+"?", nil, ui.DialogButton(refUseID, "Use"),
+	s.dialog = ui.NewDialog(title, nil, ui.DialogButton(refUseID, "Use"),
 		ui.DialogButton(ui.DialogCancel, "Cancel"))
 	s.dialog.List = list
 	s.dialogThen = func(ctx *frame.Context, _ string) {

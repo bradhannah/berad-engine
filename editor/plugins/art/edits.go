@@ -533,7 +533,9 @@ func (SetTemplate) Apply(document model.Document, args json.RawMessage) (model.A
 // cell of a map chooses among them (increment 70): a pattern Across tiles
 // wide, or one picked at random by each tile's weight, the picks numbered
 // by Shuffle; or a wall's pieces, Pieces saying what each tile after the
-// first joins (increment 73).
+// first joins (increment 73). Moves says how each tile moves, its frames
+// after the first and their lengths, and Apart that cells of a map each
+// keep their own time (increment 90).
 type ArrangeArgs struct {
 	Tiles   []ids.ULID      `json:"tiles"`
 	Arrange art.Arrangement `json:"arrange,omitempty"`
@@ -541,11 +543,14 @@ type ArrangeArgs struct {
 	Weights []int           `json:"weights,omitempty"`
 	Shuffle int             `json:"shuffle,omitempty"`
 	Pieces  []int           `json:"pieces,omitempty"`
+	Moves   []art.Motion    `json:"moves,omitempty"`
+	Apart   bool            `json:"apart,omitempty"`
 }
 
-// Arrange is the edit kind that sets a sprite's tiles and how they are
-// arranged. Making and deleting the tiles themselves are edits to the
-// project index, sent with it as one gesture.
+// Arrange is the edit kind that sets a sprite's tiles, how they are
+// arranged and how they move. Making and deleting the tiles themselves,
+// and the drawings of their frames, are edits to the project index, sent
+// with it as one gesture.
 type Arrange struct{}
 
 // Name identifies the edit kind.
@@ -564,7 +569,7 @@ func (Arrange) Apply(document model.Document, args json.RawMessage) (model.Appli
 		next := art.Sprite{
 			Tile: set.Tiles[0], More: slices.Clone(set.Tiles[1:]), Arrange: set.Arrange, Across: set.Across,
 			Weights: slices.Clone(set.Weights), Shuffle: set.Shuffle, Pieces: slices.Clone(set.Pieces),
-			Template: target.Sprite.Template,
+			Moves: art.CloneMoves(set.Moves), Apart: set.Apart, Template: target.Sprite.Template,
 		}
 		if err := next.Validate(); err != nil {
 			return nil, nil, fmt.Errorf("sprite: %w", err)
@@ -572,7 +577,8 @@ func (Arrange) Apply(document model.Document, args json.RawMessage) (model.Appli
 		previous := ArrangeArgs{
 			Tiles: target.Sprite.Tiles(), Arrange: target.Sprite.Arrange, Across: target.Sprite.Across,
 			Weights: slices.Clone(target.Sprite.Weights), Shuffle: target.Sprite.Shuffle,
-			Pieces: slices.Clone(target.Sprite.Pieces),
+			Pieces: slices.Clone(target.Sprite.Pieces), Moves: art.CloneMoves(target.Sprite.Moves),
+			Apart: target.Sprite.Apart,
 		}
 		target.Sprite = next
 

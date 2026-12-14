@@ -13,13 +13,14 @@ import (
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
-	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/game"
 	"github.com/bradhannah/berad-engine/engine/ids"
+	"github.com/bradhannah/berad-engine/engine/play"
 )
 
 // The Settings inspector shows the game settings below the tile size: the
-// screen's size in cells and where the player starts (increment 14).
+// screen's size in cells and where the player starts (increment 14), what
+// shows the player (increment 71) and the walking pace (increment 88).
 
 // tileSizeLines is how many lines explain the tile size, above the screen.
 const tileSizeLines = 3
@@ -49,6 +50,8 @@ func (s *State) layoutScreen(left int) {
 	half := (width - buttonGap) / ui.Half
 	s.playerChoose.Rect = image.Rect(left, top, left+half, top+ui.ButtonH)
 	s.playerOpen.Rect = image.Rect(left+half+buttonGap, top, left+width, top+ui.ButtonH)
+	top = s.playerChoose.Rect.Max.Y + panelGap + ui.LineHeight
+	s.pace.Rect = image.Rect(left, top, left+tileSizeWidth, top+ui.ButtonH)
 }
 
 // startTop is where the player start's heading goes, below the screen's
@@ -60,28 +63,27 @@ func (s *State) startTop() int {
 
 func (s *State) playerTop() int { return s.startTop() + ui.Half*ui.LineHeight + panelGap }
 
-// updatePlayer handles the Settings inspector's buttons for the sprite that
-// shows the player (increment 71).
+// updatePlayer handles the Settings inspector's buttons for what shows the
+// player, a figure or a sprite (increments 71 and 86).
 func (s *State) updatePlayer(input *ui.Input, ctx *frame.Context) {
 	if s.playerChoose.Rect.Empty() {
 		return
 	}
 	settings, _ := s.gameSettings(ctx.Docs)
 	s.playerOpen.Disabled = settings.Player.IsZero()
+	s.playerOpen.Label = s.openLabel(ctx.Docs, settings.Player)
 	switch {
 	case s.playerChoose.Update(input):
-		s.choose(ctx, npcChoice{
-			title: "Which sprite shows the player?", list: spriteList, none: noSprite,
-			noneLabel: "No sprite: a disc", format: art.SpriteFormatName, icon: ui.IconSprite, kind: dialogPlayerSprite,
-		}, settings.Player)
+		s.chooseShownBy(ctx, "What shows the player?", "No sprite: a disc", dialogPlayerSprite, settings.Player)
 	case s.playerOpen.Update(input):
 		if !settings.Player.IsZero() {
-			ctx.Requests.Open(spriteView, settings.Player, false)
+			s.openShownBy(ctx, settings.Player)
 		}
 	}
 }
 
-// setPlayerSprite saves the sprite chosen in the dialog for the player.
+// setPlayerSprite saves the figure or sprite chosen in the dialog for the
+// player.
 func (s *State) setPlayerSprite(ctx *frame.Context, chosen string) {
 	sprite, err := ids.Parse(chosen)
 	if chosen == noSprite || err != nil {
@@ -89,7 +91,7 @@ func (s *State) setPlayerSprite(ctx *frame.Context, chosen string) {
 	}
 	said := "The player is drawn as a disc"
 	if !sprite.IsZero() {
-		said = "The player is shown by " + s.index(ctx.Docs).Name(sprite, "the sprite")
+		said = "The player is shown by " + s.index(ctx.Docs).Name(sprite, "what was chosen")
 	}
 	s.command(ctx, game.SettingsID(), gameplugin.PlayerEdit, "", gameplugin.PlayerArgs{Sprite: sprite},
 		func(protocol.Result, error) { ctx.Frame.Status(said) }, nil)
@@ -128,6 +130,66 @@ func (s *State) commitScreen(ctx *frame.Context) {
 		}, failed)
 }
 
+// paceBottom is where the Settings inspector ends: under the line that says
+// what the walking pace sets.
+func (s *State) paceBottom() int { return s.pace.Rect.Max.Y + ui.Gap + ui.LineHeight + ui.Gap }
+
+// cellsASecond says a pace in words, as "4 cells a second".
+func cellsASecond(pace int) string {
+	if pace == 1 {
+		return "1 cell a second"
+	}
+
+	return strconv.Itoa(pace) + " cells a second"
+}
+
+// commitPace saves the typed walking pace, a whole number of cells a second.
+func (s *State) commitPace(ctx *frame.Context) {
+	typed := s.pace.Field.Value()
+	if _, changed := s.pace.Field.Commit(); !changed {
+		s.focus.Set(nil)
+
+		return
+	}
+	pace, err := strconv.Atoi(strings.TrimSpace(typed))
+	if err != nil || game.CheckPace(pace) != nil {
+		s.pace.Field.Failed()
+		ctx.Frame.Status(fmt.Sprintf("Enter a whole number of cells a second from %d to %d", play.MinPace, play.MaxPace))
+
+		return
+	}
+	s.command(ctx, game.SettingsID(), gameplugin.PaceEdit, "", gameplugin.PaceArgs{Pace: pace},
+		func(protocol.Result, error) {
+			s.focus.Set(nil)
+			s.pace.Field.Revert()
+			ctx.Frame.Status("The player and the NPCs walk " + cellsASecond(pace))
+		}, s.pace.Field.Failed)
+}
+
+// hasPaceState answers "pace:<cells>": the pace the project's game walks at,
+// in cells a second, as saved.
+func (s *State) hasPaceState(docs frame.Docs, state string) (bool, bool) {
+	want, asked := strings.CutPrefix(state, "pace:")
+	if !asked {
+		return false, false
+	}
+	settings, loaded := s.gameSettings(docs)
+
+	return loaded && strconv.Itoa(settings.WalkingPace()) == want, true
+}
+
+// drawPace draws the walking pace: its field, its unit and what it sets.
+func (s *State) drawPace(screen *ebiten.Image, left int) {
+	if s.pace.Rect.Empty() {
+		return
+	}
+	s.theme.Heading(screen, "WALKING PACE", left, s.pace.Rect.Min.Y-ui.LineHeight)
+	s.pace.Draw(screen)
+	textY := s.pace.Rect.Min.Y + (ui.ButtonH-ui.TextSize)/ui.Half - 1
+	s.theme.DrawText(screen, "cells a second", s.pace.Rect.Max.X+ui.Gap*ui.Half, textY, ui.ColorMuted())
+	s.theme.DrawText(screen, "How fast the player and the NPCs walk.", left, s.pace.Rect.Max.Y+ui.Gap, ui.ColorSubdued())
+}
+
 // drawScreen draws the screen's fields and the player start.
 func (s *State) drawScreen(screen *ebiten.Image, docs frame.Docs, left int) {
 	if s.screenCols.Rect.Empty() {
@@ -155,11 +217,12 @@ func (s *State) drawScreen(screen *ebiten.Image, docs frame.Docs, left int) {
 	s.theme.DrawText(screen, line, left, top, ink)
 	top = s.playerTop()
 	s.theme.Heading(screen, "PLAYER", left, top)
-	shown, shownInk := "No sprite yet: drawn as a disc.", ui.ColorMuted()
+	shown, shownInk := playerDisc, ui.ColorMuted()
 	if !settings.Player.IsZero() {
-		shown, shownInk = "Sprite: "+s.index(docs).Name(settings.Player, "Broken: its sprite was deleted"), ui.ColorInk()
+		shown, shownInk = s.shownByLine(docs, settings.Player, playerDisc), ui.ColorInk()
 	}
 	s.theme.DrawText(screen, shown, left, top+ui.LineHeight, shownInk)
 	s.playerChoose.Draw(screen, s.theme)
 	s.playerOpen.Draw(screen, s.theme)
+	s.drawPace(screen, left)
 }

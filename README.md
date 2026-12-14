@@ -4,8 +4,8 @@ A Go/Ebitengine engine and shared editor for top-down tile RPGs.
 
 **Experimental and early.** The editor is one window with a tab for each view
 open: a project browser, Map, Text, Workflow, Audio, a Pixel editor, a
-Palette Editor and a Template editor, and a preview that walks a player
-through a zone. The
+Palette Editor, a Template editor and a Figure editor, and a preview that
+walks a player through a zone. The
 engine has floors, zones, stand-in tiles, walking, NPCs that follow
 workflows, and a player that plays a project in a window of its own,
 outside the editor. There are no game features beyond that, and no stable
@@ -99,7 +99,10 @@ game's project is.
   two together walk diagonally; walking onto stairs changes floor. You can keep
   editing while you walk, other views of the zone show the player, and `P`
   stops. A preview never changes the project. It runs the engine's game
-  runtime, as Launch and a game do.
+  runtime, as Launch and a game do. How fast the player and the NPCs walk
+  is the project's walking pace, set in the Settings row's inspector in
+  the project browser
+  ([increment 88](docs/increments/0088-a-games-walking-pace.md)).
 - **Move the player here:** while a game runs, right-click a cell on a Map.
   During a preview it moves the preview's player within the zone. While
   Launch's game runs in the Play tab it moves that game's player, into
@@ -140,7 +143,39 @@ game's project is.
   Pixel editor, Template chooses a sprite's template, and New ▾ offers a
   sprite drawn to each. The pencil and the fill skip what a template does
   not allow; discouraged pixels are shaded and counted. The sample's lantern
-  is drawn to Pickup, and its figures to Character.
+  is drawn to Pickup, and its people to Character.
+- **Figures:** a figure ties a character's sprites together, one for each
+  action, Stand and Walk, and each way it faces. New ▾ › Figure in the
+  project browser makes one and opens it in the Figure editor: a board of
+  its slots. Click a slot to take it in hand; in the inspector, New sprite
+  here makes a sprite for it and opens it in the Pixel editor, and Choose…
+  puts in a sprite the project has. An empty west or east slot shows its
+  opposite turned over, and the board says what every empty slot shows. The
+  arrow keys walk the figure on the stage under the board. Where a sprite
+  is chosen to show an NPC or the player, a figure can be chosen instead,
+  and they then show the sprite for what they are doing and the way they
+  face ([increment 86](docs/increments/0086-a-characters-figure.md)). While
+  a sprite that sits in a figure is drawn, the Pixel editor shows the
+  figure's slots under the canvas: click one to go to its sprite, or an
+  empty one for a new sprite
+  ([increment 87](docs/increments/0087-a-sprites-figure-under-its-canvas.md)).
+- **Frames:** each of a sprite's tiles can move. Under the Pixel editor's
+  canvas, the strip's second row holds the frames of the tile in hand:
+  + Frame adds a copy of the frame in hand, a card takes its frame in hand,
+  and − and + under a card change how long it shows. Play turns the frames
+  on the canvas, and Frame before, by Grid, shows the frame before the one
+  in hand faintly. For a sprite of several tiles, + Frame in every tile
+  gives each a frame at once, and Cells keep time says whether the cells of
+  a map turn together or each on its own. A game, the Play tab, a Map's
+  Preview and the Figure editor's stage turn the frames by the clock
+  ([increment 90](docs/increments/0090-each-tiles-own-frames.md)).
+- **Sequences:** a tile's frames are in sequences, so a torch can burn, now
+  and then glint, and burn on. + Sequence in the frames row gives the tile
+  in hand another, a copy of the frame in hand; a letter takes a sequence
+  in hand; and under the cards a number for each, from none to 9, says how
+  often it comes next when the one in hand ends. Play follows the numbers
+  and marks the sequence showing, as a game does
+  ([increment 91](docs/increments/0091-a-tiles-sequences.md)).
 
 `Cmd+Z` / `Cmd+Shift+Z` undo and redo (a whole stroke is one step); `Cmd+N`
 opens another view of the same zone, and the views update live and share undo;

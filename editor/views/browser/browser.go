@@ -121,6 +121,8 @@ type State struct {
 	tileSize   *ui.TextField
 	screenCols *ui.TextField
 	screenRows *ui.TextField
+	// pace is the walking pace, in the Settings inspector (increment 88).
+	pace *ui.TextField
 	// playerChoose and playerOpen choose and open the sprite that shows the
 	// player, in the Settings inspector (increment 71).
 	playerChoose, playerOpen *ui.Button
@@ -241,6 +243,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 		tileSize:     ui.NewTextField("tile-size", textedit.NewField("", false, tileSizeBytes), false, theme),
 		screenCols:   ui.NewTextField("screen-columns", textedit.NewField("", false, tileSizeBytes), false, theme),
 		screenRows:   ui.NewTextField("screen-rows", textedit.NewField("", false, tileSizeBytes), false, theme),
+		pace:         ui.NewTextField("walking-pace", textedit.NewField("", false, tileSizeBytes), false, theme),
 		playerChoose: ui.NewQuietButton("player-choose-sprite", "Choose…"),
 		playerOpen:   ui.NewQuietButton("player-open-sprite", "Open sprite"),
 		newMenu:      button("new", "New"), menu: ui.Menu{Items: menuItems(), Width: 0},
@@ -286,7 +289,7 @@ func New(window ids.ULID, theme *ui.Theme) *State {
 	view.viewName.Placeholder = "Name the view"
 	view.focus.Register(view.search, view.name, view.tags, view.npc.path, view.npc.notes, view.definition.colour,
 		view.zoneNotes, view.tileSize,
-		view.screenCols, view.screenRows, view.viewName)
+		view.screenCols, view.screenRows, view.pace, view.viewName)
 
 	return view
 }
@@ -303,6 +306,7 @@ func menuItems() []ui.MenuItem {
 		{ID: newNPC, Label: npcLabel, Icon: ui.IconNPC, Disabled: false, Danger: false, Rule: false},
 		{ID: newSound, Label: "Sound…", Icon: ui.IconSound, Disabled: false, Danger: false, Rule: false},
 		{ID: newSprite, Label: "Sprite", Icon: ui.IconSprite, Disabled: false, Danger: false, Rule: false},
+		{ID: newFigure, Label: "Figure", Icon: ui.IconFigure, Disabled: false, Danger: false, Rule: false},
 		{ID: newPalette, Label: "Palette", Icon: ui.IconPalette, Disabled: false, Danger: false, Rule: false},
 		{ID: newTemplate, Label: "Template", Icon: ui.IconTemplate, Disabled: false, Danger: false, Rule: false},
 		{ID: newFolderPrefix + zone.FormatName, Label: "Zone folder", Icon: ui.IconFolder, Disabled: false, Danger: false,
@@ -312,6 +316,8 @@ func menuItems() []ui.MenuItem {
 		{ID: newFolderPrefix + npc.FormatName, Label: npcLabel + " folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
 		{ID: newFolderPrefix + art.SpriteFormatName, Label: "Sprite folder", Icon: ui.IconFolder, Disabled: false,
+			Danger: false, Rule: false},
+		{ID: newFolderPrefix + art.FigureFormatName, Label: "Figure folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
 		{ID: newFolderPrefix + art.PaletteFormatName, Label: "Palette folder", Icon: ui.IconFolder, Disabled: false,
 			Danger: false, Rule: false},
@@ -397,7 +403,7 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	if update.Event == nil && update.Snapshot == nil {
 		return
 	}
-	for _, format := range []string{zone.FormatName, npc.FormatName, art.SpriteFormatName} {
+	for _, format := range []string{zone.FormatName, npc.FormatName, art.SpriteFormatName, art.FigureFormatName} {
 		for _, entry := range s.entries(ctx.Docs, format) {
 			s.subscribe(entry.ID, ctx)
 		}
@@ -671,6 +677,8 @@ func (s *State) commitField(field *ui.TextField, ctx *frame.Context) {
 		s.commitTileSize(ctx)
 	case s.screenCols, s.screenRows:
 		s.commitScreen(ctx)
+	case s.pace:
+		s.commitPace(ctx)
 	}
 }
 
@@ -700,7 +708,7 @@ func (s *State) updateList(input *ui.Input, ctx *frame.Context) {
 		s.closed[key] = !s.closed[key]
 	}
 	if result.Added != "" {
-		s.create(ctx, sectionNew(result.Added))
+		s.added(ctx, input.Cursor, result.Added)
 	}
 	if result.Dropped != "" {
 		s.drop(ctx, result.Dragged, result.Dropped)
@@ -848,6 +856,7 @@ func (s *State) saveBar(input *ui.Input, ctx *frame.Context) bool {
 // a zone, or a floor of one, selected.
 func (s *State) openMenu(docs frame.Docs) {
 	s.menu.Items = s.newItems(docs)
+	s.askSpriteKind(&s.menu)
 	_, hasZone := s.selectedZone(docs)
 	for index := range s.menu.Items {
 		if s.menu.Items[index].ID == newFloor {
@@ -869,6 +878,11 @@ func (s *State) create(ctx *frame.Context, item string) {
 
 		return
 	}
+	if kind, isSprite := strings.CutPrefix(item, newSpritePrefix); isSprite {
+		s.createSpriteKind(ctx, kind)
+
+		return
+	}
 	switch item {
 	case newZone:
 		s.createZone(ctx)
@@ -882,8 +896,8 @@ func (s *State) create(ctx *frame.Context, item string) {
 		s.createNPC(ctx)
 	case newSound:
 		s.addSound(ctx)
-	case newSprite:
-		s.createSprite(ctx)
+	case newFigure:
+		s.createFigure(ctx)
 	case newPalette:
 		s.createPalette(ctx)
 	case newTemplate:
@@ -1089,7 +1103,7 @@ func (s *State) createWorkflow(ctx *frame.Context, purpose flow.Purpose) {
 // formats that open in a view of their own.
 func documentView(format string) (string, bool) {
 	view, ok := map[string]string{
-		flow.FormatName: workflowView, art.SpriteFormatName: spriteView,
+		flow.FormatName: workflowView, art.SpriteFormatName: spriteView, art.FigureFormatName: figureView,
 		art.PaletteFormatName: paletteView, artplugin.TemplateFormatName: templateView,
 	}[format]
 
@@ -1121,8 +1135,9 @@ func (s *State) openRow(ctx *frame.Context) {
 
 // openSelected opens a zone, or the zone of a floor, in a Map window, a text
 // document in a Text window, a workflow, or an NPC's behaviour workflow, in a
-// Workflow window, a sprite in a Pixel editor, a palette in the Palette
-// Editor and a template in the Template editor. A folder is shown.
+// Workflow window, a sprite in a Pixel editor, a figure in the Figure
+// editor, a palette in the Palette Editor and a template in the Template
+// editor. A folder is shown.
 func (s *State) openSelected(ctx *frame.Context) {
 	if s.openCue(ctx) {
 		return
@@ -1489,7 +1504,8 @@ func (s *State) locateKind(kind, value string, docs frame.Docs) (image.Point, bo
 }
 
 // hasState answers a state of the window by the part of it that knows:
-// the constants, a definition's panel, the Zone box, then the rows.
+// the constants, a definition's panel, the Zone box, a floor's layers, what
+// shows an NPC, then the rows.
 func (s *State) hasState(docs frame.Docs, state string) bool {
 	if found, answered := s.constantState(state); answered {
 		return found
@@ -1501,6 +1517,12 @@ func (s *State) hasState(docs frame.Docs, state string) bool {
 		return found
 	}
 	if found, answered := s.hasLayersState(docs, state); answered {
+		return found
+	}
+	if found, answered := s.hasShownByState(docs, state); answered {
+		return found
+	}
+	if found, answered := s.hasPaceState(docs, state); answered {
 		return found
 	}
 
@@ -1576,7 +1598,7 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 	}
 	fields := []*ui.TextField{
 		s.search, s.name, s.tags, s.npc.path, s.npc.notes, s.definition.colour, s.zoneNotes, s.tileSize, s.screenCols,
-		s.screenRows,
+		s.screenRows, s.pace,
 		s.viewName,
 	}
 	for _, field := range fields {

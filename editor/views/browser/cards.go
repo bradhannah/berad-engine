@@ -215,12 +215,13 @@ func (s *State) zoneName(docs frame.Docs, index *project.Index, floorID ids.ULID
 	return "no zone"
 }
 
-// npcCard shows an NPC's sprite, what it follows and where it lives.
+// npcCard shows an NPC as its sprite or its figure shows it, what it
+// follows and where it lives.
 func (s *State) npcCard(
 	screen *ebiten.Image, docs frame.Docs, index *project.Index, entry project.Entry, box image.Rectangle,
 ) []cardText {
 	person, loaded := s.npcOf(docs, entry.ID)
-	if picture, ok := s.spritePicture(docs, person.Sprite); loaded && !person.Sprite.IsZero() && ok {
+	if picture, ok := s.shownPicture(docs, person.Sprite); loaded && !person.Sprite.IsZero() && ok {
 		drawScaled(screen, picture, box)
 	} else {
 		ui.DrawIcon(screen, ui.IconNPC, ui.Center(box).Sub(image.Pt(ui.IconSize/ui.Half, ui.IconSize/ui.Half)))

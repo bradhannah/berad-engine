@@ -41,20 +41,11 @@ type spritePalette struct {
 
 // createPalette makes an empty palette and opens it in the Palette Editor.
 func (s *State) createPalette(ctx *frame.Context) {
-	name := uniqueName("Palette", names(s.entries(ctx.Docs, art.PaletteFormatName)))
 	data, err := art.NewPalette().Encode()
-	if err != nil {
-		ctx.Frame.Status(err.Error())
-
-		return
-	}
-	args := newDocument(art.PaletteFormatName, name, ids.ULID{}, data)
-	args.Folder = s.targetFolder(ctx.Docs, art.PaletteFormatName)
-	s.command(ctx, project.IndexID(), project.CreateEdit, "", args, func(result protocol.Result, _ error) {
-		s.list.Selected = result.Created.String()
-		ctx.Requests.Open(paletteView, result.Created, false)
-		ctx.Frame.Status("Made “" + name + "”. Add ramps in the Palette Editor, or copy colours from Default.")
-	}, nil)
+	s.createOpened(ctx, opened{
+		format: art.PaletteFormatName, view: paletteView,
+		next: "Add ramps in the Palette Editor, or copy colours from Default.",
+	}, data, err)
 }
 
 // paletteDetail marks Default in the list.

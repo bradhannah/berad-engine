@@ -445,8 +445,8 @@ under consideration), **open** (undecided).
   needs to have angles like walls", imagining "something underneath it for
   the parts that don't take the whole tile", for "a fountain, or a stream
   or river". Shown his own pond three ways, he chose the rule for areas:
-  "Yes, build it". A ground is drawn as five pieces, set as Ground pieces
-  in the Pixel editor: the wall's four, named by which of its sides have
+  "Yes, build it". A ground is drawn as five pieces, a sprite of a ground's
+  pieces in the Pixel editor: the wall's four, named by which of its sides have
   more of the same ground, and Middle, with more of it all round. Each
   quarter of a cell comes from the one of the five that fits the neighbour
   above or below it, the one beside it and the one at its corner. Where a
@@ -795,8 +795,94 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   zone's origin and painted as one picture. Tiles picked at random are the
   alternatives above: each has a number, how often it is picked, and
   Shuffle gives every map a new arrangement, which painting never does.
-  Changing between the three keeps the tiles. Pinning one cell's tile by
-  hand is not built. See [increment 70](increments/0070-a-sprites-tiles.md).
+  Changing between the three kept the tiles, until its author took that
+  back on 2026-12-13, below. Pinning one cell's tile by hand is not built.
+  See [increment 70](increments/0070-a-sprites-tiles.md).
+- **Agreed (2026-12-13):** **a sprite's arrangement is chosen when it is
+  made.** Its author wrote: "when I am bouncing between One tile, a pattern
+  etc - it gets messy because artifacts from stick from the other. I wonder
+  if we select up front when we create a sprite and don't let it change?"
+  Shown three ways weighed, he chose that it is fixed when the sprite is
+  made and that a sprite of one tile can grow once. New in the Project
+  window asks which of the five a sprite is: one tile, a pattern, picked at
+  random, a wall's pieces or a ground's. The Pixel editor's row of choices
+  is gone; the first line of its strip says what the sprite is, and on a
+  sprite of one tile Make it… makes it one of the other four, its tile the
+  first of them, with undo. After that nothing changes it but a pattern's
+  size, which is not a new arrangement. (Rejected: changing it freely, as
+  before; fixing it outright, so that a tile that should later be a pattern
+  needs a new sprite.) Chosen while building, for him to check: a wall's
+  pieces that a ground shows can still be made a ground's, and a sprite of
+  one tile that carries others from before is offered Take the others
+  away. See
+  [increment 89](increments/0089-a-sprites-arrangement-chosen-when-made.md).
+- **Agreed (2026-12-13):** **a character's facings.** Its author asked for
+  "a title sprite pattern similar to ground pieces - but for npc
+  directions, there will be four cardinal directions. We would describe the
+  direction they are FACING". A sprite set to Facings in the Pixel editor
+  holds four tiles, Facing south, west, north and east, and the player and
+  an NPC shown by it show the one for the way they last stepped, in a game,
+  in a Preview and on the Map. South is down the screen, towards whoever
+  plays, and is the way a character starts; a facing not drawn yet shows
+  Facing south. A sprite of one tile keeps it as Facing south and is given
+  the other three, empty. Facings are refused to a definition. That the
+  player turns as well as NPCs, the four names, what a diagonal step shows
+  and the rest were chosen while building, for its author to check. This
+  holds the four standing tiles in one sprite; the sprite for each facing
+  and action agreed on 2026-10-25, under
+  [objects and definitions](#objects-and-definitions), with walking and a
+  game's own number of facings, is not built. See
+  [increment 85](increments/0085-a-characters-facings.md). Having tried it
+  that day, its author chose the figure, below, to take this arrangement's
+  place before it was merged, and
+  [increment 86](increments/0086-a-characters-figure.md) took it out: a
+  sprite is no longer set to Facings. That a character faces one of the
+  four, the way it last stepped, stays.
+- **Agreed (2026-12-13):** **a figure ties a character's sprites together.**
+  Having tried the facings above, its author said he would want to animate
+  them, and wondered "if I should have split these into separate sprites,
+  which I can animate and then tie them together through a different
+  construct". He asked for "wireframes of how we can stitch them together",
+  adding "Perhaps, the stiching UI helps us easily access them", and chose
+  from them. Each facing is a sprite of its own, as agreed on 2026-10-25 under
+  [objects and definitions](#objects-and-definitions); a sprite stays one
+  picture, or its frames, and knows nothing of facing or action. What ties
+  them is called a **figure**. As drawn for him, it has a slot for each
+  action, Stand and Walk, and each facing, and a slot holds a sprite; the
+  player and an NPC are shown by a figure, and several can share one; one
+  shown by a single sprite never turns, as before. A figure is a thing in the
+  Project window, as a sprite is, and opens in a tab of its own: a board of
+  the slots, each showing its sprite, with the slot in hand set in the
+  inspector, and a stage where the arrow keys walk the figure as a game will
+  show it. A sprite opens from its slot, and while it is drawn the Pixel
+  editor shows its figure under the canvas, where every other slot is a click
+  away and an empty one offers a new sprite. An empty west or east slot shows
+  its opposite, flipped left to right, by itself, and says so, and a sprite of
+  its own in that slot takes the flipped one's place: asked whether a slot
+  should be able to show another facing flipped, he said "both modes perhaps -
+  one that allows inferred flip, and the other that lets you override?", and
+  then settled it so. The Facings arrangement goes before it is merged, and
+  the figure takes its place; the turning in a game, in a Preview and on the
+  Map stays, and so do Copy, Paste and the two flips of the tile in hand.
+  (Rejected: a sprite for each action holding its four facings, as increment
+  85 held them; the figure set in the Pixel editor's strip; the figure set in
+  the Project window's inspector.) **Tentative,** drawn for him and not yet
+  answered: where no flip serves, an empty Walk slot shows what Stand shows
+  for the same facing, and an empty Stand slot shows Stand, Facing south, so a
+  figure with that one sprite already works; Stand and Walk are the only
+  actions for now; a sprite made new in a slot is empty and named for its
+  slot; a sprite is taken out of a slot as it is elsewhere, by the first row
+  of the list it was chosen from; and the words slot, Stand and Walk. What
+  increment 85 left for him to check still is: that the player turns as well
+  as NPCs, the four names and what a diagonal step shows. Frames and their
+  timing, under [animation](#animation), have not been drawn for a figure.
+  Built as drawn, the tentative parts with it: the figure, its tab, the
+  Figures place in the Project window and what shows the player and an NPC
+  in [increment 86](increments/0086-a-characters-figure.md), and the figure
+  under the Pixel editor's canvas in
+  [increment 87](increments/0087-a-sprites-figure-under-its-canvas.md).
+  Each lists what was chosen while building, for its author to check. A
+  slot's sprite shows its first tile; frames are not built.
 
 ### Animation
 
@@ -811,6 +897,49 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   or each from its own point is chosen per sprite: water in step, so
   neighbouring cells join up; torches offset, so they don't flicker in unison.
   The offset comes from the cell, so the editor and the game always agree.
+- **Agreed (2026-12-13):** **each tile has frames of its own.** Its author
+  asked for "a 2x2 pattern of grass, plus it needs to be animated
+  individually". Asked whether a sprite's tiles move together, frame for
+  frame, or each has frames of its own, he chose "Each its own". The Pixel
+  editor's strip has a second row, for the frames of the tile in hand:
+  + Frame adds a copy of the frame in hand, a card takes its frame in hand
+  and holds how long it shows, + Frame in every tile gives each tile a
+  frame at once, Play turns the frames on the canvas, and Frame before
+  shows the frame before the one in hand faintly. The cells of a map keep
+  time Together or Each on its own; of the second he wrote "'each on it's
+  own' sounds good". A game turns the frames by its clock, each for the
+  length its author gave it, whatever else happens: "By the clock". So do
+  the Play tab, a Map's Preview and the Figure editor's stage; a map being
+  edited shows each tile's first frame. When a tile's last frame has shown
+  its first shows again: the sequences above came after, in the entry
+  below. (Not built: a gust that crosses the map, drawn for him as a
+  third way for cells to keep time, which "was just an illustration".)
+  Chosen while building, for him to check: a frame's length is set in
+  steps, from a twentieth of a second to ten seconds; a character's frames
+  turn from the first when it begins to show a sprite; a press on the
+  canvas stops Play and paints nothing; and a strip higher than the room
+  it may take scrolls, so that the canvas keeps room in a small window. See
+  [increment 90](increments/0090-each-tiles-own-frames.md).
+- **Agreed (2026-12-13):** **sequences are in the first build of frames.**
+  Asked whether the runs and their chances wait, he chose "First build". A
+  tile starts with one sequence, which shows again when it ends. + Sequence
+  in the frames row gives the tile in hand another, and under the cards a
+  number for each says how often it comes next when the one in hand ends,
+  as tiles picked at random have. A game follows the numbers by its clock,
+  the same each time it is played, and so do the Play tab, a Map's Preview
+  and the Figure editor's stage. Asked on 2026-12-14 whether
+  a letter for each sequence is enough for now or sequences need names, he
+  chose "Letters for now". Chosen while building, for him to check: the
+  letters go from A to H, in the order the sequences were made; a
+  number goes from none to 9, and something always comes next; a new
+  sequence is one frame, a copy of the frame in hand, and comes next after
+  the one that was in hand, which comes next after it; Remove takes a
+  sequence away with its last frame; a character starts at the first frame
+  of the first sequence when it begins to show a sprite; and a tile has at
+  most eight sequences. (Not built: a name for a sequence, a sequence that
+  plays once and stops or that a game asks for, and a picture of which
+  leads to which.) See
+  [increment 91](increments/0091-a-tiles-sequences.md).
 - **Candidate:** palette cycling: a ramp turning its shades over time, so
   everything painted with it shimmers without extra frames.
 
@@ -889,6 +1018,17 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   their own, edited in a **Template editor** tab; the Pixel editor chooses a
   sprite's template, and New ▾ makes a sprite already drawn to one
   ([increment 16](increments/0016-templates.md)).
+- **Agreed (2026-12-13):** **the tile in hand is copied, pasted and
+  flipped.** Its author asked: "I will want to be able to easily select one
+  of those images, copy it and paste it, then flip it horiz or vertical".
+  Copy puts the tile in hand on the clipboard; Paste paints what was copied
+  over the tile in hand, in this sprite or another; Flip horizontal turns
+  it over left to right and Flip vertical top to bottom. Each of Paste and
+  a flip is one step of undo, and leaves out, and counts, the pixels the
+  sprite's template does not allow. A tile of another size is refused. The
+  buttons, under the tools in the left panel, and the keys, Cmd+C, Cmd+V, H
+  and V, were chosen while building, for its author to check. See
+  [increment 85](increments/0085-a-characters-facings.md).
 - **Candidate:** a folder names the template its new sprites are drawn to,
   once folders can carry settings; and families of pieces, such as a wall
   family made into a folder of its pieces, each with a template made from
@@ -1368,8 +1508,13 @@ What the engine provides to games, as far as decided:
   engine's `play` package; see [increment 2](increments/0002-walk-the-map.md)).
   A step is taken the moment its key goes down and only drawn sliding, as
   Ultima V Redux does; a held key steps every 10 ticks, the slide taking 8
-  ([increment 14](increments/0014-launch.md)). *Open:* whether a game chooses
-  these timings or the engine fixes them.
+  ([increment 14](increments/0014-launch.md)).
+- **Agreed (2026-12-13):** each game sets its **walking pace**, how fast its
+  player and its NPCs walk, in its Settings; the engine does not fix one
+  pace for every game. As built it is a whole number of cells a second from
+  1 to 6, and a game that sets none walks at six, the timings above. The
+  slide keeps four fifths of the step. See
+  [increment 88](increments/0088-a-games-walking-pace.md).
 - **Agreed (2026-11-28):** a key pressed while a step is under way cuts it
   short and takes its own step at once, the same key or another, as Ultima V
   Redux does, so quick taps are all taken and tapping can outrun holding. The

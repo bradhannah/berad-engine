@@ -138,6 +138,22 @@ func TestOtherEditsMeetUndoContract(t *testing.T) {
 		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
 			Tiles: []ids.ULID{id(1), id(2), id(3)}, Arrange: art.ArrangePieces, Pieces: []int{10, 6},
 		})},
+		// A tile's frames and how cells keep time (increment 90): the
+		// first of two tiles picked at random gets two more frames, then
+		// loses one, and the sprite goes back to not moving.
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1, 1}, Apart: true,
+			Moves: []art.Motion{
+				{Ticks: 15, Next: []art.Frame{{Tile: id(5), Ticks: 9}, {Tile: id(6), Ticks: 30}}}, {},
+			},
+		})},
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1, 1},
+			Moves: []art.Motion{{Ticks: 15, Next: []art.Frame{{Tile: id(6), Ticks: 30}}}, {}},
+		})},
+		{artplugin.Arrange{}, encode(t, artplugin.ArrangeArgs{
+			Tiles: []ids.ULID{id(1), id(2)}, Arrange: art.ArrangeRandom, Weights: []int{1, 1},
+		})},
 	})
 	pieces := art.OneTile(id(1), id(8))
 	pieces.Arrange, pieces.More, pieces.Pieces = art.ArrangePieces, []ids.ULID{id(2)}, []int{5}

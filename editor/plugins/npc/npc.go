@@ -78,11 +78,16 @@ func (d *Document) Clone() model.Document {
 	return &Document{NPC: d.NPC.Clone()}
 }
 
-// LivesHere labels an NPC's reference to the zone it lives in.
-const LivesHere = "lives here"
+// LivesHere labels an NPC's reference to the zone it lives in, and ShowsIt
+// its reference to the figure or the sprite that shows it.
+const (
+	LivesHere = "lives here"
+	ShowsIt   = "shows this NPC"
+)
 
-// References lists the NPC's zone, behaviour workflow and sprite, so
-// deleting one shows which NPCs use it, and the templates applied to it.
+// References lists the NPC's zone, its behaviour workflow and the figure
+// or sprite that shows it, so deleting one shows which NPCs use it, and the
+// templates applied to it.
 func (d *Document) References() []model.Reference {
 	references := stateplugin.TemplateReferences(d.NPC.Owned)
 	if !d.NPC.Zone.IsZero() {
@@ -92,7 +97,7 @@ func (d *Document) References() []model.Reference {
 		references = append(references, model.Reference{Document: d.NPC.Behaviour, Item: "", Label: "behaviour"})
 	}
 	if !d.NPC.Sprite.IsZero() {
-		references = append(references, model.Reference{Document: d.NPC.Sprite, Item: "", Label: "sprite"})
+		references = append(references, model.Reference{Document: d.NPC.Sprite, Item: "", Label: ShowsIt})
 	}
 
 	return references

@@ -709,7 +709,7 @@ func TestBrowserMakesASpriteInAFolder(t *testing.T) {
 		click("menu:new-folder-sprite"), wait(30), typed("Lights"), keys("Enter"),
 		must("row:Lights", 300), wait(5),
 		rightClick("row:Lights"), must("menu:new-sprite", 60),
-		click("menu:new-sprite"), must("row:Sprite 1", 300), wait(30), shoot(shot),
+		click("menu:new-sprite"), click("menu:new-sprite:one"), must("row:Sprite 1", 300), wait(30), shoot(shot),
 		quitWhenAlone(),
 	)
 	runEditor(t, binary, project, scripts{"browser": {browserScript}})
@@ -744,7 +744,7 @@ func TestPixelEditorPaintsAndUndoes(t *testing.T) {
 	glassShot := shotPath(t, "pixel-editor-glass.png")
 	browserScript := script(
 		expect("row:Sample zone", 600), wait(5),
-		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"), click("menu:new-sprite:one"),
 		must("row:Sprite 1", 300), wait(30), click("ui:open"), quitWhenAlone(),
 	)
 	spriteScript := script(
@@ -805,7 +805,7 @@ func TestSpriteShowsOnTheMap(t *testing.T) {
 	paletteShot := shotPath(t, "palette-editor.png")
 	browserScript := script(
 		openZone(), wait(30),
-		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"), click("menu:new-sprite:one"),
 		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(30),
 		showWith("Small pickup", "Sprite 1"), quitWhenAlone(),
 	)

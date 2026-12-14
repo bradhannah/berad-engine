@@ -29,7 +29,7 @@ const (
 func typeLabel(format string) string {
 	return map[string]string{
 		zone.FormatName: "zone", flow.FormatName: "workflow", npc.FormatName: npcLabel,
-		art.SpriteFormatName: "sprite", art.PaletteFormatName: "palette",
+		art.SpriteFormatName: "sprite", art.FigureFormatName: "figure", art.PaletteFormatName: "palette",
 		artplugin.TemplateFormatName: "template", tiles.FormatName: "definition",
 	}[format]
 }
@@ -38,7 +38,8 @@ func typeLabel(format string) string {
 func typeIcon(format string) ui.Icon {
 	return map[string]ui.Icon{
 		zone.FormatName: ui.IconZone, flow.FormatName: ui.IconWorkflow, npc.FormatName: ui.IconNPC,
-		art.SpriteFormatName: ui.IconSprite, art.PaletteFormatName: ui.IconPalette,
+		art.SpriteFormatName: ui.IconSprite, art.FigureFormatName: ui.IconFigure,
+		art.PaletteFormatName:        ui.IconPalette,
 		artplugin.TemplateFormatName: ui.IconTemplate, tiles.FormatName: ui.IconGround,
 	}[format]
 }
@@ -112,6 +113,7 @@ func (s *State) openContextMenu(docs frame.Docs) {
 		return
 	}
 	s.contextMenu.Items, s.contextMenu.Width = items, ui.MenuWidth(items, s.theme)
+	s.askSpriteKind(&s.contextMenu)
 	s.contextMenu.OpenAt(click.at, frame.AboveStatus(s.size))
 	s.contextAt = click.at
 }

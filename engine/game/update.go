@@ -33,6 +33,7 @@ const (
 //
 //   - The zone's floors are the project's, so a floor painted is walked as
 //     painted, and the zone's sounds are the project's.
+//   - The screen's size and the walking pace are the project's.
 //   - A placement added starts running, and one removed stops.
 //   - An NPC whose behaviour changed, or that was given another, starts
 //     again, saying RestartedByEdit; one whose behaviour is gone follows
@@ -47,6 +48,8 @@ const (
 // of the zone's. Its player start is not used: the game has started.
 func (g *Game) Update(project Project) {
 	g.settings.Columns, g.settings.Rows = project.Settings.Columns, project.Settings.Rows
+	g.settings.Pace = project.Settings.Pace
+	g.run.Walk(g.settings.WalkingPace())
 	g.names, g.signals = project.Names, project.Signals
 	g.declare(project.Values)
 	changed := g.changedWorkflows(project.Workflows)
@@ -254,6 +257,7 @@ func (g *Game) Enter(project Project) error {
 	}
 	g.settings, g.zone, g.levels, g.sounds = project.Settings, start.Zone, levels, project.Zone.Sounds()
 	g.run.Place(start.Floor, cell)
+	g.run.Walk(g.settings.WalkingPace())
 	g.names, g.signals, g.workflows = project.Names, project.Signals, project.Workflows
 	g.declare(project.Values)
 	g.npcs, g.flows, g.behaviours = nil, map[ids.ULID]*flow.Workflow{}, map[ids.ULID]ids.ULID{}
