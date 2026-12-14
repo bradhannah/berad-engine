@@ -274,7 +274,7 @@ func TestSpriteOpensAsATab(t *testing.T) {
 	shot := shotPath(t, "tabs-sprite.png")
 	browserScript := script(
 		must("row:Sample zone", 600), wait(5),
-		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"), click("menu:new-sprite:one"),
 		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(360), step{Repeat: 2, Screenshot: shot},
 		keys("Cmd+W"), must("ui:quit", 300), wait(5), click("ui:quit"), wait(60),
 	)

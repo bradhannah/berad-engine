@@ -22,11 +22,7 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	s.layout(docs)
 	kind, value, _ := strings.Cut(name, ":")
 	if kind == "menu" {
-		if s.sits.menu.IsOpen() {
-			return s.sits.menu.Locate(value)
-		}
-
-		return s.templateMenu.Locate(value)
+		return s.locateMenu(value)
 	}
 	switch kind {
 	case "ui":
@@ -51,6 +47,18 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	}
 
 	return s.locatePanel(kind, value)
+}
+
+// locateMenu finds an item of whichever menu is open: the figures', Make
+// it…'s or the templates'.
+func (s *State) locateMenu(item string) (image.Point, bool) {
+	for _, menu := range []*ui.Menu{&s.sits.menu, &s.strip.menu} {
+		if menu.IsOpen() {
+			return menu.Locate(item)
+		}
+	}
+
+	return s.templateMenu.Locate(item)
 }
 
 // locatePanel finds a swatch, a ramp's name or a palette's heading in the

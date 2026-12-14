@@ -101,7 +101,7 @@ func smallPixelEditor(t *testing.T, binary string, shots map[string]string) {
 	project := filepath.Join(t.TempDir(), "project")
 	browserScript := script(
 		expect("row:Sample zone", 600), wait(5),
-		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"), click("menu:new-sprite:one"),
 		must("row:Sprite 1", 300), wait(30), click("ui:open"), quitWhenAlone(),
 	)
 	spriteScript := script(

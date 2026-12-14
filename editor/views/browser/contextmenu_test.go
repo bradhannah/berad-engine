@@ -219,6 +219,10 @@ func TestRightClickBelowOffersWhatThePlaceHolds(t *testing.T) {
 	f.click("place:Lights", false)
 	f.rightClickBelow()
 	f.click("menu:new-sprite", false)
+	if made := f.requests.Of(project.CreateEdit); len(made) != 0 {
+		t.Fatalf("New sprite first asks how its tiles are arranged: %+v", made)
+	}
+	f.click("menu:new-sprite:one", false)
 	if made := f.requests.Of(project.CreateEdit); len(made) != 1 {
 		t.Fatalf("a sprite is made from a folder's menu: %+v", made)
 	}

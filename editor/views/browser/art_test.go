@@ -168,8 +168,83 @@ func (f *fixture) matchLabels() []string {
 	return labels
 }
 
-// TestNewSpriteMakesItsTile makes a sprite in the selected folder: first its
-// tile at the project's tile size, then the sprite naming it, in one
+// TestNewAsksHowASpriteIsArranged: Sprite in New ▾ opens the five beside
+// it, and each makes a sprite arranged that way with the tiles it starts
+// with (increment 89): one tile for a pattern and for tiles picked at
+// random, a wall's four and a ground's five, each empty, in one gesture
+// with the sprite. A refused sprite takes all its tiles away again.
+func TestNewAsksHowASpriteIsArranged(t *testing.T) {
+	t.Parallel()
+	for item, want := range map[string]struct {
+		arrange art.Arrangement
+		tiles   int
+		status  string
+	}{
+		"pattern": {art.ArrangePattern, 1, "Created “Sprite 1”, a pattern, of one tile to start with, 24 × 24 pixels"},
+		"random": {art.ArrangeRandom, 1,
+			"Created “Sprite 1”, picked at random, with one tile to start with, 24 × 24 pixels"},
+		"pieces": {art.ArrangePieces, 4, "Created “Sprite 1”, a wall's pieces, with four tiles to draw, 24 × 24 pixels"},
+		"ground-pieces": {art.ArrangeGroundPieces, 5,
+			"Created “Sprite 1”, a ground's pieces, with five tiles to draw, 24 × 24 pixels"},
+	} {
+		f := newFixture(t)
+		withArt(f)
+		f.click("ui:new", false)
+		f.click("menu:new-sprite", false)
+		if made := f.requests.Of(project.CreateEdit); len(made) != 0 {
+			t.Fatalf("Sprite opens the five and makes nothing yet: %+v", made)
+		}
+		for _, other := range []string{"one", "pattern", "random", "pieces", "ground-pieces"} {
+			if _, listed := f.state.Locate("menu:new-sprite:"+other, f.ctx.Docs); !listed {
+				t.Fatalf("Sprite lists %q", other)
+			}
+		}
+		f.click("menu:new-sprite:"+item, false)
+		made := make([]ids.ULID, 0, want.tiles)
+		for index := range want.tiles {
+			creates := f.requests.Of(project.CreateEdit)
+			var args project.DocumentArgs
+			if len(creates) != index+1 || creates[index].Decode(&args) != nil || args.Format != art.TileFormatName {
+				t.Fatalf("%s: tile %d of %d is made before the sprite: %d creates", item, index+1, want.tiles, len(creates))
+			}
+			made = append(made, frametest.ID(byte(70+index)))
+			creates[index].Succeed(made[index])
+		}
+		creates := f.requests.Of(project.CreateEdit)
+		var args project.DocumentArgs
+		if len(creates) != want.tiles+1 || creates[want.tiles].Decode(&args) != nil {
+			t.Fatalf("%s: the sprite follows its %d tiles: %d creates", item, want.tiles, len(creates))
+		}
+		sprite, err := art.DecodeSprite(args.Data)
+		if err != nil || sprite.Arrange != want.arrange || !slices.Equal(sprite.Tiles(), made) ||
+			creates[want.tiles].Command.Gesture != creates[0].Command.Gesture || creates[0].Command.Gesture == "" {
+			t.Fatalf("%s: a sprite arranged %q of its tiles, in their gesture: %+v, %v", item, want.arrange, sprite, err)
+		}
+		newSprite := frametest.ID(90)
+		putArtIndex(f.ctx.Docs.(*frametest.Docs), project.Entry{ID: newSprite, Name: "Sprite 1", Format: art.SpriteFormatName})
+		creates[want.tiles].Succeed(newSprite)
+		if f.status() != want.status {
+			t.Fatalf("%s: status %q", item, f.status())
+		}
+
+		refused := newFixture(t)
+		withArt(refused)
+		refused.click("ui:new", false)
+		refused.click("menu:new-sprite", false)
+		refused.click("menu:new-sprite:"+item, false)
+		for index := range want.tiles {
+			refused.requests.Of(project.CreateEdit)[index].Succeed(frametest.ID(byte(70 + index)))
+		}
+		refused.requests.Of(project.CreateEdit)[want.tiles].Done(protocol.Result{OK: false, Reason: "no"}, client.ErrRejected)
+		if deletes := refused.requests.Of(project.DeleteEdit); len(deletes) != want.tiles {
+			t.Fatalf("%s: a refused sprite deletes its %d tiles: %d", item, want.tiles, len(deletes))
+		}
+	}
+}
+
+// TestNewSpriteMakesItsTile makes a sprite in the selected folder: the
+// Sprites' [+] asks how its tiles are arranged, and One tile makes first
+// its tile at the project's tile size, then the sprite naming it, in one
 // gesture. A refused sprite takes its tile away again.
 func TestNewSpriteMakesItsTile(t *testing.T) {
 	t.Parallel()
@@ -177,6 +252,10 @@ func TestNewSpriteMakesItsTile(t *testing.T) {
 	withArt(f)
 	f.click("row:Lights", false)
 	f.click("ui:new-sprite", false)
+	if made := f.requests.Of(project.CreateEdit); len(made) != 0 {
+		t.Fatalf("the [+] first asks how the sprite's tiles are arranged: %+v", made)
+	}
+	f.click("menu:new-sprite:one", false)
 	creates := f.requests.Of(project.CreateEdit)
 	var tileArgs project.DocumentArgs
 	if len(creates) != 1 || creates[0].Decode(&tileArgs) != nil {
@@ -219,6 +298,7 @@ func TestNewSpriteMakesItsTile(t *testing.T) {
 	}
 
 	f.click("ui:new-sprite", false)
+	f.click("menu:new-sprite:one", false)
 	creates = f.requests.Of(project.CreateEdit)
 	creates[2].Succeed(frametest.ID(72))
 	creates = f.requests.Of(project.CreateEdit)

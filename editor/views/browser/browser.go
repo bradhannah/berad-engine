@@ -708,7 +708,7 @@ func (s *State) updateList(input *ui.Input, ctx *frame.Context) {
 		s.closed[key] = !s.closed[key]
 	}
 	if result.Added != "" {
-		s.create(ctx, sectionNew(result.Added))
+		s.added(ctx, input.Cursor, result.Added)
 	}
 	if result.Dropped != "" {
 		s.drop(ctx, result.Dragged, result.Dropped)
@@ -856,6 +856,7 @@ func (s *State) saveBar(input *ui.Input, ctx *frame.Context) bool {
 // a zone, or a floor of one, selected.
 func (s *State) openMenu(docs frame.Docs) {
 	s.menu.Items = s.newItems(docs)
+	s.askSpriteKind(&s.menu)
 	_, hasZone := s.selectedZone(docs)
 	for index := range s.menu.Items {
 		if s.menu.Items[index].ID == newFloor {
@@ -877,6 +878,11 @@ func (s *State) create(ctx *frame.Context, item string) {
 
 		return
 	}
+	if kind, isSprite := strings.CutPrefix(item, newSpritePrefix); isSprite {
+		s.createSpriteKind(ctx, kind)
+
+		return
+	}
 	switch item {
 	case newZone:
 		s.createZone(ctx)
@@ -890,8 +896,6 @@ func (s *State) create(ctx *frame.Context, item string) {
 		s.createNPC(ctx)
 	case newSound:
 		s.addSound(ctx)
-	case newSprite:
-		s.createSprite(ctx)
 	case newFigure:
 		s.createFigure(ctx)
 	case newPalette:

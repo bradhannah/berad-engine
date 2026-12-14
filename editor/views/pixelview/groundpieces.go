@@ -152,8 +152,9 @@ func (s *State) drawPatch(screen *ebiten.Image, sprite art.Sprite) {
 
 // asGroundPieces plans a sprite becoming a ground's pieces, or says why it
 // cannot: from one tile, which becomes Alone, with the other four made
-// empty beside it; or from a wall's pieces, keeping its four and adding
-// Middle. A piece drawn by hand has no place among a ground's five.
+// empty beside it; or from a wall's pieces that a ground shows, keeping
+// its four and adding Middle. A piece drawn by hand has no place among a
+// ground's five.
 func (s *State) asGroundPieces(docs frame.Docs, sprite art.Sprite, next plan) (plan, string) {
 	name := s.spriteName(docs)
 	next.says = "Made " + name + " a ground's pieces: its tile is Alone, with the other four of the five to draw"
@@ -185,23 +186,24 @@ func (s *State) asGroundPieces(docs frame.Docs, sprite art.Sprite, next plan) (p
 	return next, ""
 }
 
-// withoutMiddle plans a ground's pieces becoming a wall's: its four are
-// kept and Middle, which a wall has no use for, is taken away. Undo brings
-// it back.
-func withoutMiddle(sprite art.Sprite, next plan, name string) plan {
-	next.pieces = slices.Clone(sprite.Pieces)
-	next.says = "Made " + name + " a wall's pieces, keeping its four"
-	place := slices.Index(next.pieces, int(art.PieceMiddle))
-	if place < 0 || place+1 >= len(next.tiles) {
-		return next
+// groundFromWall makes a wall's pieces that a ground shows a ground's
+// pieces, keeping the four and adding Middle. It is the one change of
+// arrangement beside Make it… (increment 89): a project made before
+// grounds had pieces may hold such a sprite, which could not get its Middle
+// otherwise, and nothing is lost by it.
+func (s *State) groundFromWall(ctx *frame.Context, sprite art.Sprite) {
+	if sprite.Arrange != art.ArrangePieces || s.edgeNote(ctx.Docs) == "" {
+		return
 	}
-	tile := place + 1
-	next.gone, next.inHand = []ids.ULID{next.tiles[tile]}, 0
-	next.tiles = slices.Delete(next.tiles, tile, tile+1)
-	next.pieces = slices.Delete(next.pieces, place, place+1)
-	next.says += ": Middle was taken away, and undo brings it back"
+	next := planFrom(sprite)
+	next.arrange = art.ArrangeGroundPieces
+	next, refusal := s.asGroundPieces(ctx.Docs, sprite, next)
+	if refusal != "" {
+		ctx.Frame.Refuse(refusal)
 
-	return next
+		return
+	}
+	s.rearrange(ctx, next)
 }
 
 // note is the quiet line under the canvas: what the template in use says,
@@ -215,10 +217,10 @@ func (s *State) note(docs frame.Docs) string {
 }
 
 // edgeNote says, of a wall's pieces that a ground shows, how a map reads
-// them and what Ground pieces would add, or "" of any other sprite. A
+// them and what a ground's pieces would add, or "" of any other sprite. A
 // project made before grounds had pieces may hold one: a map gives the
 // ground its edge from the four, and nothing is changed until its author
-// chooses Ground pieces.
+// makes it a ground's pieces, by the button the strip has for it.
 func (s *State) edgeNote(docs frame.Docs) string {
 	sprite, pieced := s.pieces(docs)
 	if !pieced || sprite.Arrange != art.ArrangePieces {
@@ -231,7 +233,7 @@ func (s *State) edgeNote(docs frame.Docs) string {
 		name, _, _ := strings.Cut(user.named, " · ")
 
 		return "“" + name + "” is a ground: a map takes its edge from these four. " +
-			"Ground pieces shows them so, with a Middle to draw."
+			"A ground's pieces show them so, with a Middle to draw."
 	}
 
 	return ""
@@ -258,12 +260,12 @@ func (s *State) misfit(docs frame.Docs, chosen art.Arrangement) string {
 		said := "“" + name + "” is " + articled(user.kind) + " and shows this sprite: "
 		switch {
 		case kind == tiles.KindGround:
-			return said + "Ground pieces are for grounds."
+			return said + "a ground's pieces are for grounds."
 		case user.kind == tiles.KindGround:
-			return said + "Wall pieces are for walls. Ground pieces give a ground its edge."
+			return said + "a wall's pieces are for walls. A ground's pieces give a ground its edge."
 		}
 
-		return said + "Wall pieces are for walls."
+		return said + "a wall's pieces are for walls."
 	}
 
 	return ""

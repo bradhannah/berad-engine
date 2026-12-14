@@ -113,6 +113,7 @@ func (s *State) openContextMenu(docs frame.Docs) {
 		return
 	}
 	s.contextMenu.Items, s.contextMenu.Width = items, ui.MenuWidth(items, s.theme)
+	s.askSpriteKind(&s.contextMenu)
 	s.contextMenu.OpenAt(click.at, frame.AboveStatus(s.size))
 	s.contextAt = click.at
 }

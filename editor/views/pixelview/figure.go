@@ -293,18 +293,13 @@ func (s *State) layoutFigure(lines *flow, beside bool, right int) int {
 }
 
 // figureBeside reports whether the figure's board fits at the right of the
-// strip's first line, beside the buttons that say how a cell chooses among
-// the tiles.
+// strip's first line, beside what says what the sprite is.
 func (s *State) figureBeside(room int) bool {
 	if s.sits.shown.IsZero() {
 		return false
 	}
-	modes := 0
-	for _, button := range s.strip.modes {
-		modes += max(modeWidth, s.theme.TextWidth(button.Label)+modePad)
-	}
 
-	return room-s.sits.size().X-ui.Inset >= modes
+	return room-s.sits.size().X-ui.Inset >= s.topWidth(s.strip.shown)
 }
 
 // updateFigure handles the board: Show the figure, the list of figures,

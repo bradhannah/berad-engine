@@ -26,6 +26,14 @@ func (s *State) Problem(docs frame.Docs) string {
 // Note is what the readout's second line says when nothing is wrong.
 func (s *State) Note(docs frame.Docs) string { return s.note(docs) }
 
+// Carried is what the strip says of the tiles a sprite of one tile carries
+// beside the one it shows.
+func (s *State) Carried(docs frame.Docs) string {
+	sprite, _ := s.spriteNow(docs)
+
+	return s.carried(docs, sprite)
+}
+
 // EditTemplateItem is the Template menu's Edit template… item.
 func EditTemplateItem() string { return editTemplateItem }
 

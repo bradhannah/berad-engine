@@ -220,3 +220,60 @@ func TestSpriteTilesMustFitHowTheyAreArranged(t *testing.T) {
 		t.Fatalf("a sprite saved before reads as one tile: %+v %v", old, err)
 	}
 }
+
+// TestASpriteStartsArrangedAWay makes a sprite of each arrangement as the
+// editor does (increment 89): one tile; a pattern of one tile; one tile
+// picked every time; a wall's four pieces and a ground's five, the first
+// tile Alone. Each is a sprite that can be saved, and each refuses any
+// other number of tiles.
+func TestASpriteStartsArrangedAWay(t *testing.T) {
+	t.Parallel()
+	five := make([]ids.ULID, 0, 5)
+	for index := range 5 {
+		five = append(five, id(40+index))
+	}
+	template := id(50)
+	for arrange, count := range map[art.Arrangement]int{
+		art.ArrangeOne: 1, art.ArrangePattern: 1, art.ArrangeRandom: 1, art.ArrangePieces: 4,
+		art.ArrangeGroundPieces: 5,
+	} {
+		if art.StartTiles(arrange) != count {
+			t.Fatalf("a sprite arranged %q starts with %d tiles, not %d", arrange, art.StartTiles(arrange), count)
+		}
+		sprite, err := art.Start(arrange, five[:count], template)
+		if err != nil || sprite.Arrange != arrange || sprite.Tile != five[0] || len(sprite.More) != count-1 ||
+			sprite.Template != template {
+			t.Fatalf("started %q: %+v, %v", arrange, sprite, err)
+		}
+		data, err := sprite.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read, err := art.DecodeSprite(data); err != nil || !read.Equal(sprite) {
+			t.Fatalf("a sprite started %q is saved and read back: %+v, %v", arrange, read, err)
+		}
+		if _, err := art.Start(arrange, five[:count%5+1], template); !errors.Is(err, art.ErrData) {
+			t.Fatalf("a sprite arranged %q with another number of tiles: %v", arrange, err)
+		}
+	}
+	pattern, _ := art.Start(art.ArrangePattern, five[:1], ids.ULID{})
+	random, _ := art.Start(art.ArrangeRandom, five[:1], ids.ULID{})
+	if pattern.Across != 1 || pattern.Down() != 1 || len(random.Weights) != 1 || random.Weights[0] != 1 {
+		t.Fatalf("a pattern starts as one tile, and one tile picked at random is picked once: %+v, %+v", pattern, random)
+	}
+	wall, _ := art.Start(art.ArrangePieces, five[:4], ids.ULID{})
+	ground, _ := art.Start(art.ArrangeGroundPieces, five, ids.ULID{})
+	for index, piece := range art.TheFour() {
+		if tile, drawn := wall.PieceTile(piece); !drawn || tile != five[index] {
+			t.Fatalf("a wall's piece %d has the tile at its place: %v, %v", piece, tile, drawn)
+		}
+	}
+	for index, piece := range art.TheFive() {
+		if tile, drawn := ground.PieceTile(piece); !drawn || tile != five[index] {
+			t.Fatalf("a ground's piece %d has the tile at its place: %v, %v", piece, tile, drawn)
+		}
+	}
+	if _, err := art.Start("sideways", five[:1], ids.ULID{}); !errors.Is(err, art.ErrData) {
+		t.Fatalf("an arrangement there is none of: %v", err)
+	}
+}

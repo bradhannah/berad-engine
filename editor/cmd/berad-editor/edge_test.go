@@ -48,7 +48,7 @@ func TestAGroundsEdgeInAWindow(t *testing.T) {
 	// forward over one another.
 	browserScript := script(
 		expect("row:Sample zone", 600), wait(5),
-		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"),
+		rightClick("section:sprites"), must("menu:new-sprite", 60), click("menu:new-sprite"), click("menu:new-sprite:one"),
 		must("row:Sprite 1", 300), wait(30), click("ui:open"), wait(30),
 		showWith("Water", "Sprite 1"), must("state:definition-pieces=Sprite: Sprite 1", 600),
 		must("state:definition-pieces=Sprite: Sprite 1 · 5 of the five drawn", 3600), wait(30), shoot(groundShot),
@@ -56,8 +56,10 @@ func TestAGroundsEdgeInAWindow(t *testing.T) {
 	)
 	spriteScript := script(
 		must("state:loaded", 600), wait(5), must("state:shows:water", 1800),
-		click("ui:tiles-pieces"), wait(60), must("state:arranged:one:1", 60),
-		click("ui:tiles-ground"), must("state:arranged:ground-pieces:5", 1200), must("state:pieces:0+0", 120),
+		click("ui:make-it"), must("menu:make-pieces", 60), click("menu:make-pieces"), wait(60),
+		must("state:arranged:one:1", 60),
+		click("ui:make-it"), must("menu:make-ground-pieces", 60), click("menu:make-ground-pieces"),
+		must("state:arranged:ground-pieces:5", 1200), must("state:pieces:0+0", 120),
 		click("swatch:Default / blue 6"), keys("R"), must("state:tool:rectangle", 60), keys("F"),
 		must("state:filled:rectangle", 60),
 		boxed("6,6", "17,17"), must("state:piece:0=drawn", 300),

@@ -29,8 +29,10 @@ func TestATileIsCopiedPastedAndFlipped(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.ctx.Clipboard = &memoryClipboard{text: ""}
-	f.click("ui:tiles-random")
+	f.makeIt(art.ArrangeRandom)
+	f.click("ui:tile-add")
 	f.settle()
+	f.click("card:1")
 	f.click("swatch:gloomy / grey 5")
 	f.drag("pixel:1,2")
 	f.settle()
@@ -39,10 +41,9 @@ func TestATileIsCopiedPastedAndFlipped(t *testing.T) {
 	if got := f.status(); got != want {
 		t.Fatalf("copying says %q", got)
 	}
-	f.click("ui:tile-add")
-	f.settle()
+	f.click("card:2")
 	if !f.has("in-hand:2") || !f.has("pixel:1,2:clear") {
-		t.Fatal("a second tile, clear, is in hand")
+		t.Fatal("the second tile, added while the first was clear, is in hand")
 	}
 	before := len(f.requests.Commands)
 	f.keys("Cmd+V")

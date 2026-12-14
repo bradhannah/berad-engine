@@ -344,7 +344,7 @@ func (s *State) updatePlaces(input *ui.Input, ctx *frame.Context) {
 		if kindOfPlace(s.place) != result.Added {
 			s.show(result.Added)
 		}
-		s.create(ctx, sectionNew(result.Added))
+		s.added(ctx, input.Cursor, result.Added)
 	}
 	if result.Context {
 		s.pick(result.ContextRow)

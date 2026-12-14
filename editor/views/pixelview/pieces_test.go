@@ -28,8 +28,7 @@ func TestTheFourPiecesAreYoursToDraw(t *testing.T) {
 	f.drag("pixel:1,1")
 	f.settle()
 	before := len(f.requests.Commands)
-	f.click("ui:tiles-pieces")
-	f.settle()
+	f.makeIt(art.ArrangePieces)
 	sent := f.requests.Commands[before:]
 	var args artplugin.ArrangeArgs
 	if len(sent) != 4 || sent[3].Command.Edit != artplugin.ArrangeEdit || sent[3].Decode(&args) != nil ||
@@ -93,28 +92,15 @@ func TestTheFourPiecesAreYoursToDraw(t *testing.T) {
 	}
 }
 
-// TestPiecesStartFromOneTile keeps the tiles when a wall's pieces become
-// one tile again, and refuses to make a sprite of several tiles a wall's
-// pieces.
+// TestPiecesStartFromOneTile makes a sprite of one tile a wall's pieces:
+// four tiles, none painted, its own the piece that joins nothing.
 func TestPiecesStartFromOneTile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-pieces")
-	f.settle()
-	if !f.has("arranged:pieces:4") || !f.has("pieces:0+0") {
-		t.Fatal("a wall's pieces start as four tiles, none painted")
-	}
-	f.click("ui:tiles-one")
-	f.settle()
-	if !f.has("arranged:one:4") {
-		t.Fatal("going back to one tile keeps the tiles")
-	}
-	before := len(f.requests.Commands)
-	f.click("ui:tiles-pieces")
-	f.settle()
-	if got := f.status(); len(f.requests.Commands) != before ||
-		got != "Refused: A wall's pieces start from one tile, the piece that joins nothing: take the others away first" {
-		t.Fatalf("a sprite of several tiles cannot become a wall's pieces: %q", got)
+	f.makeIt(art.ArrangePieces)
+	want := "Made Lantern a wall's pieces: its tile is Alone, with the other three of the four to draw"
+	if got := f.said(artplugin.ArrangeEdit); !f.has("arranged:pieces:4") || !f.has("pieces:0+0") || got != want {
+		t.Fatalf("a wall's pieces start as four tiles, none painted: %q", got)
 	}
 }
 
@@ -158,8 +144,7 @@ func TestAWallMadeBeforeIsGivenTheFour(t *testing.T) {
 func TestAPiecesShadowStays(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-pieces")
-	f.settle()
+	f.makeIt(art.ArrangePieces)
 	f.click("swatch:gloomy / grey 3")
 	if got := f.state.ShadowUnder(f.docs, image.Pt(1, 1)); got != " · outside the shadow" ||
 		f.state.ShadowUnder(f.docs, image.Pt(3, 3)) != "" {
@@ -203,8 +188,7 @@ func TestAPiecesShadowStays(t *testing.T) {
 func TestEachPieceHasItsOwnShadow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.click("ui:tiles-pieces")
-	f.settle()
+	f.makeIt(art.ArrangePieces)
 	f.click("swatch:gloomy / grey 3")
 	f.keys("G")
 	for _, piece := range []struct{ joins, past string }{{"0", "48"}, {"10", "32"}, {"5", "32"}, {"15", "16"}} {
@@ -238,8 +222,7 @@ func TestShadowPutsTheShadowAway(t *testing.T) {
 	if _, offered := f.state.Locate("ui:shadow", f.docs); offered {
 		t.Fatal("a sprite of one tile has no shadow to show")
 	}
-	f.click("ui:tiles-pieces")
-	f.settle()
+	f.makeIt(art.ArrangePieces)
 	f.click("swatch:gloomy / grey 3")
 	f.drag("pixel:1,1")
 	f.settle()

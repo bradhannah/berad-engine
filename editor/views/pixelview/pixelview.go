@@ -469,6 +469,11 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 
 		return
 	}
+	if s.strip.menu.IsOpen() {
+		s.updateMakeIt(input, ctx)
+
+		return
+	}
 	s.keys(input, ctx)
 	frame.CommonKeys(input, ctx)
 	s.updateLeft(input, ctx)
@@ -546,6 +551,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.drawTip(screen, docs, s.cursor)
 	s.templateMenu.Draw(screen, s.theme)
 	s.sits.menu.Draw(screen, s.theme)
+	s.strip.menu.Draw(screen, s.theme)
 }
 
 // layout places everything for the window's size: the left panel, the

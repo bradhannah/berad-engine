@@ -25,9 +25,12 @@ const (
 	sectionSprites  = sectionPrefix + "sprites"
 	sectionPalettes = sectionPrefix + "palettes"
 	settingsRow     = "settings"
-	// newSprite, from New ▾ or the section's [+], makes a sprite with its
-	// tile.
-	newSprite = "new-sprite"
+	// newSprite, in New ▾, a right-click menu or the section's [+], asks
+	// how a new sprite's tiles are arranged; an item that starts with
+	// newSpritePrefix answers, and makes the sprite with its tiles
+	// (increment 89).
+	newSprite       = "new-sprite"
+	newSpritePrefix = newSprite + ":"
 	// firstTile names a new sprite's tile, which need only be unique within
 	// its sprite.
 	firstTile = "Tile 1"
@@ -81,17 +84,113 @@ func everyProjectHolds(documentID ids.ULID) bool {
 	return documentID == art.DefaultPaletteID() || documentID == art.SettingsID() || documentID == art.StandInsID()
 }
 
-// createSprite makes a sprite with one tile at the project's tile size,
-// drawn to no template.
-func (s *State) createSprite(ctx *frame.Context) { s.createSpriteDrawnTo(ctx, ids.ULID{}) }
+// spriteKind is one way a new sprite's tiles are arranged, as New offers
+// it: the arrangement, the end of its item's ID, its name, and what the
+// status bar says of a sprite made that way.
+type spriteKind struct {
+	arrange         art.Arrangement
+	id, label, made string
+}
 
-// createSpriteDrawnTo makes a sprite with one tile at the project's tile
-// size, drawn to a template or to none, as one undo step. The tile is made
-// first, since a sprite names its tile.
+// spriteKinds are the five ways a new sprite's tiles are arranged, in the
+// order New lists them. The arrangement is chosen here, when the sprite is
+// made, and then stays: only a sprite of one tile can become another, once,
+// in the Pixel editor.
+func spriteKinds() []spriteKind {
+	return []spriteKind{
+		{arrange: art.ArrangeOne, id: "one", label: "One tile", made: "with one tile"},
+		{arrange: art.ArrangePattern, id: "pattern", label: "A pattern", made: "a pattern, of one tile to start with"},
+		{arrange: art.ArrangeRandom, id: "random", label: "Picked at random",
+			made: "picked at random, with one tile to start with"},
+		{arrange: art.ArrangePieces, id: "pieces", label: "A wall's pieces",
+			made: "a wall's pieces, with four tiles to draw"},
+		{arrange: art.ArrangeGroundPieces, id: "ground-pieces", label: "A ground's pieces",
+			made: "a ground's pieces, with five tiles to draw"},
+	}
+}
+
+// spriteItems lists the five as a menu's items.
+func spriteItems() []ui.MenuItem {
+	kinds := spriteKinds()
+	items := make([]ui.MenuItem, 0, len(kinds))
+	for _, kind := range kinds {
+		items = append(items, ui.MenuItem{
+			ID: newSpritePrefix + kind.id, Label: kind.label, Icon: ui.IconSprite, Disabled: false, Danger: false,
+			Rule: false,
+		})
+	}
+
+	return items
+}
+
+// askSpriteKind has a menu's Sprite open the five beside it, when the menu
+// has one.
+func (s *State) askSpriteKind(menu *ui.Menu) {
+	menu.ClearSubs()
+	for _, item := range menu.Items {
+		if item.ID == newSprite {
+			items := spriteItems()
+			menu.SetSub(newSprite, items, ui.MenuWidth(items, s.theme))
+		}
+	}
+}
+
+// added makes what a section's [+] makes. The Sprites' first asks how the
+// new sprite's tiles are arranged, in a menu of the five at the [+].
+func (s *State) added(ctx *frame.Context, point image.Point, section string) {
+	if section != sectionSprites {
+		s.create(ctx, sectionNew(section))
+
+		return
+	}
+	items := spriteItems()
+	s.contextMenu.ClearSubs()
+	s.contextMenu.Items, s.contextMenu.Width = items, ui.MenuWidth(items, s.theme)
+	s.contextMenu.OpenAt(point, frame.AboveStatus(s.size))
+	s.contextAt = point
+}
+
+// createSpriteKind makes a sprite arranged as an item of the five says,
+// drawn to no template.
+func (s *State) createSpriteKind(ctx *frame.Context, id string) {
+	for _, kind := range spriteKinds() {
+		if kind.id == id {
+			s.createSprite(ctx, kind, ids.ULID{})
+		}
+	}
+}
+
+// createSpriteDrawnTo makes a sprite of one tile drawn to a template.
 func (s *State) createSpriteDrawnTo(ctx *frame.Context, template ids.ULID) {
+	s.createSprite(ctx, spriteKinds()[0], template)
+}
+
+// createSprite makes a sprite arranged a way, with the tiles it starts
+// with at the project's tile size, drawn to a template or to none, as one
+// undo step. The tiles are made first, since a sprite names its tiles: one
+// called Tile 1, or a wall's four or a ground's five, each empty.
+func (s *State) createSprite(ctx *frame.Context, kind spriteKind, template ids.ULID) {
 	size, ok := s.projectTileSize(ctx.Docs)
 	if !ok {
 		size = art.DefaultTileSize
+	}
+	name := uniqueName("Sprite", names(s.entries(ctx.Docs, art.SpriteFormatName)))
+	made := fmt.Sprintf("Created “%s”, %s, %d × %d pixels", name, kind.made, size, size)
+	switch {
+	case !template.IsZero():
+		made = fmt.Sprintf("Created “%s”, drawn to %s, with one tile, %d × %d pixels", name,
+			s.index(ctx.Docs).Name(template, "a template"), size, size)
+	case kind.arrange == art.ArrangeOne:
+		made = fmt.Sprintf("Created “%s” with one tile, %d × %d pixels", name, size, size)
+	}
+	sprite := newArt{
+		name: name, folder: s.targetFolder(ctx.Docs, art.SpriteFormatName), gesture: s.gesture(), made: made,
+		template: template, arrange: kind.arrange,
+	}
+	if count := art.StartTiles(kind.arrange); count > 1 {
+		s.makeTiles(ctx, sprite.gesture, count, nil, func(tiles []ids.ULID) { s.addSprite(ctx, sprite, tiles) })
+
+		return
 	}
 	tile, err := art.NewTile(size)
 	if err != nil {
@@ -105,41 +204,37 @@ func (s *State) createSpriteDrawnTo(ctx *frame.Context, template ids.ULID) {
 
 		return
 	}
-	name := uniqueName("Sprite", names(s.entries(ctx.Docs, art.SpriteFormatName)))
-	folder := s.targetFolder(ctx.Docs, art.SpriteFormatName)
-	gesture := s.gesture()
 	args := newDocument(art.TileFormatName, firstTile, ids.ULID{}, data)
-	made := fmt.Sprintf("Created “%s” with one tile, %d × %d pixels", name, size, size)
-	if !template.IsZero() {
-		made = fmt.Sprintf("Created “%s”, drawn to %s, with one tile, %d × %d pixels", name,
-			s.index(ctx.Docs).Name(template, "a template"), size, size)
-	}
-	sprite := newArt{name: name, folder: folder, gesture: gesture, made: made, template: template}
-	s.command(ctx, project.IndexID(), project.CreateEdit, gesture, args, func(result protocol.Result, _ error) {
-		s.addSprite(ctx, sprite, result.Created)
+	s.command(ctx, project.IndexID(), project.CreateEdit, sprite.gesture, args, func(result protocol.Result, _ error) {
+		s.addSprite(ctx, sprite, []ids.ULID{result.Created})
 	}, nil)
 }
 
 // newArt is a sprite on its way: its name and folder, the gesture that makes
-// it with its tile, what the status bar says once it is made, and the
-// template it is drawn to.
+// it with its tiles, what the status bar says once it is made, the template
+// it is drawn to and how its tiles are arranged.
 type newArt struct {
 	name, folder, gesture, made string
 	template                    ids.ULID
+	arrange                     art.Arrangement
 }
 
-// addSprite makes the sprite that shows a new tile. When the sprite is
-// refused, the tile is deleted again, so no tile is left without a sprite.
-func (s *State) addSprite(ctx *frame.Context, sprite newArt, tileID ids.ULID) {
+// addSprite makes the sprite that holds new tiles. When the sprite is
+// refused, the tiles are deleted again, so no tile is left without a sprite.
+func (s *State) addSprite(ctx *frame.Context, sprite newArt, tiles []ids.ULID) {
 	gesture := sprite.gesture
-	removeTile := func() {
-		deletion := newDocument("", "", ids.ULID{}, nil).withID(tileID)
-		s.command(ctx, project.IndexID(), project.DeleteEdit, gesture, deletion, nil, nil)
-	}
-	data, err := art.OneTile(tileID, sprite.template).Encode()
+	removeTiles := func() { s.deleteTiles(ctx, gesture, tiles) }
+	started, err := art.Start(sprite.arrange, tiles, sprite.template)
 	if err != nil {
 		ctx.Frame.Status(err.Error())
-		removeTile()
+		removeTiles()
+
+		return
+	}
+	data, err := started.Encode()
+	if err != nil {
+		ctx.Frame.Status(err.Error())
+		removeTiles()
 
 		return
 	}
@@ -149,7 +244,7 @@ func (s *State) addSprite(ctx *frame.Context, sprite newArt, tileID ids.ULID) {
 		s.list.Selected = result.Created.String()
 		s.subscribe(result.Created, ctx)
 		ctx.Frame.Status(sprite.made)
-	}, removeTile)
+	}, removeTiles)
 }
 
 // syncSettings keeps the tile size, screen and walking pace fields showing

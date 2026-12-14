@@ -18,7 +18,7 @@ import (
 )
 
 // A wall's pieces (increment 73). A wall is drawn as four pieces, held as
-// the tiles of a sprite arranged as Wall pieces. Its inspector says how
+// the tiles of a sprite arranged as a wall's pieces. Its inspector says how
 // many are drawn. Open its pieces makes that sprite, named as the wall,
 // the first time, with a tile for each of the four, and opens it in the
 // Pixel editor; Choose… gives the wall a sprite its author already has.
@@ -155,7 +155,7 @@ func (s *State) refusedSprite(docs frame.Docs, held tiles.Definition, spriteID i
 	}
 	name := s.index(docs).Name(spriteID, "That sprite")
 	if kind == tiles.KindWall {
-		return "“" + name + "” is not a wall's pieces. Set it to Wall pieces in the Pixel editor, or choose one that is."
+		return "“" + name + "” is not a wall's pieces. Choose one that is, or a sprite of one tile."
 	}
 	if sprite.Arrange == art.ArrangeGroundPieces {
 		return "“" + name + "” is a ground's pieces, and “" + held.Name + "” is not a ground. Choose it for a ground."

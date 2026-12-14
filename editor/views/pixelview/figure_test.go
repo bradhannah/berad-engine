@@ -230,12 +230,12 @@ func TestTheFiguresBoardFitsTheStrip(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withHero()
-	modes, slot := f.at("ui:tiles-ground"), f.at("figure-slot:stand:south")
+	modes, slot := f.at("ui:make-it"), f.at("figure-slot:stand:south")
 	if slot.X <= modes.X || slot.Y > modes.Y+ui.ButtonH+ui.LineHeight+ui.Inset {
 		t.Fatalf("in a wide window the board is beside the strip's first line: slot %v, buttons %v", slot, modes)
 	}
 	f.resize(image.Pt(800, 555))
-	modes, slot = f.at("ui:tiles-ground"), f.at("figure-slot:stand:south")
+	modes, slot = f.at("ui:make-it"), f.at("figure-slot:stand:south")
 	if slot.Y <= modes.Y+ui.ButtonH {
 		t.Fatalf("in a narrow window the board is under the strip's controls: slot %v, buttons %v", slot, modes)
 	}

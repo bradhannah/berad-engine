@@ -50,8 +50,9 @@ const (
 // in rows; for random, Weights has a number for each tile, how often it is
 // picked beside the others, and Shuffle numbers the arrangement, so another
 // number moves every pick; for pieces, Pieces says what each tile after
-// the first joins, the first being the piece that joins nothing. Changing
-// how they are arranged keeps the tiles.
+// the first joins, the first being the piece that joins nothing. The
+// editor chooses how a sprite is arranged when it makes one (increment 89):
+// Start is a sprite as it is made.
 //
 // Template names the template the sprite is drawn to in the editor, if any:
 // rules about where it may be painted and guides to draw to (increment 16).
@@ -72,6 +73,58 @@ func OneTile(tile, template ids.ULID) Sprite {
 	return Sprite{
 		Tile: tile, More: nil, Arrange: ArrangeOne, Across: 0, Weights: nil, Shuffle: 0, Pieces: nil, Template: template,
 	}
+}
+
+// StartTiles is how many tiles a sprite arranged a way is made with: one,
+// or a tile for each piece its author draws, a wall's four or a ground's
+// five.
+func StartTiles(arrange Arrangement) int {
+	switch arrange {
+	case ArrangePieces:
+		return len(TheFour())
+	case ArrangeGroundPieces:
+		return len(TheFive())
+	case ArrangeOne, ArrangePattern, ArrangeRandom:
+	}
+
+	return 1
+}
+
+// Start returns a sprite as it is made, arranged a way, from the tiles it
+// starts with, as many as StartTiles says: one tile; a pattern of that one
+// tile, to be made larger; one tile picked every time, to be joined by
+// others; or a wall's or a ground's pieces, the first tile the piece Alone
+// and the others the rest of the four or the five, in their order.
+func Start(arrange Arrangement, tiles []ids.ULID, template ids.ULID) (Sprite, error) {
+	sprite := OneTile(ids.ULID{}, template)
+	if len(tiles) != StartTiles(arrange) {
+		return sprite, fmt.Errorf("%w: a sprite arranged %q starts with %d tiles, not %d", ErrData, arrange,
+			StartTiles(arrange), len(tiles))
+	}
+	sprite.Tile, sprite.Arrange = tiles[0], arrange
+	switch arrange {
+	case ArrangePattern:
+		sprite.Across = 1
+	case ArrangeRandom:
+		sprite.Weights = []int{1}
+	case ArrangePieces:
+		sprite.More, sprite.Pieces = slices.Clone(tiles[1:]), joined(TheFour()[1:])
+	case ArrangeGroundPieces:
+		sprite.More, sprite.Pieces = slices.Clone(tiles[1:]), joined(TheFive()[1:])
+	case ArrangeOne:
+	}
+
+	return sprite, sprite.Validate()
+}
+
+// joined lists what pieces join, as a sprite saves it.
+func joined(pieces []tiles.Mask) []int {
+	joins := make([]int, 0, len(pieces))
+	for _, piece := range pieces {
+		joins = append(joins, int(piece))
+	}
+
+	return joins
 }
 
 // Tiles returns the sprite's tiles in order, the first first.
