@@ -99,7 +99,10 @@ game's project is.
   two together walk diagonally; walking onto stairs changes floor. You can keep
   editing while you walk, other views of the zone show the player, and `P`
   stops. A preview never changes the project. It runs the engine's game
-  runtime, as Launch and a game do.
+  runtime, as Launch and a game do. How fast the player and the NPCs walk
+  is the project's walking pace, set in the Settings row's inspector in
+  the project browser
+  ([increment 88](docs/increments/0088-a-games-walking-pace.md)).
 - **Move the player here:** while a game runs, right-click a cell on a Map.
   During a preview it moves the preview's player within the zone. While
   Launch's game runs in the Play tab it moves that game's player, into

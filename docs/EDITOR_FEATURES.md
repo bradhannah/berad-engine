@@ -1446,8 +1446,13 @@ What the engine provides to games, as far as decided:
   engine's `play` package; see [increment 2](increments/0002-walk-the-map.md)).
   A step is taken the moment its key goes down and only drawn sliding, as
   Ultima V Redux does; a held key steps every 10 ticks, the slide taking 8
-  ([increment 14](increments/0014-launch.md)). *Open:* whether a game chooses
-  these timings or the engine fixes them.
+  ([increment 14](increments/0014-launch.md)).
+- **Agreed (2026-12-13):** each game sets its **walking pace**, how fast its
+  player and its NPCs walk, in its Settings; the engine does not fix one
+  pace for every game. As built it is a whole number of cells a second from
+  1 to 6, and a game that sets none walks at six, the timings above. The
+  slide keeps four fifths of the step. See
+  [increment 88](increments/0088-a-games-walking-pace.md).
 - **Agreed (2026-11-28):** a key pressed while a step is under way cuts it
   short and takes its own step at once, the same key or another, as Ultima V
   Redux does, so quick taps are all taken and tapping can outrun holding. The

@@ -181,6 +181,7 @@ was named before these terms; it holds definitions and stand-ins, not art.
 | **Launch** | Playing the project as a game would, in a Play tab, from the player start and as the project was when launched |
 | **Play tab** | The tab Launch opens: the game's screen with nothing of the editor around it |
 | **Player start** | The one cell, on one floor of one zone, where Launch puts the player |
+| **Walking pace** | How fast a game's player and NPCs walk, in cells a second, set in the Settings inspector; a game that sets none walks at six |
 | **Game runtime** | The engine package that runs a project's zone as a game: the player, NPCs, what is drawn and what is heard; the Play tab and a game's own program both use it |
 | **Run** | One play of a zone from its start; a preview is a run, and each has its own ID |
 
