@@ -138,11 +138,8 @@ func (s *State) inHandName(docs frame.Docs) string {
 	if sprite.Pieced() {
 		name = pieceName(s.strip.piece)
 	}
-	if len(sprite.Frames(index)) > 1 {
-		name += ", frame " + strconv.Itoa(s.frameOf(sprite, index)+1)
-	}
 
-	return name
+	return name + s.frameSaid(sprite, index)
 }
 
 // wholeTile returns the tile in hand, to copy, paste over or flip, or

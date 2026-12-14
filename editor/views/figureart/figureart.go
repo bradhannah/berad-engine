@@ -31,11 +31,14 @@ type SlotArt struct {
 	// tile loaded and of the project's tile size, as the Map and a game
 	// hold them.
 	held map[ids.ULID]art.Sprite
+	// turns remembers the order each tile's sequences show in (increment
+	// 91).
+	turns *art.Turns
 }
 
 // New returns the pictures of no figure yet.
 func New() *SlotArt {
-	return &SlotArt{pictures: map[ids.ULID]*tileart.Picture{}, held: map[ids.ULID]art.Sprite{}}
+	return &SlotArt{pictures: map[ids.ULID]*tileart.Picture{}, held: map[ids.ULID]art.Sprite{}, turns: art.NewTurns()}
 }
 
 // Refresh redraws the pictures whose tile or palette changed, for the
@@ -91,21 +94,24 @@ func (a *SlotArt) Picture(sprite ids.ULID) (*ebiten.Image, bool) {
 }
 
 // PictureAt returns the picture a held sprite shows once a character has
-// shown it for so many ticks: the frame of its first tile that the frames'
-// lengths give then (increment 90).
-func (a *SlotArt) PictureAt(sprite ids.ULID, since uint64) (*ebiten.Image, bool) {
+// shown it since a tick: the frame of its first tile that the frames'
+// lengths give then (increment 90), in the sequence that shows then
+// (increment 91).
+func (a *SlotArt) PictureAt(sprite ids.ULID, since art.Since) (*ebiten.Image, bool) {
 	held, ok := a.held[sprite]
 	if !ok {
 		return nil, false
 	}
 
-	return a.pictures[held.DrawingAt(0, since)].Image(), true
+	return a.pictures[a.turns.DrawingAt(held, 0, a.turns.Reads(held, 0, since))].Image(), true
 }
 
 // FrameAt is which frame of its first tile a held sprite shows once a
-// character has shown it for so many ticks, counted from zero.
-func (a *SlotArt) FrameAt(sprite ids.ULID, since uint64) int {
-	return a.held[sprite].FrameAt(0, since)
+// character has shown it since a tick, counted from zero.
+func (a *SlotArt) FrameAt(sprite ids.ULID, since art.Since) int {
+	held := a.held[sprite]
+
+	return a.turns.FrameAt(held, 0, a.turns.Reads(held, 0, since))
 }
 
 // Holding is what one slot holds and what it shows.

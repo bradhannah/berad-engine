@@ -23,7 +23,13 @@ import (
 // the one on the canvas. A tile of one frame, as every tile starts, has
 // only the row's first line, with + Frame. Play turns the frames on the
 // canvas and on the strip's small maps at their real lengths; Frame before,
-// by Grid, shows the frame before the one in hand faintly under it.
+// by Grid, shows the frame before the one in hand faintly over it.
+//
+// A tile's frames are in sequences (increment 91). + Sequence gives the
+// tile in hand another, a copy of the frame in hand; each is named by a
+// letter, and the row holds the frames of the one in hand. Under the cards
+// a number for each of the tile's sequences says how often it comes next
+// when the one in hand ends.
 
 // frameState names a frame to input scripts: "frame:<number>" is its card,
 // and "state:frame:<number>" the frame in hand.
@@ -41,7 +47,15 @@ const (
 	everyPieceW  = 174
 	togetherW    = 84
 	ownTimeW     = 124
-	beforeWidth  = 124
+	// A sequence's letter at the row's head, + Sequence, and Remove when it
+	// takes a sequence away; nextNumberW is the room for a number between
+	// the buttons that change it.
+	sequenceW       = 30
+	sequenceAddW    = 96
+	removeSequenceW = 128
+	nextNumberW     = 16
+	nextNameGap     = 5
+	beforeWidth     = 124
 	// pickMost is how far across and down a pattern's small copy runs at
 	// most, and pickCell how large each of its tiles is at most.
 	pickMost = 96
@@ -84,9 +98,17 @@ type framesRow struct {
 	// where a press takes that tile in hand without painting on it.
 	picks []image.Rectangle
 	// index is the tile whose frames the row shows, and frames those
-	// frames, as last laid out.
+	// frames, as last laid out: the frames of the tile's sequence in hand,
+	// which is sequence of count.
 	index  int
 	frames []art.Frame
+	// sequences is a button for each of the tile's sequences, when it has
+	// more than one; another adds one; nexts is how often each comes next
+	// when the one in hand ends.
+	sequence, count int
+	sequences       []*ui.Button
+	another         *ui.Button
+	nexts           []nextStep
 }
 
 func newFramesRow() framesRow {
@@ -98,16 +120,21 @@ func newFramesRow() framesRow {
 		every:  ui.NewQuietButton("frame-every", "+ Frame in every tile"),
 		cards:  nil, lengths: nil, ends: nil, keeps: nil,
 		together: ui.NewButton("time-together", "Together"), apart: ui.NewButton("time-apart", "Each on its own"),
-		picks: nil, index: 0, frames: nil,
+		picks: nil, index: 0, frames: nil, sequence: 0, count: 1, sequences: nil,
+		another: ui.NewQuietButton("sequence-add", "+ Sequence"), nexts: nil,
 	}
 }
 
 // buttons lists the row's buttons, for input scripts.
 func (r *framesRow) buttons() []*ui.Button {
 	listed := make([]*ui.Button, 0, len(r.cards)*ui.Half+ui.Half*ui.Half+ui.Half)
-	listed = append(listed, r.play, r.add, r.remove, r.every, r.together, r.apart)
+	listed = append(listed, r.play, r.add, r.remove, r.every, r.together, r.apart, r.another)
+	listed = append(listed, r.sequences...)
 	for _, card := range r.cards {
 		listed = append(listed, card.less, card.more)
+	}
+	for _, next := range r.nexts {
+		listed = append(listed, next.less, next.more)
 	}
 
 	return listed
@@ -119,7 +146,7 @@ func (r *framesRow) clear() {
 		button.Rect = ui.Zero()
 	}
 	r.cards, r.lengths, r.ends, r.keeps, r.heading, r.width, r.frames = nil, nil, nil, nil, "", 0, nil
-	r.said.text, r.picks = "", nil
+	r.said.text, r.picks, r.sequences, r.nexts, r.sequence, r.count = "", nil, nil, nil, 0, 1
 }
 
 // shift moves everything laid out from the top of nothing down to the
@@ -141,6 +168,9 @@ func (r *framesRow) shift(top int) {
 		for index := range labels {
 			labels[index].at = labels[index].at.Add(down)
 		}
+	}
+	for index := range r.nexts {
+		r.nexts[index].name.at, r.nexts[index].often.at = r.nexts[index].name.at.Add(down), r.nexts[index].often.at.Add(down)
 	}
 	r.rule, r.headingAt, r.said.at = r.rule.Add(down), r.headingAt.Add(down), r.said.at.Add(down)
 }
@@ -181,26 +211,53 @@ func (s *State) stopPlay(input *ui.Input) {
 	}
 }
 
+// framesOf is the frames of the sequence in hand of one of the sprite's
+// tiles: those the frames row shows.
+func (s *State) framesOf(sprite art.Sprite, index int) []art.Frame {
+	sequences := sprite.Sequences(index)
+	if len(sequences) == 0 {
+		return nil
+	}
+
+	return sequences[s.sequenceOf(sprite, index)].Frames
+}
+
 // frameOf is which frame of one of the sprite's tiles is in hand, counted
-// from zero: the first, until another is taken.
+// from zero in its sequence in hand: the first, until another is taken.
 func (s *State) frameOf(sprite art.Sprite, index int) int {
 	tiles := sprite.Tiles()
 	if index < 0 || index >= len(tiles) {
 		return 0
 	}
 
-	return max(min(s.inFrame[tiles[index]], len(sprite.Frames(index))-1), 0)
+	return max(min(s.inFrame[tiles[index]], len(s.framesOf(sprite, index))-1), 0)
 }
 
 // drawingOf is the drawing of the frame in hand of one of the sprite's
 // tiles: what the canvas shows of that tile, and what is painted on.
 func (s *State) drawingOf(sprite art.Sprite, index int) ids.ULID {
-	frames := sprite.Frames(index)
+	frames := s.framesOf(sprite, index)
 	if len(frames) == 0 {
 		return sprite.Tile
 	}
 
 	return frames[s.frameOf(sprite, index)].Tile
+}
+
+// frameSaid says which frame of one of the sprite's tiles is in hand, to
+// follow the tile's name: nothing for a tile that does not move, and the
+// sequence too for a tile of more than one.
+func (s *State) frameSaid(sprite art.Sprite, index int) string {
+	motion := sprite.MotionOf(index)
+	if !motion.Moves() {
+		return ""
+	}
+	said := ", frame " + strconv.Itoa(s.frameOf(sprite, index)+1)
+	if motion.Several() {
+		said = ", sequence " + sequenceName(s.sequenceOf(sprite, index)) + said
+	}
+
+	return said
 }
 
 // handOf is the drawing of the frame in hand of one of the sprite's tiles,
@@ -219,7 +276,7 @@ func (s *State) handOf(sprite art.Sprite, tile ids.ULID) ids.ULID {
 // the clock gives.
 func (s *State) showing(sprite art.Sprite, tile ids.ULID) ids.ULID {
 	if s.play.on {
-		return sprite.Moved(tile, s.play.clock)
+		return s.turns.Moved(sprite, tile, s.play.clock)
 	}
 
 	return s.handOf(sprite, tile)
@@ -229,7 +286,7 @@ func (s *State) showing(sprite art.Sprite, tile ids.ULID) ids.ULID {
 // frames play, the cell keeps its own time when the sprite's cells do.
 func (s *State) showsIn(sprite art.Sprite, tile ids.ULID, cell image.Point) ids.ULID {
 	if s.play.on {
-		return sprite.Moved(tile, sprite.CellClock(s.play.clock, cell.X, cell.Y))
+		return s.turns.Moved(sprite, tile, sprite.CellClock(s.play.clock, cell.X, cell.Y))
 	}
 
 	return s.handOf(sprite, tile)
@@ -267,10 +324,10 @@ func (s *State) partsShown(sprite art.Sprite, parts []art.PiecePart, cell *image
 
 // before is the drawing of the frame before the one in hand of one of the
 // sprite's tiles, which Frame before shows faintly over it, so that it
-// shows on a tile painted all over too: the last frame before the first,
-// since the frames start again. A tile of one frame has none.
+// shows on a tile painted all over too: the last frame of its sequence
+// before the first. A sequence of one frame has none.
 func (s *State) before(sprite art.Sprite, index int) (ids.ULID, bool) {
-	frames := sprite.Frames(index)
+	frames := s.framesOf(sprite, index)
 	if !s.onion.On || s.play.on || len(frames) < ui.Half {
 		return ids.ULID{}, false
 	}
@@ -329,10 +386,10 @@ func (s *State) framesHeading(sprite art.Sprite, index int) string {
 	return "Frames of tile " + strconv.Itoa(index+1)
 }
 
-// turnSaid says how many frames a tile has and how long a turn of them
-// lasts.
-func turnSaid(frames []art.Frame) string {
-	if len(frames) < ui.Half {
+// turnSaid says how many frames a tile's sequence has and how long a turn
+// of them lasts; a tile of one frame does not move.
+func turnSaid(frames []art.Frame, moves bool) string {
+	if !moves {
 		return "1, so it does not move"
 	}
 	turn := 0
@@ -374,44 +431,53 @@ func (s *State) layoutFrameCards(lines *flow, sprite art.Sprite) {
 	if !sprite.Moving() {
 		return
 	}
-	several := len(row.frames) > 1
+	// A frame has a length once its tile moves: a sequence of one frame
+	// among others shows for its length too.
+	timed := len(row.frames) > 0 && sprite.MotionOf(row.index).Moves()
 	for index, each := range row.frames {
-		s.layoutFrameCard(lines, index, each, several)
+		s.layoutFrameCard(lines, index, each, timed)
 	}
 	// The line of cards is as high for a tile of one frame, and for a
 	// piece with none of its own.
 	lines.tall = max(lines.tall, cardThumb+ui.Half+lengthRow)
 	lines.newline()
-	if !several {
-		return
+	switch {
+	case row.count > 1:
+		s.layoutNexts(lines, sprite)
+	case len(row.frames) > 1:
+		heading := lines.next(s.theme.LabelWidth("WHEN IT ENDS"), ui.ButtonH)
+		words := lines.next(s.theme.TextWidth("it starts again"), ui.ButtonH)
+		row.ends = []stripLabel{
+			{text: "WHEN IT ENDS", at: heading.Min.Add(image.Pt(0, (ui.ButtonH-ui.TextSize)/ui.Half))},
+			{text: "it starts again", at: words.Min.Add(image.Pt(0, (ui.ButtonH-ui.TextSize)/ui.Half-1))},
+		}
+		lines.x += ui.Inset
 	}
-	heading := lines.next(s.theme.LabelWidth("WHEN IT ENDS"), ui.ButtonH)
-	words := lines.next(s.theme.TextWidth("it starts again"), ui.ButtonH)
-	row.ends = []stripLabel{
-		{text: "WHEN IT ENDS", at: heading.Min.Add(image.Pt(0, (ui.ButtonH-ui.TextSize)/ui.Half))},
-		{text: "it starts again", at: words.Min.Add(image.Pt(0, (ui.ButtonH-ui.TextSize)/ui.Half-1))},
-	}
-	lines.x += ui.Inset
 }
 
 // layoutFramesLine places the row's first line: whose frames they are, how
 // many, and the buttons. Play is there once any tile of the sprite moves,
 // since it turns them all; + Frame for a tile with a drawing of its own;
-// Remove for one of more than one frame.
+// Remove for a sequence of more than one frame. A tile that moves is
+// offered + Sequence, and one of more than one sequence a button for each,
+// by its letter, to take it in hand; Remove takes a sequence's last frame
+// away with the sequence, and says so.
 func (s *State) layoutFramesLine(lines *flow, sprite art.Sprite) {
 	row := &s.frames
 	row.index = min(s.current, len(sprite.More))
 	_, own := sprite.PieceTile(s.strip.piece)
 	own = own || !sprite.Pieced()
-	said := "none of its own: it shows those of its pieces"
+	said, motion := "none of its own: it shows those of its pieces", sprite.MotionOf(row.index)
 	if own {
-		row.frames = sprite.Frames(row.index)
-		said = turnSaid(row.frames)
+		row.sequence, row.count = s.sequenceOf(sprite, row.index), 1+len(motion.More)
+		row.frames = s.framesOf(sprite, row.index)
+		said = turnSaid(row.frames, motion.Moves())
 	}
 	drop := image.Pt(0, (ui.ButtonH-ui.TextSize)/ui.Half-1)
 	row.heading = s.framesHeading(sprite, row.index)
 	row.headingAt = lines.next(s.theme.SectionWidth(row.heading), ui.ButtonH).Min.Add(drop)
 	lines.x += ui.Gap
+	s.layoutSequences(lines, own && motion.Moves())
 	row.said = stripLabel{text: said, at: lines.next(s.theme.TextWidth(said), ui.ButtonH).Min.Add(drop)}
 	lines.x += ui.Inset
 	if sprite.Moving() {
@@ -420,8 +486,12 @@ func (s *State) layoutFramesLine(lines *flow, sprite art.Sprite) {
 	if own {
 		row.add.Rect = lines.next(frameAddW, ui.ButtonH)
 	}
-	if len(row.frames) > 1 {
+	row.remove.Label = "Remove"
+	switch {
+	case len(row.frames) > 1:
 		row.remove.Rect = lines.next(frameRemoveW, ui.ButtonH)
+	case own && row.count > 1:
+		row.remove.Label, row.remove.Rect = "Remove sequence", lines.next(removeSequenceW, ui.ButtonH)
 	}
 	if len(sprite.More) > 0 {
 		row.every.Label, row.every.Rect = "+ Frame in every tile", lines.next(everyTileW, ui.ButtonH)
@@ -433,6 +503,7 @@ func (s *State) layoutFramesLine(lines *flow, sprite art.Sprite) {
 	}
 	held := len(sprite.Held())
 	row.add.Disabled, row.every.Disabled = held >= art.MaxTiles, held+1+len(sprite.More) > art.MaxTiles
+	row.another.Disabled = held >= art.MaxTiles || row.count >= art.MaxSequences
 	row.play.Label, row.play.On = "Play", s.play.on
 	if s.play.on {
 		row.play.Label = "Stop"
@@ -501,7 +572,8 @@ func (s *State) layoutPicker(lines *flow, sprite art.Sprite) {
 
 // updateFrames handles the frames row: Play, + Frame, Remove, a frame
 // added to every tile, how cells keep time, a frame's length, and a card
-// pressed to take its frame in hand.
+// pressed to take its frame in hand; a sequence taken in hand by its
+// letter, + Sequence, and how often each comes next.
 func (s *State) updateFrames(input *ui.Input, ctx *frame.Context, sprite art.Sprite) {
 	row := &s.frames
 	switch {
@@ -518,6 +590,7 @@ func (s *State) updateFrames(input *ui.Input, ctx *frame.Context, sprite art.Spr
 	case row.apart.Update(input):
 		s.keepTime(ctx, sprite, true)
 	}
+	s.updateSequences(input, ctx, sprite)
 	for index, card := range row.cards {
 		switch {
 		case card.less.Update(input):
@@ -545,22 +618,20 @@ func (s *State) inHandFrames(sprite art.Sprite) []int {
 	return frames
 }
 
-// withFrame is a tile's motion with a frame to be made put in after one of
-// its frames, counted from zero, to show as long as that one does. A tile
-// that did not move begins to: its first frame shows for the length a
-// frame starts with.
-func withFrame(motion art.Motion, after, ticks int) art.Motion {
-	if !motion.Moves() {
-		motion.Ticks = art.DefaultFrameTicks
-	}
-	motion.Next = slices.Insert(motion.Next, after, art.Frame{Tile: ids.ULID{}, Ticks: ticks})
+// withFrame is a tile's sequences with a frame to be made put into one,
+// after one of its frames, each counted from zero, to show as long as that
+// one does. A tile that did not move begins to: its first frame shows for
+// the length a frame starts with.
+func withFrame(sequences []art.Sequence, sequence, after int) []art.Sequence {
+	frames := sequences[sequence].Frames
+	sequences[sequence].Frames = slices.Insert(frames, after+1, art.Frame{Tile: ids.ULID{}, Ticks: frames[after].Ticks})
 
-	return motion
+	return sequences
 }
 
 // addFrame gives the tile in hand another frame: a copy of the frame in
-// hand, put after it and taken in hand, so that only what moves need be
-// drawn again.
+// hand, put after it in its sequence and taken in hand, so that only what
+// moves need be drawn again.
 func (s *State) addFrame(ctx *frame.Context, sprite art.Sprite) {
 	if len(sprite.Held()) >= art.MaxTiles {
 		ctx.Frame.Refuse(tooManyDrawings())
@@ -568,17 +639,17 @@ func (s *State) addFrame(ctx *frame.Context, sprite art.Sprite) {
 		return
 	}
 	index := min(s.current, len(sprite.More))
-	inHand, frames := s.frameOf(sprite, index), sprite.Frames(index)
-	data, found := s.tileData(ctx.Docs, frames[inHand].Tile)
+	sequence, inHand, sequences := s.sequenceOf(sprite, index), s.frameOf(sprite, index), sprite.Sequences(index)
+	data, found := s.tileData(ctx.Docs, sequences[sequence].Frames[inHand].Tile)
 	if !found {
 		return
 	}
 	next := planFrom(sprite)
-	next.moves[index], next.fresh = withFrame(next.moves[index], inHand, frames[inHand].Ticks), []json.RawMessage{data}
-	next.frames = s.inHandFrames(sprite)
+	next.resequence(index, withFrame(sequences, sequence, inHand))
+	next.fresh, next.frames = []json.RawMessage{data}, s.inHandFrames(sprite)
 	next.frames[index] = inHand + 1
 	next.says = fmt.Sprintf("Added frame %d to %s, a copy of frame %d", inHand+ui.Half,
-		s.tileSaid(ctx.Docs, sprite, index), inHand+1)
+		s.whose(ctx.Docs, sprite, index), inHand+1)
 	s.rearrange(ctx, next)
 }
 
@@ -595,12 +666,13 @@ func (s *State) addFrameEverywhere(ctx *frame.Context, sprite art.Sprite) {
 	next := planFrom(sprite)
 	next.frames = s.inHandFrames(sprite)
 	for index := range tiles {
-		inHand, frames := next.frames[index], sprite.Frames(index)
-		data, found := s.tileData(ctx.Docs, frames[inHand].Tile)
+		sequence, inHand, sequences := s.sequenceOf(sprite, index), next.frames[index], sprite.Sequences(index)
+		data, found := s.tileData(ctx.Docs, sequences[sequence].Frames[inHand].Tile)
 		if !found {
 			return
 		}
-		next.moves[index], next.fresh = withFrame(next.moves[index], inHand, frames[inHand].Ticks), append(next.fresh, data)
+		next.resequence(index, withFrame(sequences, sequence, inHand))
+		next.fresh = append(next.fresh, data)
 		next.frames[index] = inHand + 1
 	}
 	each := "tiles"
@@ -614,53 +686,45 @@ func (s *State) addFrameEverywhere(ctx *frame.Context, sprite art.Sprite) {
 
 // removeFrame takes the frame in hand away from the tile in hand, and
 // deletes its drawing; undo brings it back. A tile's last frame stays.
-// With its first frame gone, a tile's next frame is the tile itself.
+// With its first frame gone, a tile's next frame is the tile itself. A
+// sequence's last frame goes with the sequence, when the tile has another.
 func (s *State) removeFrame(ctx *frame.Context, sprite art.Sprite) {
 	index := min(s.current, len(sprite.More))
-	frames := sprite.Frames(index)
+	sequence, inHand, sequences := s.sequenceOf(sprite, index), s.frameOf(sprite, index), sprite.Sequences(index)
+	frames := sequences[sequence].Frames
 	if len(frames) < ui.Half {
+		s.removeSequence(ctx, sprite)
+
 		return
 	}
-	inHand := s.frameOf(sprite, index)
 	next := planFrom(sprite)
-	motion := next.moves[index]
 	next.gone = []ids.ULID{frames[inHand].Tile}
-	if inHand == 0 {
-		next.tiles[index], motion.Ticks, motion.Next = motion.Next[0].Tile, motion.Next[0].Ticks, motion.Next[1:]
-	} else {
-		motion.Next = slices.Delete(motion.Next, inHand-1, inHand)
-	}
-	if !motion.Moves() {
-		motion.Ticks = 0
-	}
-	next.moves[index] = motion
+	sequences[sequence].Frames = slices.Delete(frames, inHand, inHand+1)
+	next.resequence(index, sequences)
 	next.frames = s.inHandFrames(sprite)
 	next.frames[index] = min(inHand, len(frames)-ui.Half)
-	next.says = fmt.Sprintf("Took frame %d away from %s", inHand+1, s.tileSaid(ctx.Docs, sprite, index))
+	next.says = fmt.Sprintf("Took frame %d away from %s", inHand+1, s.whose(ctx.Docs, sprite, index))
 	s.rearrange(ctx, next)
 }
 
-// lengthen makes one of the frames of the tile in hand show for longer or
-// for less.
+// lengthen makes one of the frames of the sequence in hand of the tile in
+// hand show for longer or for less.
 func (s *State) lengthen(ctx *frame.Context, sprite art.Sprite, which, change int) {
 	index := min(s.current, len(sprite.More))
-	frames := sprite.Frames(index)
-	if which < 0 || which >= len(frames) || len(frames) < ui.Half {
+	sequence, sequences := s.sequenceOf(sprite, index), sprite.Sequences(index)
+	frames := sequences[sequence].Frames
+	if which < 0 || which >= len(frames) || !sprite.MotionOf(index).Moves() {
 		return
 	}
 	ticks := stepped(frames[which].Ticks, change)
 	if ticks == frames[which].Ticks {
 		return
 	}
-	next := planFrom(sprite)
-	if which == 0 {
-		next.moves[index].Ticks = ticks
-	} else {
-		next.moves[index].Next[which-1].Ticks = ticks
-	}
 	frames[which].Ticks = ticks
-	next.says = fmt.Sprintf("Frame %d of %s now shows for %s: %s", which+1, s.tileSaid(ctx.Docs, sprite, index),
-		seconds(ticks), strings.TrimPrefix(turnSaid(frames), strconv.Itoa(len(frames))+", "))
+	next := planFrom(sprite)
+	next.resequence(index, sequences)
+	next.says = fmt.Sprintf("Frame %d of %s now shows for %s: %s", which+1, s.whose(ctx.Docs, sprite, index),
+		seconds(ticks), strings.TrimPrefix(turnSaid(frames, true), strconv.Itoa(len(frames))+", "))
 	s.rearrange(ctx, next)
 	s.play.on = s.frames.play.On
 }
@@ -698,10 +762,7 @@ func (s *State) drawFrames(screen *ebiten.Image) {
 	for _, button := range []*ui.Button{row.play, row.add, row.remove, row.every} {
 		button.Draw(screen, s.theme)
 	}
-	inHand := s.frameOf(s.strip.shown, row.index)
-	if s.play.on {
-		inHand = s.strip.shown.FrameAt(row.index, s.sheetClock(s.strip.shown, s.spot))
-	}
+	inHand := s.drawSequences(screen)
 	for index, card := range row.cards {
 		if index >= len(row.frames) {
 			break
@@ -722,10 +783,7 @@ func (s *State) drawFrames(screen *ebiten.Image) {
 	for _, length := range row.lengths {
 		s.theme.DrawText(screen, length.text, length.at.X, length.at.Y, ui.ColorInk())
 	}
-	if len(row.ends) > 1 {
-		s.theme.Heading(screen, row.ends[0].text, row.ends[0].at.X, row.ends[0].at.Y)
-		s.theme.DrawText(screen, row.ends[1].text, row.ends[1].at.X, row.ends[1].at.Y, ui.ColorInk())
-	}
+	s.drawEnds(screen)
 	if len(row.keeps) > 0 {
 		s.theme.Heading(screen, row.keeps[0].text, row.keeps[0].at.X, row.keeps[0].at.Y)
 		ui.DrawJoined(screen, s.theme, []*ui.Button{row.together, row.apart})
@@ -752,18 +810,21 @@ func (s *State) drawPicker(screen *ebiten.Image, sprite art.Sprite) {
 }
 
 // hasFrames answers input scripts about the sprite's frames:
-// "frames:<count>" for the tile in hand and "frame:<number>" for its frame
-// in hand, counted from one; "lengths:<ticks>,<ticks>,…" for how long each
-// of its frames shows; "drawings:<count>" for every drawing the sprite
-// holds; "keeps:together" or "keeps:apart"; "playing" or "still"; and
-// "showing:<number>" for the frame the canvas shows of the tile in hand,
-// which is the one in hand until the frames play. About the strip itself
-// it answers "strip:whole" while all of it shows, "strip:scrolls" while it
-// is higher than the room it may take, and "strip:scrolled:<points>" for
-// how far it is scrolled.
+// "frames:<count>" for the sequence in hand of the tile in hand and
+// "frame:<number>" for its frame in hand, counted from one;
+// "lengths:<ticks>,<ticks>,…" for how long each of its frames shows;
+// "drawings:<count>" for every drawing the sprite holds; "keeps:together"
+// or "keeps:apart"; and "playing" or "still". About the strip itself it
+// answers "strip:whole" while all of it shows, "strip:scrolls" while it is
+// higher than the room it may take, and "strip:scrolled:<points>" for how
+// far it is scrolled. What it is asked about sequences, and about what the
+// canvas shows, hasSequences answers.
 func (s *State) hasFrames(kind, value string, sprite art.Sprite) bool {
 	index := min(s.current, len(sprite.More))
-	frames := sprite.Frames(index)
+	if answer, about := s.hasSequences(kind, value, sprite, index); about {
+		return answer
+	}
+	frames := s.framesOf(sprite, index)
 	switch kind {
 	case "strip":
 		if far, scrolled := strings.CutPrefix(value, "scrolled:"); scrolled {
@@ -786,13 +847,6 @@ func (s *State) hasFrames(kind, value string, sprite art.Sprite) bool {
 		return strconv.Itoa(len(sprite.Held())) == value
 	case "keeps":
 		return (value == "apart") == sprite.Apart && (value == "apart" || value == "together")
-	case "showing":
-		shown := s.frameOf(sprite, index)
-		if s.play.on {
-			shown = sprite.FrameAt(index, s.sheetClock(sprite, s.spot))
-		}
-
-		return strconv.Itoa(shown+1) == value
 	}
 
 	return (kind == "playing") == s.play.on

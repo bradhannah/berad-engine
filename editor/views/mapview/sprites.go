@@ -58,6 +58,9 @@ type spriteArt struct {
 	clock   uint64
 	turning bool
 	began   map[string]beginning
+	// turns remembers the order each tile's sequences show in (increment
+	// 91).
+	turns *art.Turns
 }
 
 // beginning is the sprite a character shows, by its key, and the tick it
@@ -65,6 +68,11 @@ type spriteArt struct {
 type beginning struct {
 	key  string
 	tick uint64
+}
+
+// since is how long ago that was at a tick of the clock.
+func (b beginning) since(clock uint64) art.Since {
+	return art.Since{Began: b.tick, Ticks: clock - b.tick}
 }
 
 // keepTime sets the tick the frames have turned to, while the window shows
@@ -86,7 +94,7 @@ func (a *spriteArt) moved(sprite art.Sprite, tile ids.ULID, cell Cell) ids.ULID 
 		return tile
 	}
 
-	return sprite.Moved(tile, sprite.CellClock(a.clock, cell.X, cell.Y))
+	return a.turns.Moved(sprite, tile, sprite.CellClock(a.clock, cell.X, cell.Y))
 }
 
 // turned is the drawing a character shows of its sprite, kept under a key:
@@ -104,7 +112,7 @@ func (a *spriteArt) turned(who, key string) ids.ULID {
 	}
 	a.began[who] = began
 
-	return sprite.DrawingAt(0, a.clock-began.tick)
+	return a.turns.DrawingAt(sprite, 0, a.turns.Reads(sprite, 0, began.since(a.clock)))
 }
 
 // frameOf is which frame of its sprite a character was last drawn with,
@@ -116,7 +124,7 @@ func (a *spriteArt) frameOf(who string, now doing) int {
 		return 0
 	}
 
-	return a.shown[key].FrameAt(0, a.clock-began.tick)
+	return a.turns.FrameAt(a.shown[key], 0, a.turns.Reads(a.shown[key], 0, began.since(a.clock)))
 }
 
 // npcKey is what an NPC's art is kept under.
@@ -270,6 +278,7 @@ func newSpriteArt() *spriteArt {
 	return &spriteArt{
 		pictures: map[ids.ULID]*tileart.Picture{}, subscribed: map[ids.ULID]bool{}, shown: map[string]art.Sprite{},
 		figures: map[string]art.Figure{}, clock: 0, turning: false, began: map[string]beginning{},
+		turns: art.NewTurns(),
 	}
 }
 
@@ -632,7 +641,7 @@ func (a *spriteArt) frameAt(value string) bool {
 	}
 	frame := 0
 	if a.turning {
-		frame = sprite.FrameAt(sprite.IndexAt(col, row), sprite.CellClock(a.clock, col, row))
+		frame = a.turns.FrameAt(sprite, sprite.IndexAt(col, row), sprite.CellClock(a.clock, col, row))
 	}
 
 	return strconv.Itoa(frame+1) == want

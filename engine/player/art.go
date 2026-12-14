@@ -29,13 +29,16 @@ type Art struct {
 	// blank says which of the tiles drawn are empty: a wall's piece still
 	// empty is shown as the piece that joins nothing (increment 73).
 	blank map[ids.ULID]bool
+	// turns remembers the order each tile's sequences show in (increment
+	// 91).
+	turns *art.Turns
 }
 
 // NewArt returns art with nothing drawn yet.
 func NewArt() *Art {
 	return &Art{
 		shown: map[string]art.Sprite{}, figures: map[string]art.Figure{}, drawn: map[ids.ULID]*ebiten.Image{},
-		blank: map[ids.ULID]bool{},
+		blank: map[ids.ULID]bool{}, turns: art.NewTurns(),
 	}
 }
 
@@ -124,12 +127,14 @@ type Pose struct {
 // Turned returns a pose as it shows a number of ticks after its character
 // began to show its sprite: the frame of the sprite's first tile that the
 // clock gives (increment 90). A sprite that does not move shows as it did.
-func (a *Art) Turned(pose Pose, since uint64) Pose {
+// A tile of several sequences is read from a showing of its first, picked
+// by the tick the character began at (increment 91).
+func (a *Art) Turned(pose Pose, since art.Since) Pose {
 	sprite, ok := a.shown[pose.Sprite]
 	if !ok || !sprite.Moving() {
 		return pose
 	}
-	if picture, drawn := a.drawn[sprite.DrawingAt(0, since)]; drawn {
+	if picture, drawn := a.drawn[a.turns.DrawingAt(sprite, 0, a.turns.Reads(sprite, 0, since))]; drawn {
 		pose.Picture = picture
 	}
 
@@ -200,8 +205,10 @@ func (a *Art) Faces(key string, action art.Action, faces image.Point) string {
 
 // Frame is which frame of its sprite a pose shows a number of ticks after
 // its character began to show it, counted from one.
-func (a *Art) Frame(pose Pose, since uint64) int {
-	return a.shown[pose.Sprite].FrameAt(0, since) + 1
+func (a *Art) Frame(pose Pose, since art.Since) int {
+	sprite := a.shown[pose.Sprite]
+
+	return a.turns.FrameAt(sprite, 0, a.turns.Reads(sprite, 0, since)) + 1
 }
 
 // FrameAt is which frame of its tile a cell of a map shows for a key at a
@@ -214,7 +221,7 @@ func (a *Art) FrameAt(key string, moment Moment) (int, bool) {
 
 	clock := sprite.CellClock(moment.Clock, moment.Col, moment.Row)
 
-	return sprite.FrameAt(sprite.IndexAt(moment.Col, moment.Row), clock) + 1, true
+	return a.turns.FrameAt(sprite, sprite.IndexAt(moment.Col, moment.Row), clock) + 1, true
 }
 
 // Moment is the cell of a map at a column and row, at a tick of a game's
@@ -233,7 +240,7 @@ func (a *Art) ImageAt(key string, moment Moment) (*ebiten.Image, bool) {
 	if !ok {
 		return nil, false
 	}
-	picture, drawn := a.drawn[sprite.ShownAt(moment.Col, moment.Row, moment.Clock)]
+	picture, drawn := a.drawn[a.turns.ShownAt(sprite, moment.Col, moment.Row, moment.Clock)]
 
 	return picture, drawn
 }
@@ -296,7 +303,7 @@ func (a *Art) parts(sprite art.Sprite, moment Moment, pieces []art.PiecePart) ([
 	clock := sprite.CellClock(moment.Clock, moment.Col, moment.Row)
 	parts := make([]Part, 0, len(pieces))
 	for _, piece := range pieces {
-		picture, drawn := a.drawn[sprite.Moved(piece.Tile, clock)]
+		picture, drawn := a.drawn[a.turns.Moved(sprite, piece.Tile, clock)]
 		if !drawn {
 			return nil, false
 		}

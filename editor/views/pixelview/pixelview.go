@@ -97,9 +97,14 @@ type State struct {
 	// strip, play whether the frames are being played, and onion shows the
 	// frame before the one in hand faintly over it (increment 90).
 	inFrame map[ids.ULID]int
-	frames  framesRow
-	play    playing
-	onion   *ui.Toggle
+	// inSeq is the sequence in hand of each tile that is not at its
+	// first, by the tile, counted from zero, and turns remembers the order
+	// each tile's sequences show in while they play (increment 91).
+	inSeq  map[ids.ULID]int
+	turns  *art.Turns
+	frames framesRow
+	play   playing
+	onion  *ui.Toggle
 	// under is how far the strip is scrolled, when it needs more height
 	// than the canvas can spare (increment 90).
 	under     ui.Scroll
@@ -173,6 +178,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
 		current: 0, inFrame: map[ids.ULID]int{}, frames: newFramesRow(), play: playing{on: false, clock: 0},
+		inSeq: map[ids.ULID]int{}, turns: art.NewTurns(),
 		under:     ui.NewScroll(),
 		onion:     &ui.Toggle{ID: "frame-before", Label: "Frame before", Rect: ui.Zero(), On: false},
 		sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, sheetMoving: false, spot: image.Pt(0, 0),

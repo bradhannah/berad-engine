@@ -38,12 +38,14 @@ const (
 // Version 3 of sprites added further tiles and how a cell chooses among
 // them (increment 70), and reads versions 1 and 2 unchanged. Version 4 of
 // sprites added each tile's frames and how cells keep time (increment 90),
-// and reads the versions before it unchanged. Figures began at version 1
-// (increment 86).
+// and reads the versions before it unchanged. Version 5 of sprites added a
+// tile's further sequences and what comes next when one ends (increment
+// 91), and reads the versions before it unchanged. Figures began at
+// version 1 (increment 86).
 const (
 	PaletteVersion  = 2
 	TileVersion     = 2
-	SpriteVersion   = 4
+	SpriteVersion   = 5
 	FigureVersion   = 1
 	SettingsVersion = 1
 	StandInsVersion = 1
@@ -143,11 +145,11 @@ func unchanged() map[int]content.Migration {
 // SpriteFormat returns the sprite format registration.
 func SpriteFormat() content.Format {
 	same := func(data json.RawMessage) (json.RawMessage, error) { return data, nil }
-	const first, second, third = 1, 2, 3
+	const first, second, third, fourth = 1, 2, 3, 4
 
 	return content.Format{
 		Name: SpriteFormatName, Current: SpriteVersion,
-		Migrations: map[int]content.Migration{first: same, second: same, third: same},
+		Migrations: map[int]content.Migration{first: same, second: same, third: same, fourth: same},
 	}
 }
 

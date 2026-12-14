@@ -654,10 +654,11 @@ type plan struct {
 	pieces []int
 	// says is the step's sentence, and inHand, when not negative, the tile
 	// to take in hand once it is done; frames, when given, is the frame of
-	// each tile to take in hand then.
-	says   string
-	inHand int
-	frames []int
+	// each tile to take in hand then, and sequences the sequence of each.
+	says      string
+	inHand    int
+	frames    []int
+	sequences []int
 }
 
 // planFrom is a plan that keeps the sprite as it is, to change from.
@@ -673,20 +674,20 @@ func planFrom(sprite art.Sprite) plan {
 	return plan{
 		tiles: tiles, moves: moves, apart: sprite.Apart, fresh: nil, gone: nil, arrange: sprite.Arrange,
 		across: sprite.Across, weights: slices.Clone(sprite.Weights), shuffle: sprite.Shuffle,
-		pieces: slices.Clone(sprite.Pieces), says: "", inHand: -1, frames: nil,
+		pieces: slices.Clone(sprite.Pieces), says: "", inHand: -1, frames: nil, sequences: nil,
 	}
 }
 
 // add adds a tile to be made, from its data: one that does not move.
 func (p *plan) add(data json.RawMessage) {
 	p.tiles, p.fresh = append(p.tiles, ids.ULID{}), append(p.fresh, data)
-	p.moves = append(p.moves, art.Motion{Ticks: 0, Next: nil})
+	p.moves = append(p.moves, art.Motion{Ticks: 0, Next: nil, Then: nil, More: nil})
 }
 
 // drop takes a tile away, with the frames after it, all to be deleted.
 func (p *plan) drop(index int) {
 	p.gone = append(p.gone, p.tiles[index])
-	for _, frame := range p.moves[index].Next {
+	for _, frame := range p.moves[index].After() {
 		p.gone = append(p.gone, frame.Tile)
 	}
 	p.tiles, p.moves = slices.Delete(p.tiles, index, index+1), slices.Delete(p.moves, index, index+1)
@@ -712,6 +713,13 @@ func (p *plan) unmade() (*ids.ULID, bool) {
 		for index := range motion.Next {
 			if motion.Next[index].Tile.IsZero() {
 				return &motion.Next[index].Tile, true
+			}
+		}
+		for _, sequence := range motion.More {
+			for index := range sequence.Frames {
+				if sequence.Frames[index].Tile.IsZero() {
+					return &sequence.Frames[index].Tile, true
+				}
 			}
 		}
 	}
@@ -865,7 +873,7 @@ func resized(sprite art.Sprite, across, down int, first json.RawMessage) plan {
 			continue
 		}
 		next.gone = append(next.gone, tile)
-		for _, frame := range before.moves[place].Next {
+		for _, frame := range before.moves[place].After() {
 			next.gone = append(next.gone, frame.Tile)
 		}
 	}
@@ -888,15 +896,22 @@ func (s *State) addTile(ctx *frame.Context, sprite art.Sprite) {
 		return
 	}
 	next := planFrom(sprite)
-	copied := art.Motion{Ticks: next.moves[index].Ticks, Next: nil}
-	for place, each := range frames {
+	// The copy moves as the tile does, through the same sequences, each
+	// frame a drawing of its own still to be made.
+	copied := next.moves[index].Clone()
+	for _, each := range frames {
 		data, found := s.tileData(ctx.Docs, each.Tile)
 		if !found {
 			return
 		}
 		next.fresh = append(next.fresh, data)
-		if place > 0 {
-			copied.Next = append(copied.Next, art.Frame{Tile: ids.ULID{}, Ticks: each.Ticks})
+	}
+	for place := range copied.Next {
+		copied.Next[place].Tile = ids.ULID{}
+	}
+	for _, sequence := range copied.More {
+		for place := range sequence.Frames {
+			sequence.Frames[place].Tile = ids.ULID{}
 		}
 	}
 	next.tiles, next.moves = append(next.tiles, ids.ULID{}), append(next.moves, copied)
@@ -1051,6 +1066,11 @@ func (s *State) arrangeNow(ctx *frame.Context, next plan, gesture string, made [
 	s.commandAsking(ctx, arrange, args, func(protocol.Result) {
 		if next.inHand >= 0 {
 			s.current = next.inHand
+		}
+		for index, inHand := range next.sequences {
+			if index < len(next.tiles) {
+				s.inSeq[next.tiles[index]] = inHand
+			}
 		}
 		for index, inHand := range next.frames {
 			if index < len(next.tiles) {

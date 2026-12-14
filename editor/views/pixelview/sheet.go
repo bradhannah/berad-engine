@@ -225,12 +225,8 @@ func (s *State) tileUnder(docs frame.Docs, pixel image.Point, size int) string {
 	if s.several() {
 		index = floorDiv(pixel.Y, size)*s.sheetSize.X + floorDiv(pixel.X, size)
 	}
-	under := " · tile " + strconv.Itoa(index+1)
-	if index >= 0 && index <= len(sprite.More) && len(sprite.Frames(index)) > 1 {
-		under += ", frame " + strconv.Itoa(s.frameOf(sprite, index)+1)
-	}
 
-	return under
+	return " · tile " + strconv.Itoa(index+1) + s.frameSaid(sprite, index)
 }
 
 // hasTiles answers input scripts about the sprite's tiles:

@@ -187,7 +187,7 @@ func (s *State) openPieces(ctx *frame.Context, wallID ids.ULID, held tiles.Defin
 		// with one each.
 		moves := art.CloneMoves(sprite.Moves)
 		if len(moves) > 0 {
-			moves = append(moves, slices.Repeat([]art.Motion{{Ticks: 0, Next: nil}}, len(made))...)
+			moves = append(moves, slices.Repeat([]art.Motion{{Ticks: 0, Next: nil, Then: nil, More: nil}}, len(made))...)
 		}
 		args := artplugin.ArrangeArgs{
 			Tiles: append([]ids.ULID{sprite.Tile}, made...), Arrange: art.ArrangePieces, Across: 0, Weights: nil,

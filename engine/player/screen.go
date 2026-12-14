@@ -249,15 +249,16 @@ func (s *Screen) drawEdged(level *tilefloor.Floor, layer string, col, row int, r
 // moment is a cell at the tick being drawn.
 func (s *Screen) moment(col, row int) Moment { return Moment{Col: col, Row: row, Clock: s.clock} }
 
-// since is how many ticks ago a character began to show a sprite, noting
-// that it begins now when it showed another, or nothing, when last drawn.
-func (s *Screen) since(who, sprite string) uint64 {
+// since is when a character began to show a sprite and how many ticks ago
+// that was, noting that it begins now when it showed another, or nothing,
+// when last drawn.
+func (s *Screen) since(who, sprite string) art.Since {
 	if held, known := s.began[who]; known && held.sprite == sprite && held.tick <= s.clock {
-		return s.clock - held.tick
+		return art.Since{Began: held.tick, Ticks: s.clock - held.tick}
 	}
 	s.began[who] = beginning{sprite: sprite, tick: s.clock}
 
-	return 0
+	return art.Since{Began: s.clock, Ticks: 0}
 }
 
 // drawParts draws the parts of a cell's pieces, each in its own place.

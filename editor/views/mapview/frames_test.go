@@ -96,6 +96,56 @@ func TestACellsFramesTurnInAPreview(t *testing.T) {
 	}
 }
 
+// TestACellsSequencesFollowOneAnotherInAPreview gives the door's sprite a
+// second sequence (increment 91): the first, of one frame, is always
+// followed by the second, which always follows itself. The map being
+// edited shows the first frame; a preview shows the first sequence once
+// through and the second from then on.
+func TestACellsSequencesFollowOneAnotherInAPreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	withArt(t, f)
+	putSecondFrame(t, f)
+	moving := art.Sprite{
+		Tile: lanternTileID, Moves: []art.Motion{{
+			Ticks: 20, Then: []int{0, 1},
+			More: []art.Sequence{{Frames: []art.Frame{{Tile: secondFrameID, Ticks: 10}}, Then: []int{0, 1}}},
+		}},
+	}
+	f.docs.Put(lanternID, "Lantern", &artplugin.SpriteDocument{Sprite: moving})
+	snapshot := lanternID
+	f.state.Changed(client.Update{Snapshot: &snapshot}, f.ctx)
+	f.draw()
+	f.draw()
+	if !f.has("sprite:door") || f.frameOf("frame-at:door:0,0") != 1 {
+		t.Fatalf("a map being edited shows each tile's first frame: %t %d", f.has("sprite:door"),
+			f.frameOf("frame-at:door:0,0"))
+	}
+	f.startPreview("cell:3,3")
+	first, second := 0, 0
+	for range 90 {
+		f.idle(1)
+		f.draw()
+		shown := f.frameOf("frame-at:door:0,0")
+		if shown != f.frameOf("frame-at:door:3,2") {
+			t.Fatal("cells that keep time together show the same frame")
+		}
+		if shown == 1 && second > 0 {
+			t.Fatalf("the first sequence shows again after the second, %d ticks in", first+second)
+		}
+		if shown == 1 {
+			first++
+		} else {
+			second++
+		}
+	}
+	// The preview's clock is a tick on at the first look.
+	if first != 19 || second != 71 {
+		t.Fatalf("the first sequence shows once, to its twentieth tick, and the second from then on: %d and %d",
+			first, second)
+	}
+}
+
 // TestAnNPCsFramesTurnFromWhenItStartsToWalk gives the sprite the clerk's
 // figure shows walking east a second frame: in a preview its frames turn
 // from the first as the clerk starts to walk, and the sprite it stands

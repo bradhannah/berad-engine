@@ -68,15 +68,15 @@ func newStage() *stage {
 	}
 }
 
-// since is how many ticks the figure has shown a sprite for, counted from
-// when it began to: as it started to walk, stopped or turned.
-func (g *stage) since(sprite ids.ULID) uint64 {
+// since is when the figure began to show a sprite, as it started to walk,
+// stopped or turned, and how many ticks ago that was.
+func (g *stage) since(sprite ids.ULID) art.Since {
 	now := g.run.Tick()
 	if g.shown != sprite || g.began > now {
 		g.shown, g.began = sprite, now
 	}
 
-	return now - g.began
+	return art.Since{Began: g.began, Ticks: now - g.began}
 }
 
 // fit gives the stage a floor so many cells across. When that changes the

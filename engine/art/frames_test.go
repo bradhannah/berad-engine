@@ -25,8 +25,9 @@ func moving() art.Sprite {
 func TestATilesFramesTurnByTheClock(t *testing.T) {
 	t.Parallel()
 	sprite := moving()
-	if !sprite.Moving() || sprite.Turn(0) != 60 || len(sprite.Frames(0)) != 3 || len(sprite.Frames(1)) != 1 {
-		t.Fatalf("frames: %+v and %+v, a turn of %d", sprite.Frames(0), sprite.Frames(1), sprite.Turn(0))
+	if !sprite.Moving() || sprite.Sequenced() || len(sprite.Frames(0)) != 3 || len(sprite.Frames(1)) != 1 ||
+		len(sprite.Sequences(0)) != 1 {
+		t.Fatalf("frames: %+v and %+v", sprite.Frames(0), sprite.Frames(1))
 	}
 	for clock, frame := range map[uint64]int{0: 0, 9: 0, 10: 1, 29: 1, 30: 2, 59: 2, 60: 0, 70: 1, 6000: 0, 6035: 2} {
 		if got := sprite.FrameAt(0, clock); got != frame {
@@ -163,8 +164,8 @@ func TestMovesMustFitTheTiles(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if art.SpriteFormat().Current != 4 || art.SpriteFormat().Migrations[3] == nil {
-		t.Fatal("sprites are version 4 and read version 3")
+	if art.SpriteFormat().Current != 5 || art.SpriteFormat().Migrations[3] == nil || art.SpriteFormat().Migrations[4] == nil {
+		t.Fatal("sprites are version 5 and read versions 3 and 4")
 	}
 	upgraded, err := art.SpriteFormat().Migrations[3](still)
 	if err != nil || string(upgraded) != string(still) {
