@@ -42,7 +42,7 @@ const (
 )
 
 // Sprite is what a definition shows: one or more tiles, each one cell in
-// size, of one frame; bigger and animated sprites come later.
+// size; bigger sprites come later.
 //
 // Tile is the sprite's first tile, which is all a character shows, and More
 // its others in order. Arrange says how a cell of a map chooses among them:
@@ -53,6 +53,11 @@ const (
 // the first joins, the first being the piece that joins nothing. The
 // editor chooses how a sprite is arranged when it makes one (increment 89):
 // Start is a sprite as it is made.
+//
+// Moves says how each tile moves, one for each tile in order, when any has
+// a frame after its first (increment 90); a sprite none of whose tiles
+// moves has none. Apart says that the cells of a map each keep their own
+// time, and not all the same.
 //
 // Template names the template the sprite is drawn to in the editor, if any:
 // rules about where it may be painted and guides to draw to (increment 16).
@@ -65,13 +70,16 @@ type Sprite struct {
 	Weights  []int       `json:"weights,omitempty"`
 	Shuffle  int         `json:"shuffle,omitempty"`
 	Pieces   []int       `json:"pieces,omitempty"`
+	Moves    []Motion    `json:"moves,omitempty"`
+	Apart    bool        `json:"apart,omitempty"`
 	Template ids.ULID    `json:"template,omitzero"`
 }
 
 // OneTile returns a sprite of one tile, drawn to a template or to none.
 func OneTile(tile, template ids.ULID) Sprite {
 	return Sprite{
-		Tile: tile, More: nil, Arrange: ArrangeOne, Across: 0, Weights: nil, Shuffle: 0, Pieces: nil, Template: template,
+		Tile: tile, More: nil, Arrange: ArrangeOne, Across: 0, Weights: nil, Shuffle: 0, Pieces: nil, Moves: nil,
+		Apart: false, Template: template,
 	}
 }
 
@@ -133,11 +141,12 @@ func (s Sprite) Tiles() []ids.ULID {
 }
 
 // Equal reports whether two sprites hold the same tiles, arranged the same
-// way, drawn to the same template.
+// way and moving the same way, drawn to the same template.
 func (s Sprite) Equal(other Sprite) bool {
 	return s.Tile == other.Tile && slices.Equal(s.More, other.More) && s.Arrange == other.Arrange &&
 		s.Across == other.Across && slices.Equal(s.Weights, other.Weights) && s.Shuffle == other.Shuffle &&
-		slices.Equal(s.Pieces, other.Pieces) && s.Template == other.Template
+		slices.Equal(s.Pieces, other.Pieces) && slices.EqualFunc(s.Moves, other.Moves, Motion.Equal) &&
+		s.Apart == other.Apart && s.Template == other.Template
 }
 
 // Down is how many tiles tall a pattern's grid is.
@@ -215,15 +224,8 @@ func (s Sprite) pick(col, row int) int {
 	if total < 1 {
 		return 0
 	}
-	//nolint:gosec // A position is mixed as bits, whatever its sign.
-	mixed := uint64(col)*mixCol ^ uint64(row)*mixRow ^ uint64(s.Shuffle)*mixShuffle
-	mixed ^= mixed >> shiftFirst
-	mixed *= mixFirst
-	mixed ^= mixed >> shiftNext
-	mixed *= mixSecond
-	mixed ^= mixed >> shiftLast
 	//nolint:gosec // The total of at most 64 weights of at most 9 fits either way.
-	chosen := int(mixed % uint64(total))
+	chosen := int(mixed(col, row, s.Shuffle) % uint64(total))
 	for index, weight := range s.Weights {
 		if chosen < weight {
 			return index
@@ -234,7 +236,22 @@ func (s Sprite) pick(col, row int) int {
 	return 0
 }
 
-// Validate reports a sprite whose tiles do not fit how they are arranged.
+// mixed is a cell's column and row and a number that moves every cell
+// together, mixed into one number.
+func mixed(col, row, salt int) uint64 {
+	//nolint:gosec // A position is mixed as bits, whatever its sign.
+	mix := uint64(col)*mixCol ^ uint64(row)*mixRow ^ uint64(salt)*mixShuffle
+	mix ^= mix >> shiftFirst
+	mix *= mixFirst
+	mix ^= mix >> shiftNext
+	mix *= mixSecond
+	mix ^= mix >> shiftLast
+
+	return mix
+}
+
+// Validate reports a sprite whose tiles do not fit how they are arranged,
+// or whose frames do not fit its tiles.
 func (s Sprite) Validate() error {
 	count := 1 + len(s.More)
 	switch {
@@ -242,7 +259,11 @@ func (s Sprite) Validate() error {
 		return fmt.Errorf("%w: sprite has a tile with no ID", ErrData)
 	case count > MaxTiles:
 		return fmt.Errorf("%w: sprite has %d tiles, more than %d", ErrData, count, MaxTiles)
-	case s.Pieced() || len(s.Pieces) > 0:
+	}
+	if err := s.validateMoves(); err != nil {
+		return err
+	}
+	if s.Pieced() || len(s.Pieces) > 0 {
 		return s.validatePieces()
 	}
 

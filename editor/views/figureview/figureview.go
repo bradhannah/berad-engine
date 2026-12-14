@@ -160,7 +160,7 @@ func (s *State) sync(ctx *frame.Context) {
 		if !held {
 			continue
 		}
-		for _, tileID := range sprite.Tiles() {
+		for _, tileID := range sprite.Held() {
 			watch(tileID)
 		}
 	}

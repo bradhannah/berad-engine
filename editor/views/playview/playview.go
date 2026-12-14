@@ -198,6 +198,9 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 		return
 	}
 	s.travel(ctx)
+	// A character's frames turn from when it began to show its sprite,
+	// which is noted each tick and not only when the game is drawn.
+	s.screen.Watch(s.game)
 	s.sound.update(ctx, s.game, step)
 }
 

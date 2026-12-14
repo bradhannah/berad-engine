@@ -91,7 +91,8 @@ func (s *State) notePast(docs frame.Docs, sprite art.Sprite) {
 		if !held {
 			continue
 		}
-		if tile := s.tileOf(docs, tileID); tile != nil {
+		// What is painted past the shadow is marked on the frame in hand.
+		if tile := s.tileOf(docs, s.handOf(sprite, tileID)); tile != nil {
 			if past := pastShadow(tile, joins); len(past) > 0 {
 				s.strip.past[joins] = past
 			}

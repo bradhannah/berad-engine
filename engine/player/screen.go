@@ -63,13 +63,24 @@ type Screen struct {
 	scale  float64
 	// origin is where the canvas's top-left corner is drawn in the room.
 	origin image.Point
+	// clock is the tick of the game being drawn, which a sprite's frames
+	// turn by; began is, for each character drawn, the sprite it shows and
+	// the tick it began to: its frames turn from the first (increment 90).
+	clock uint64
+	began map[string]beginning
+}
+
+// beginning is the sprite a character shows and the tick it began to.
+type beginning struct {
+	sprite string
+	tick   uint64
 }
 
 // NewScreen returns a screen with no game to draw yet.
 func NewScreen() *Screen {
 	return &Screen{
 		art: NewArt(), npcSprites: map[ids.ULID]ids.ULID{}, tile: 0, canvas: nil, sharp: nil, scale: 1,
-		origin: image.Pt(0, 0),
+		origin: image.Pt(0, 0), clock: 0, began: map[string]beginning{},
 	}
 }
 
@@ -77,6 +88,7 @@ func NewScreen() *Screen {
 // its art, drawn now from the project's documents.
 func (s *Screen) Start(loaded gameload.Loaded, source gameload.Source) {
 	s.tile, s.npcSprites = loaded.TileSize, loaded.NPCSprites
+	clear(s.began)
 	s.art.Draw(source, loaded.Sprites, loaded.Figures, loaded.TileSize)
 }
 
@@ -96,6 +108,7 @@ func (s *Screen) Tile() int { return s.tile }
 // Draw draws a game into its room as large as the room allows, keeping its
 // shape and centring it; the room around it is left as it was.
 func (s *Screen) Draw(room *ebiten.Image, played *game.Game) {
+	s.Watch(played)
 	view := played.View()
 	width, height := view.Columns*s.tile, view.Rows*s.tile
 	if s.canvas == nil || s.canvas.Bounds().Dx() != width || s.canvas.Bounds().Dy() != height {
@@ -224,13 +237,27 @@ func (s *Screen) drawEdged(level *tilefloor.Floor, layer string, col, row int, r
 		return false
 	}
 	ground, _ := level.GroundOn(layer, col, row) //nolint:errcheck // The cell is on the floor.
-	parts, pieced := s.art.GroundPieces(ground, level.GroundJoins(layer, col, row), s.tile)
+	parts, pieced := s.art.GroundPieces(ground, level.GroundJoins(layer, col, row), s.tile, s.moment(col, row))
 	if !pieced {
 		return false
 	}
 	s.drawParts(parts, rect)
 
 	return true
+}
+
+// moment is a cell at the tick being drawn.
+func (s *Screen) moment(col, row int) Moment { return Moment{Col: col, Row: row, Clock: s.clock} }
+
+// since is how many ticks ago a character began to show a sprite, noting
+// that it begins now when it showed another, or nothing, when last drawn.
+func (s *Screen) since(who, sprite string) uint64 {
+	if held, known := s.began[who]; known && held.sprite == sprite && held.tick <= s.clock {
+		return s.clock - held.tick
+	}
+	s.began[who] = beginning{sprite: sprite, tick: s.clock}
+
+	return 0
 }
 
 // drawParts draws the parts of a cell's pieces, each in its own place.
@@ -249,12 +276,12 @@ func (s *Screen) drawParts(parts []Part, rect image.Rectangle) {
 // it does with more of the same all round, with nothing under it, so the
 // layers below show where it is clear (increment 78).
 func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col, row int) {
-	if parts, pieced := s.art.GroundPlain(part.Ground, part.Source, s.tile); pieced {
+	if parts, pieced := s.art.GroundPlain(part.Ground, part.Source, s.tile, s.moment(col, row)); pieced {
 		s.drawParts(parts, part.Rect.Sub(part.Source.Min))
 
 		return
 	}
-	if picture, shown := s.art.ImageAt(part.Ground, col, row); shown {
+	if picture, shown := s.art.ImageAt(part.Ground, s.moment(col, row)); shown {
 		if piece, ok := picture.SubImage(part.Source).(*ebiten.Image); ok {
 			drawArt(s.canvas, piece, part.Rect.Min)
 		}
@@ -270,13 +297,13 @@ func (s *Screen) drawGroundPart(kinds *tiles.Set, part tilefloor.GroundPart, col
 // a wall or a door as a core with an arm towards each neighbour it joins,
 // and pickups smaller.
 func (s *Screen) drawTop(level *tilefloor.Floor, col, row int, rect image.Rectangle, top string) {
-	if parts, pieced := s.art.Pieces(top, level.Joins(col, row), s.tile); pieced {
+	if parts, pieced := s.art.Pieces(top, level.Joins(col, row), s.tile, s.moment(col, row)); pieced {
 		// A wall drawn as pieces shows the one for what it joins here.
 		s.drawParts(parts, rect)
 
 		return
 	}
-	if picture, shown := s.art.ImageAt(top, col, row); shown {
+	if picture, shown := s.art.ImageAt(top, s.moment(col, row)); shown {
 		drawArt(s.canvas, picture, rect.Min)
 
 		return
@@ -319,6 +346,8 @@ func (s *Screen) drawStandInWall(rect image.Rectangle, mask tiles.Mask, fill col
 // of the four ways it faces, a step of one cell, and action what it is
 // doing, standing or walking, which a figure shows apart (increment 86).
 type body struct {
+	// who names the character, apart from every other drawn.
+	who    string
 	key    string
 	x, y   float64
 	faces  image.Point
@@ -357,21 +386,42 @@ func (s *Screen) spriteOf(played *game.Game, npcID ids.ULID) string {
 	}
 }
 
-// drawCharacters draws the NPCs on the player's floor and the player.
-func (s *Screen) drawCharacters(played *game.Game, view game.View) {
+// Watch notes, at the tick a game is at, what the player and each NPC on
+// the player's floor shows, so that a character's frames turn from when it
+// began to show its sprite (increment 90). Draw does so itself; a game
+// stepped without being drawn is watched each tick.
+func (s *Screen) Watch(played *game.Game) {
+	s.clock = played.Ticks()
+	for _, each := range s.bodies(played, played.View().Floor) {
+		if pose, shown := s.art.Pose(each.key, each.action, each.faces); shown {
+			s.since(each.who, pose.Sprite)
+		}
+	}
+}
+
+// bodies lists the player and the NPCs on a floor.
+func (s *Screen) bodies(played *game.Game, floor ids.ULID) []body {
 	player := played.Player()
 	playerX, playerY := player.At()
 	bodies := []body{{
-		key: art.Player, x: playerX, y: playerY, faces: player.Faces, action: actionOf(player.Moving()), player: true,
+		who: art.Player, key: art.Player, x: playerX, y: playerY, faces: player.Faces,
+		action: actionOf(player.Moving()), player: true,
 	}}
 	for _, character := range played.Characters() {
-		if character.Floor == view.Floor {
+		if character.Floor == floor {
 			bodies = append(bodies, body{
-				key: s.spriteOf(played, character.NPC), x: character.X, y: character.Y, faces: character.Faces,
-				action: actionOf(character.Walking), player: false,
+				who: character.NPC.String(), key: s.spriteOf(played, character.NPC), x: character.X, y: character.Y,
+				faces: character.Faces, action: actionOf(character.Walking), player: false,
 			})
 		}
 	}
+
+	return bodies
+}
+
+// drawCharacters draws the NPCs on the player's floor and the player.
+func (s *Screen) drawCharacters(played *game.Game, view game.View) {
+	bodies := s.bodies(played, view.Floor)
 	slices.SortStableFunc(bodies, func(a, b body) int {
 		switch {
 		case a.y < b.y:
@@ -385,7 +435,9 @@ func (s *Screen) drawCharacters(played *game.Game, view game.View) {
 	for _, each := range bodies {
 		corner := s.CellAt(view, each.x, each.y)
 		if pose, shown := s.art.Pose(each.key, each.action, each.faces); shown {
-			drawPose(s.canvas, pose, corner)
+			// A character's frames turn from the first when it begins to
+			// show a sprite: as it starts to walk, stops or turns.
+			drawPose(s.canvas, s.art.Turned(pose, s.since(each.who, pose.Sprite)), corner)
 
 			continue
 		}

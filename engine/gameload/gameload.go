@@ -361,8 +361,8 @@ func (l *loader) shown(loaded *Loaded) {
 	}
 }
 
-// sprite returns a sprite, and whether it, every tile of it and the tiles'
-// palettes have arrived.
+// sprite returns a sprite, and whether it, every drawing it holds, each
+// tile and its frames, and the drawings' palettes have arrived.
 func (l *loader) sprite(spriteID ids.ULID) (art.Sprite, bool) {
 	var held art.Sprite
 	if !l.need(spriteID, func(document Document) {
@@ -373,7 +373,7 @@ func (l *loader) sprite(spriteID ids.ULID) (art.Sprite, bool) {
 		return held, false
 	}
 	arrived := true
-	for _, tileID := range held.Tiles() {
+	for _, tileID := range held.Held() {
 		if !l.need(tileID, func(Document) {}) {
 			arrived = false
 

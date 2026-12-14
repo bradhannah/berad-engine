@@ -281,11 +281,82 @@ func (s *State) layoutStrip(docs frame.Docs) {
 		s.layoutCards(&lines, sprite, docs)
 		s.layoutField(&lines, sprite)
 	}
-	strip.height = s.layoutFigure(&lines, beside, edge) + stripPad
+	s.layoutFrames(&lines, sprite)
+	need := s.layoutFigure(&lines, beside, edge) + stripPad
+	strip.height = min(need, s.stripMost())
 	top := content.Max.Y - readoutSpace - strip.height
 	strip.area = image.Rect(s.panelWidth(), top, content.Max.X, top+strip.height)
+	// A strip that needs more than it may take scrolls, as a panel's
+	// body does (increment 90).
+	s.under.Body = strip.area
+	s.under.Fit(top - s.under.Offset + need)
+	top -= s.under.Offset
 	strip.shift(top)
+	s.frames.shift(top)
 	s.sits.shift(image.Pt(0, top))
+}
+
+// canvasLeast is the height the strip leaves the canvas over it, or half
+// of what the two share where that is less.
+const canvasLeast = 220
+
+// stripMost is the most height the strip takes of what it shares with the
+// canvas, between the toolbar and the readout: a strip of many lines in a
+// small window would leave no canvas to draw on.
+func (s *State) stripMost() int {
+	canvas := s.canvasOver(0)
+
+	return max(canvas.Dy()-min(canvasLeast, canvas.Dy()/ui.Half), 0)
+}
+
+// updateUnder handles the strip and the figure's board in it, with the
+// wheel over the strip scrolling it. What is scrolled out of the strip
+// lies under the canvas or the readout, and takes no press there.
+func (s *State) updateUnder(input *ui.Input, ctx *frame.Context) {
+	if s.under.Wheel(input, s.strip.area) {
+		s.layout(ctx.Docs)
+	}
+	if s.under.Most == 0 || input.Cursor.In(s.strip.area) {
+		s.updateStrip(input, ctx)
+		s.updateFigure(input, ctx)
+
+		return
+	}
+	cursor, pressed := input.Cursor, input.Pressed
+	input.Cursor, input.Pressed = image.Pt(-1, -1), false
+	s.updateStrip(input, ctx)
+	s.updateFigure(input, ctx)
+	input.Cursor, input.Pressed = cursor, pressed
+}
+
+// drawUnder draws the strip, its frames row and the figure's board,
+// clipped to the strip, with a thumb at its edge while it scrolls.
+func (s *State) drawUnder(screen *ebiten.Image, docs frame.Docs) {
+	shown, ok := s.under.Clip(screen)
+	if !ok || s.strip.area.Empty() {
+		return
+	}
+	s.drawStrip(shown, docs)
+	s.drawFrames(shown)
+	s.drawFigure(shown)
+	s.under.DrawThumb(screen)
+	if area := s.strip.area; s.under.Offset < s.under.Most {
+		// More of the strip lies under its foot: a rule there keeps what
+		// is cut off apart from the readout.
+		ui.Divider(screen, image.Pt(area.Min.X, area.Max.Y), area.Max)
+	}
+}
+
+// revealed scrolls the strip to a point of it that is scrolled out of
+// sight, as an author would, and finds it again with find.
+func (s *State) revealed(docs frame.Docs, find func() (image.Point, bool)) (image.Point, bool) {
+	point, found := find()
+	if !found || !s.under.Reveal(point) {
+		return point, found
+	}
+	s.layout(docs)
+
+	return find()
 }
 
 // layoutTop places the strip's first line: what the sprite is, and the
@@ -487,6 +558,7 @@ func (s *State) updateStrip(input *ui.Input, ctx *frame.Context) {
 	}
 	if sprite.Pieced() {
 		s.updatePieces(input, ctx, sprite)
+		s.updateFrames(input, ctx, sprite)
 
 		return
 	}
@@ -504,6 +576,7 @@ func (s *State) updateStrip(input *ui.Input, ctx *frame.Context) {
 		s.reshuffle(ctx, sprite)
 	}
 	s.updateCards(input, ctx, sprite)
+	s.updateFrames(input, ctx, sprite)
 }
 
 // openMakeIt lists the other four under Make it…, or over it where the
@@ -563,7 +636,13 @@ func (s *State) updateCards(input *ui.Input, ctx *frame.Context, sprite art.Spri
 // made, with the data each starts with, and tiles to delete once the sprite
 // no longer holds them.
 type plan struct {
-	tiles   []ids.ULID
+	tiles []ids.ULID
+	// moves is how each tile moves, one for each of tiles, and apart
+	// whether cells keep their own time (increment 90). A frame to be made
+	// has no drawing until it is: its data comes after the new tiles' in
+	// fresh, in the tiles' order.
+	moves   []art.Motion
+	apart   bool
 	fresh   []json.RawMessage
 	gone    []ids.ULID
 	arrange art.Arrangement
@@ -574,18 +653,70 @@ type plan struct {
 	// pieces.
 	pieces []int
 	// says is the step's sentence, and inHand, when not negative, the tile
-	// to take in hand once it is done.
+	// to take in hand once it is done; frames, when given, is the frame of
+	// each tile to take in hand then.
 	says   string
 	inHand int
+	frames []int
 }
 
 // planFrom is a plan that keeps the sprite as it is, to change from.
 func planFrom(sprite art.Sprite) plan {
-	return plan{
-		tiles: sprite.Tiles(), fresh: nil, gone: nil, arrange: sprite.Arrange, across: sprite.Across,
-		weights: slices.Clone(sprite.Weights), shuffle: sprite.Shuffle, pieces: slices.Clone(sprite.Pieces), says: "",
-		inHand: -1,
+	tiles := sprite.Tiles()
+	moves := make([]art.Motion, len(tiles))
+	for index, motion := range art.CloneMoves(sprite.Moves) {
+		if index < len(moves) {
+			moves[index] = motion
+		}
 	}
+
+	return plan{
+		tiles: tiles, moves: moves, apart: sprite.Apart, fresh: nil, gone: nil, arrange: sprite.Arrange,
+		across: sprite.Across, weights: slices.Clone(sprite.Weights), shuffle: sprite.Shuffle,
+		pieces: slices.Clone(sprite.Pieces), says: "", inHand: -1, frames: nil,
+	}
+}
+
+// add adds a tile to be made, from its data: one that does not move.
+func (p *plan) add(data json.RawMessage) {
+	p.tiles, p.fresh = append(p.tiles, ids.ULID{}), append(p.fresh, data)
+	p.moves = append(p.moves, art.Motion{Ticks: 0, Next: nil})
+}
+
+// drop takes a tile away, with the frames after it, all to be deleted.
+func (p *plan) drop(index int) {
+	p.gone = append(p.gone, p.tiles[index])
+	for _, frame := range p.moves[index].Next {
+		p.gone = append(p.gone, frame.Tile)
+	}
+	p.tiles, p.moves = slices.Delete(p.tiles, index, index+1), slices.Delete(p.moves, index, index+1)
+}
+
+// sent is how the tiles move as the sprite saves it: nothing when none
+// does.
+func (p *plan) sent() []art.Motion {
+	if !slices.ContainsFunc(p.moves, art.Motion.Moves) {
+		return nil
+	}
+
+	return p.moves
+}
+
+// unmade is the next drawing still to be made, a tile or a frame after
+// one, and whether it is a frame; nil when all are made.
+func (p *plan) unmade() (*ids.ULID, bool) {
+	if slot := slices.IndexFunc(p.tiles, ids.ULID.IsZero); slot >= 0 {
+		return &p.tiles[slot], false
+	}
+	for _, motion := range p.moves {
+		for index := range motion.Next {
+			if motion.Next[index].Tile.IsZero() {
+				return &motion.Next[index].Tile, true
+			}
+		}
+	}
+
+	return nil, false
 }
 
 // grow makes a sprite of one tile one of the other four, the one way a
@@ -665,8 +796,11 @@ func (s *State) takeOthersAway(ctx *frame.Context, sprite art.Sprite) {
 		return
 	}
 	next := planFrom(sprite)
-	next.gone, next.tiles, next.inHand = slices.Clone(sprite.More), next.tiles[:1], 0
-	next.says = "Took " + strings.Join(s.tileNames(ctx.Docs, next.gone), ", ") + " away from " +
+	for len(next.tiles) > 1 {
+		next.drop(1)
+	}
+	next.inHand = 0
+	next.says = "Took " + strings.Join(s.tileNames(ctx.Docs, sprite.More), ", ") + " away from " +
 		s.spriteName(ctx.Docs) + ", which no cell showed"
 	s.rearrange(ctx, next)
 }
@@ -710,23 +844,29 @@ func (s *State) resizePattern(ctx *frame.Context, sprite art.Sprite, wider, tall
 // in their places, a new tile, started from the first tile's data, wherever
 // the grid has grown, and the tiles left outside it to delete.
 func resized(sprite art.Sprite, across, down int, first json.RawMessage) plan {
-	next := planFrom(sprite)
-	next.across, next.tiles = across, make([]ids.ULID, 0, across*down)
+	before, next := planFrom(sprite), planFrom(sprite)
+	next.across, next.tiles, next.moves = across, make([]ids.ULID, 0, across*down), make([]art.Motion, 0, across*down)
 	kept := map[ids.ULID]bool{}
 	for row := range down {
 		for col := range across {
 			if col < sprite.Across && row < sprite.Down() {
-				tile := sprite.Tiles()[row*sprite.Across+col]
-				next.tiles, kept[tile] = append(next.tiles, tile), true
+				// A tile that stays keeps its frames.
+				place := row*sprite.Across + col
+				next.tiles, kept[before.tiles[place]] = append(next.tiles, before.tiles[place]), true
+				next.moves = append(next.moves, before.moves[place])
 
 				continue
 			}
-			next.tiles, next.fresh = append(next.tiles, ids.ULID{}), append(next.fresh, first)
+			next.add(first)
 		}
 	}
-	for _, tile := range sprite.Tiles() {
-		if !kept[tile] {
-			next.gone = append(next.gone, tile)
+	for place, tile := range before.tiles {
+		if kept[tile] {
+			continue
+		}
+		next.gone = append(next.gone, tile)
+		for _, frame := range before.moves[place].Next {
+			next.gone = append(next.gone, frame.Tile)
 		}
 	}
 
@@ -734,34 +874,57 @@ func resized(sprite art.Sprite, across, down int, first json.RawMessage) plan {
 }
 
 // addTile adds a tile to those picked at random, a copy of the tile in
-// hand. It is as likely as a tile picked once, and is taken in hand.
+// hand with its frames. It is as likely as a tile picked once, and is
+// taken in hand.
 func (s *State) addTile(ctx *frame.Context, sprite art.Sprite) {
 	if sprite.Arrange != art.ArrangeRandom || 1+len(sprite.More) >= MaxRandom {
 		return
 	}
-	inHand, _ := s.tileID(ctx.Docs)
-	data, found := s.tileData(ctx.Docs, inHand)
-	if !found {
+	index := min(s.current, len(sprite.More))
+	frames := sprite.Frames(index)
+	if len(sprite.Held())+len(frames) > art.MaxTiles {
+		ctx.Frame.Refuse(tooManyDrawings())
+
 		return
 	}
 	next := planFrom(sprite)
-	next.tiles, next.fresh = append(next.tiles, ids.ULID{}), []json.RawMessage{data}
+	copied := art.Motion{Ticks: next.moves[index].Ticks, Next: nil}
+	for place, each := range frames {
+		data, found := s.tileData(ctx.Docs, each.Tile)
+		if !found {
+			return
+		}
+		next.fresh = append(next.fresh, data)
+		if place > 0 {
+			copied.Next = append(copied.Next, art.Frame{Tile: ids.ULID{}, Ticks: each.Ticks})
+		}
+	}
+	next.tiles, next.moves = append(next.tiles, ids.ULID{}), append(next.moves, copied)
 	next.weights, next.inHand = append(next.weights, 1), len(next.tiles)-1
-	next.says = "Added a copy of " + s.tileNames(ctx.Docs, []ids.ULID{inHand})[0] + " to " + s.spriteName(ctx.Docs)
+	next.says = "Added a copy of " + s.tileNames(ctx.Docs, []ids.ULID{sprite.Tiles()[index]})[0] + " to " +
+		s.spriteName(ctx.Docs)
+	if len(frames) > 1 {
+		next.says += ", with its " + strconv.Itoa(len(frames)) + " frames"
+	}
 	s.rearrange(ctx, next)
 }
 
+// tooManyDrawings says why a sprite cannot be given another drawing.
+func tooManyDrawings() string {
+	return fmt.Sprintf("A sprite holds at most %d drawings, counting every frame of every tile", art.MaxTiles)
+}
+
 // removeTile takes the tile in hand away from those picked at random, and
-// deletes it; undo brings it back. The last tile stays.
+// deletes it with its frames; undo brings it back. The last tile stays.
 func (s *State) removeTile(ctx *frame.Context, sprite art.Sprite) {
 	if sprite.Arrange != art.ArrangeRandom || len(sprite.More) == 0 {
 		return
 	}
 	next := planFrom(sprite)
 	index := min(s.current, len(next.tiles)-1)
-	next.gone = []ids.ULID{next.tiles[index]}
-	next.says = "Took " + s.tileNames(ctx.Docs, next.gone)[0] + " away from " + s.spriteName(ctx.Docs)
-	next.tiles, next.weights = slices.Delete(next.tiles, index, index+1), slices.Delete(next.weights, index, index+1)
+	next.says = "Took " + s.tileNames(ctx.Docs, next.tiles[index:index+1])[0] + " away from " + s.spriteName(ctx.Docs)
+	next.drop(index)
+	next.weights = slices.Delete(next.weights, index, index+1)
 	next.inHand = min(index, len(next.tiles)-1)
 	s.rearrange(ctx, next)
 }
@@ -829,10 +992,16 @@ func (s *State) tileNames(docs frame.Docs, tiles []ids.ULID) []string {
 }
 
 // freshName is the first of "Tile 1", "Tile 2" and so on that none of the
-// sprite's tiles has; a tile's name need only be unique within its sprite.
-func freshName(taken []string) string {
-	for number := 1; ; number++ {
-		if name := "Tile " + strconv.Itoa(number); !slices.Contains(taken, name) {
+// sprite's drawings has, or for a frame after a tile's first the first of
+// "Frame 2", "Frame 3" and so on; a drawing's name need only be unique
+// within its sprite.
+func freshName(taken []string, isFrame bool) string {
+	word, first := "Tile ", 1
+	if isFrame {
+		word, first = "Frame ", ui.Half
+	}
+	for number := first; ; number++ {
+		if name := word + strconv.Itoa(number); !slices.Contains(taken, name) {
 			return name
 		}
 	}
@@ -843,28 +1012,30 @@ func freshName(taken []string) string {
 // the tiles taken away.
 func (s *State) rearrange(ctx *frame.Context, next plan) {
 	s.stroke.count++
+	s.play.on = false
 	sprite, _ := s.spriteNow(ctx.Docs)
-	s.makeNext(ctx, next, s.gesture(), s.tileNames(ctx.Docs, sprite.Tiles()), nil)
+	s.makeNext(ctx, next, s.gesture(), s.tileNames(ctx.Docs, sprite.Held()), nil)
 }
 
-// makeNext makes the next tile still to be made and then the rest; with
-// none left, it sets the sprite's tiles. taken is the names in use, and
-// made the tiles made so far, deleted again should the sprite refuse them.
+// makeNext makes the next drawing still to be made, a tile or a frame, and
+// then the rest; with none left, it sets the sprite's tiles. taken is the
+// names in use, and made the drawings made so far, deleted again should
+// the sprite refuse them.
 func (s *State) makeNext(ctx *frame.Context, next plan, gesture string, taken []string, made []ids.ULID) {
-	slot := slices.IndexFunc(next.tiles, ids.ULID.IsZero)
-	if slot < 0 {
+	slot, isFrame := next.unmade()
+	if slot == nil {
 		s.arrangeNow(ctx, next, gesture, made)
 
 		return
 	}
-	name := freshName(taken)
+	name := freshName(taken, isFrame)
 	args := project.DocumentArgs{
 		ID: ids.ULID{}, Format: art.TileFormatName, Name: name, Version: 0, Revision: 0, Scope: s.sprite, Folder: "",
 		Tags: nil, Kind: "", Data: next.fresh[len(made)], Layout: nil, Changed: time.Time{},
 	}
 	create := sent{document: project.IndexID(), edit: project.CreateEdit, gesture: gesture, says: next.says}
 	s.commandAsking(ctx, create, args, func(result protocol.Result) {
-		next.tiles[slot] = result.Created
+		*slot = result.Created
 		s.makeNext(ctx, next, gesture, append(taken, name), append(made, result.Created))
 	}, func() { s.deleteTiles(ctx, made, gesture) })
 }
@@ -874,12 +1045,17 @@ func (s *State) makeNext(ctx *frame.Context, next plan, gesture string, taken []
 func (s *State) arrangeNow(ctx *frame.Context, next plan, gesture string, made []ids.ULID) {
 	args := artplugin.ArrangeArgs{
 		Tiles: next.tiles, Arrange: next.arrange, Across: next.across, Weights: next.weights, Shuffle: next.shuffle,
-		Pieces: next.pieces,
+		Pieces: next.pieces, Moves: next.sent(), Apart: next.apart,
 	}
 	arrange := sent{document: s.sprite, edit: artplugin.ArrangeEdit, gesture: gesture, says: next.says}
 	s.commandAsking(ctx, arrange, args, func(protocol.Result) {
 		if next.inHand >= 0 {
 			s.current = next.inHand
+		}
+		for index, inHand := range next.frames {
+			if index < len(next.tiles) {
+				s.inFrame[next.tiles[index]] = inHand
+			}
 		}
 		s.deleteTiles(ctx, next.gone, gesture)
 	}, func() { s.deleteTiles(ctx, made, gesture) })
@@ -936,7 +1112,7 @@ func (s *State) drawStrip(screen *ebiten.Image, _ frame.Docs) {
 	for row := range fieldRows {
 		for col := range strip.field.Dx() / fieldCell {
 			corner := strip.field.Min.Add(image.Pt(col*fieldCell, row*fieldCell))
-			s.drawThumb(screen, sprite.TileAt(col, row), image.Rectangle{
+			s.drawThumb(screen, s.showsIn(sprite, sprite.TileAt(col, row), image.Pt(col, row)), image.Rectangle{
 				Min: corner, Max: corner.Add(image.Pt(fieldCell, fieldCell)),
 			})
 		}
@@ -954,7 +1130,7 @@ func (s *State) drawCards(screen *ebiten.Image, sprite art.Sprite) {
 		}
 		left := card.rect.Min.X + (card.rect.Dx()-cardThumb)/ui.Half
 		thumb := image.Rect(left, card.rect.Min.Y, left+cardThumb, card.rect.Min.Y+cardThumb)
-		s.drawThumb(screen, tiles[index], thumb)
+		s.drawThumb(screen, s.showing(sprite, tiles[index]), thumb)
 		if index == s.current {
 			ui.StrokeRect(screen, thumb.Inset(-ringWidth), ringWidth, ui.ColorSelect())
 		} else {

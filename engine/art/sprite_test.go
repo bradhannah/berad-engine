@@ -41,9 +41,9 @@ func TestSpriteTemplate(t *testing.T) {
 	if err != nil || strings.Contains(string(plain), "template") {
 		t.Fatalf("a sprite drawn to no template is saved as %s: %v", plain, err)
 	}
-	if art.SpriteFormat().Current != 3 || art.SpriteFormat().Migrations[1] == nil ||
+	if art.SpriteFormat().Current != 4 || art.SpriteFormat().Migrations[1] == nil ||
 		art.SpriteFormat().Migrations[2] == nil {
-		t.Fatal("sprites are version 3 and read versions 1 and 2")
+		t.Fatal("sprites are version 4 and read versions 1 and 2")
 	}
 	upgraded, err := art.SpriteFormat().Migrations[1](plain)
 	if err != nil || string(upgraded) != string(plain) {

@@ -2094,7 +2094,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case strings.HasPrefix(state, "sprite:"), strings.HasPrefix(state, "art:"), strings.HasPrefix(state, "npc-sprite:"),
 		strings.HasPrefix(state, "behind:"), strings.HasPrefix(state, "tile-at:"), strings.HasPrefix(state, "piece:"),
 		strings.HasPrefix(state, groundPieceState+":"), strings.HasPrefix(state, onState+":"),
-		strings.HasPrefix(state, "npc-faces:"):
+		strings.HasPrefix(state, "npc-faces:"), strings.HasPrefix(state, "frame-at:"),
+		strings.HasPrefix(state, "npc-frame:"):
 		return s.hasArt(state, docs)
 	case strings.HasPrefix(state, "zoom:"):
 		s.zoom.layout(s.Grid(), s.camera)

@@ -54,6 +54,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.size = pen.Bounds(screen).Size()
 	s.layoutWidgets(docs)
 	s.sprites.refresh(docs, s.camera.tile, s.shownSprites(docs))
+	s.sprites.keepTime(s.previewClock())
 	screen.Fill(ui.ColorPage())
 	grid := s.Grid()
 	area, ok := pen.Clip(screen, grid)
@@ -272,7 +273,7 @@ func (s *State) drawEdged(
 	if ground == "" {
 		return false
 	}
-	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(layer, cell.X, cell.Y), tile)
+	parts, pieced := s.sprites.groundPieces(ground, floorData.GroundJoins(layer, cell.X, cell.Y), tile, cell)
 	if !pieced {
 		return false
 	}
@@ -312,7 +313,7 @@ func drawPartsOver(area *ebiten.Image, parts []piecePart, within, onto image.Rec
 // what it does with more of the same all round (increment 77), with nothing
 // under it.
 func (s *State) drawGround(area *ebiten.Image, part floor.GroundPart, cell Cell, alpha uint8, backing bool) {
-	if parts, pieced := s.sprites.groundPlain(part.Ground, part.Source, s.camera.tile); pieced {
+	if parts, pieced := s.sprites.groundPlain(part.Ground, part.Source, s.camera.tile, cell); pieced {
 		drawPartsOver(area, parts, part.Source, part.Rect, alpha)
 
 		return
@@ -376,7 +377,7 @@ func (s *State) drawTop(
 	area *ebiten.Image, floorData *floor.Floor, cell Cell, rect image.Rectangle, top string, alpha uint8,
 ) {
 	tile := s.camera.tile
-	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile); pieced && tile > 0 {
+	if parts, pieced := s.sprites.pieces(top, floorData.Joins(cell.X, cell.Y), tile, cell); pieced && tile > 0 {
 		// A wall drawn as pieces shows the one for what it joins here
 		// (increment 73), each part in its own place of the cell.
 		s.drawParts(area, parts, rect, alpha)

@@ -26,6 +26,8 @@ import (
 //   - "faces:<way>:<what>" for the figure on the stage, as a game's own
 //     window says it: the way it faces and what shows for it, as
 //     "faces:west:walk:east:flipped";
+//   - "frame:<number>" for the frame of its sprite the figure shows on
+//     the stage, counted from one;
 //   - "at:C,R" when the figure stands still on that cell of the stage;
 //   - "choosing" while the dialog that chooses a sprite is open;
 //   - "used:<words>" while the heading says that of who shows the figure,
@@ -89,6 +91,11 @@ func (s *State) hasState(state string, docs frame.Docs, figure art.Figure) bool 
 		slot := s.stage.slot()
 
 		return s.stage.run != nil && value == slot.Facing.String()+":"+s.shownAs(figure, slot)
+	case "frame":
+		shown, shows := figure.Shows(s.stage.slot(), s.art.Undrawn)
+
+		return s.stage.run != nil && shows &&
+			strconv.Itoa(s.art.FrameAt(shown.Sprite, s.stage.since(shown.Sprite))+1) == value
 	case "at":
 		if s.stage.run == nil {
 			return false

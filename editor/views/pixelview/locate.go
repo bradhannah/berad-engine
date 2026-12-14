@@ -26,13 +26,15 @@ func (s *State) Locate(name string, docs frame.Docs) (image.Point, bool) {
 	}
 	switch kind {
 	case "ui":
-		return s.locateWidget(value)
+		return s.locateWidget(value, docs)
 	case "card":
-		return s.strip.locateCard(value)
+		return s.revealed(docs, func() (image.Point, bool) { return s.strip.locateCard(value) })
+	case frameState, pickState:
+		return s.revealed(docs, func() (image.Point, bool) { return s.frames.locate(kind, value) })
 	case pieceState:
-		return s.strip.locatePiece(value)
+		return s.revealed(docs, func() (image.Point, bool) { return s.strip.locatePiece(value) })
 	case "figure-slot":
-		return s.locateSlot(value)
+		return s.revealed(docs, func() (image.Point, bool) { return s.locateSlot(value) })
 	case "pixel":
 		pixel, ok := parsePixel(value)
 		size, loaded := s.tileSize(docs)
@@ -103,7 +105,7 @@ func (s *State) headerName(paletteID ids.ULID) string {
 // locateWidget finds a button, a field or the grid toggle by its ID, a tool
 // in the left panel as "tool-<tool>", and the fold button and the folded
 // panel's rail as the frame names them.
-func (s *State) locateWidget(widget string) (image.Point, bool) {
+func (s *State) locateWidget(widget string, docs frame.Docs) (image.Point, bool) {
 	if tool, isTool := strings.CutPrefix(widget, "tool-"); isTool {
 		return s.toolList.Locate(tool)
 	}
@@ -112,17 +114,32 @@ func (s *State) locateWidget(widget string) (image.Point, bool) {
 	}
 	buttons := append([]*ui.Button{
 		s.zoomOut, s.zoomIn, s.zoomFit, s.edit, s.templateChoice, s.clearThem, s.outline, s.solid,
-	}, s.strip.buttons()...)
-	buttons = append(buttons, s.whole.buttons()...)
-	buttons = append(buttons, s.sits.which, s.sits.show)
+	}, s.whole.buttons()...)
 	for _, button := range buttons {
 		if button.ID == widget && !button.Rect.Empty() {
 			return ui.Center(button.Rect), true
 		}
 	}
-	for _, toggle := range []*ui.Toggle{s.grid, s.shadowBox, s.marks, s.overlay} {
+	// A button of the strip scrolled out of sight is scrolled to.
+	if at, found := s.revealed(docs, func() (image.Point, bool) { return s.locateUnder(widget) }); found {
+		return at, true
+	}
+	for _, toggle := range []*ui.Toggle{s.grid, s.onion, s.shadowBox, s.marks, s.overlay} {
 		if widget == toggle.ID && !toggle.Rect.Empty() {
 			return ui.Center(toggle.Rect), true
+		}
+	}
+
+	return image.Pt(0, 0), false
+}
+
+// locateUnder finds a button of the strip, its frames row or the figure's
+// board.
+func (s *State) locateUnder(widget string) (image.Point, bool) {
+	buttons := append(s.strip.buttons(), s.frames.buttons()...)
+	for _, button := range append(buttons, s.sits.which, s.sits.show) {
+		if button.ID == widget && !button.Rect.Empty() {
+			return ui.Center(button.Rect), true
 		}
 	}
 
@@ -151,7 +168,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 		return string(s.tool) == value
 	case "filled":
 		return s.filled[Tool(value)]
-	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState:
+	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState, "frames", frameState, "lengths",
+		"drawings", "keeps", "playing", "still", "showing", "strip":
 		return s.hasTiles(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)

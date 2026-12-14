@@ -50,7 +50,7 @@ func (a *SlotArt) Refresh(docs frame.Docs, figure art.Figure, tileSize int) {
 			continue
 		}
 		whole := true
-		for _, tileID := range sprite.Tiles() {
+		for _, tileID := range sprite.Held() {
 			used[tileID] = true
 			picture, made := a.pictures[tileID]
 			if !made {
@@ -88,6 +88,24 @@ func (a *SlotArt) Picture(sprite ids.ULID) (*ebiten.Image, bool) {
 	}
 
 	return a.pictures[held.Tile].Image(), true
+}
+
+// PictureAt returns the picture a held sprite shows once a character has
+// shown it for so many ticks: the frame of its first tile that the frames'
+// lengths give then (increment 90).
+func (a *SlotArt) PictureAt(sprite ids.ULID, since uint64) (*ebiten.Image, bool) {
+	held, ok := a.held[sprite]
+	if !ok {
+		return nil, false
+	}
+
+	return a.pictures[held.DrawingAt(0, since)].Image(), true
+}
+
+// FrameAt is which frame of its first tile a held sprite shows once a
+// character has shown it for so many ticks, counted from zero.
+func (a *SlotArt) FrameAt(sprite ids.ULID, since uint64) int {
+	return a.held[sprite].FrameAt(0, since)
 }
 
 // Holding is what one slot holds and what it shows.

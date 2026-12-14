@@ -126,18 +126,23 @@ func (s *State) drawWhole(screen *ebiten.Image) {
 }
 
 // inHandName names the tile in hand as its sprite's strip does: a wall's
-// or a ground's piece, or "Tile 2".
+// or a ground's piece, or "Tile 2"; and which of its frames is in hand,
+// for a tile of several.
 func (s *State) inHandName(docs frame.Docs) string {
 	sprite, ok := s.spriteNow(docs)
-	tileID, tiled := s.tileID(docs)
-	switch {
-	case !ok || !tiled:
+	if !ok {
 		return "the tile"
-	case sprite.Pieced():
-		return pieceName(s.strip.piece)
+	}
+	index := min(s.current, len(sprite.More))
+	name := s.tileNames(docs, sprite.Tiles()[index:index+1])[0]
+	if sprite.Pieced() {
+		name = pieceName(s.strip.piece)
+	}
+	if len(sprite.Frames(index)) > 1 {
+		name += ", frame " + strconv.Itoa(s.frameOf(sprite, index)+1)
 	}
 
-	return s.tileNames(docs, []ids.ULID{tileID})[0]
+	return name
 }
 
 // wholeTile returns the tile in hand, to copy, paste over or flip, or

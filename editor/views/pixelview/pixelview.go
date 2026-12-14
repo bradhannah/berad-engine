@@ -91,11 +91,23 @@ type State struct {
 	// the one tile in hand, and spot the tile in hand's place among them, as
 	// last laid out (increment 70). shots is each tile's picture, and strip
 	// the tiles' strip under the canvas.
-	current   int
+	current int
+	// inFrame is the frame in hand of each tile that is not at its first,
+	// by the tile, counted from zero; frames is the frames row on the
+	// strip, play whether the frames are being played, and onion shows the
+	// frame before the one in hand faintly over it (increment 90).
+	inFrame map[ids.ULID]int
+	frames  framesRow
+	play    playing
+	onion   *ui.Toggle
+	// under is how far the strip is scrolled, when it needs more height
+	// than the canvas can spare (increment 90).
+	under     ui.Scroll
 	sheetSize image.Point
 	// sheetArrange is how the sprite's tiles were arranged when the sheet
-	// was last laid out.
+	// was last laid out, and sheetMoving whether any of them moved.
 	sheetArrange art.Arrangement
+	sheetMoving  bool
 	spot         image.Point
 	shots        map[ids.ULID]*tileart.Picture
 	strip        tileStrip
@@ -160,7 +172,10 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
 		shape:  noShape(), filled: map[Tool]bool{},
-		current: 0, sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, spot: image.Pt(0, 0),
+		current: 0, inFrame: map[ids.ULID]int{}, frames: newFramesRow(), play: playing{on: false, clock: 0},
+		under:     ui.NewScroll(),
+		onion:     &ui.Toggle{ID: "frame-before", Label: "Frame before", Rect: ui.Zero(), On: false},
+		sheetSize: image.Pt(1, 1), sheetArrange: art.ArrangeOne, sheetMoving: false, spot: image.Pt(0, 0),
 		shots: map[ids.ULID]*tileart.Picture{},
 		strip: newTileStrip(), sits: newFigureBoard(), tileSubs: map[ids.ULID]bool{},
 		hover: image.Pt(0, 0), hovering: false,
@@ -247,13 +262,14 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 // sits in shows.
 func (s *State) syncSubscriptions(ctx *frame.Context) {
 	sprite, _ := s.spriteNow(ctx.Docs)
+	held := sprite.Held()
 	for tileID := range s.tileSubs {
-		if !slices.Contains(sprite.Tiles(), tileID) {
+		if !slices.Contains(held, tileID) {
 			delete(s.tileSubs, tileID)
 			delete(s.subs, tileID)
 		}
 	}
-	for _, tileID := range sprite.Tiles() {
+	for _, tileID := range held {
 		if tileID.IsZero() {
 			continue
 		}
@@ -297,16 +313,16 @@ func (s *State) spriteNow(docs frame.Docs) (art.Sprite, bool) {
 	return held, !held.Tile.IsZero()
 }
 
-// tileID returns the tile in hand: the sprite's only tile, or the one of
-// several last pressed on or chosen in the strip.
+// tileID returns the drawing in hand: the frame in hand of the sprite's
+// only tile, or of the one of several last pressed on or chosen in the
+// strip.
 func (s *State) tileID(docs frame.Docs) (ids.ULID, bool) {
 	sprite, ok := s.spriteNow(docs)
 	if !ok {
 		return ids.ULID{}, false
 	}
-	tiles := sprite.Tiles()
 
-	return tiles[min(s.current, len(tiles)-1)], true
+	return s.drawingOf(sprite, min(s.current, len(sprite.More))), true
 }
 
 // tileSize returns the size of the sprite's tile, once it is loaded.
@@ -474,17 +490,20 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 
 		return
 	}
+	if s.play.on {
+		s.play.clock++
+	}
 	s.keys(input, ctx)
 	frame.CommonKeys(input, ctx)
 	s.updateLeft(input, ctx)
 	s.updateToolbar(input, ctx)
-	s.updateStrip(input, ctx)
-	s.updateFigure(input, ctx)
+	s.updateUnder(input, ctx)
 	s.marks.Update(input)
 	if s.clearThem.Update(input) {
 		s.clearNotAllowed(ctx)
 	}
 	s.updatePanel(input, ctx)
+	s.stopPlay(input)
 	s.updateCanvas(input, ctx)
 	s.keepColour(ctx)
 }
@@ -526,6 +545,7 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 		s.fit(ctx.Docs)
 	}
 	s.grid.Update(input)
+	s.onion.Update(input)
 	s.shadowBox.Update(input)
 	s.overlay.Update(input)
 }
@@ -542,8 +562,7 @@ func (s *State) Draw(screen *ebiten.Image, docs frame.Docs) {
 	s.layout(docs)
 	screen.Fill(ui.ColorPage())
 	s.drawCanvas(screen, docs)
-	s.drawStrip(screen, docs)
-	s.drawFigure(screen)
+	s.drawUnder(screen, docs)
 	s.drawLeft(screen)
 	s.drawToolbar(screen)
 	s.drawReadout(screen, docs)

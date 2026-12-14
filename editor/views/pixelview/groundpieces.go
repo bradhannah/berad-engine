@@ -10,7 +10,6 @@ import (
 	"github.com/bradhannah/berad-engine/editor/ui"
 	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/engine/art"
-	"github.com/bradhannah/berad-engine/engine/ids"
 	"github.com/bradhannah/berad-engine/engine/tiles"
 )
 
@@ -144,8 +143,9 @@ func (s *State) drawPatch(screen *ebiten.Image, sprite art.Sprite) {
 	cells := patchCells()
 	for cell := range cells {
 		corner := patch.Min.Add(cell.Mul(roomCell))
-		s.drawParts(screen, sprite.GroundPieceParts(aroundOf(cells, cell), size, s.isBlank), size,
-			image.Rectangle{Min: corner, Max: corner.Add(image.Pt(roomCell, roomCell))}, fullShown)
+		parts := s.partsShown(sprite, sprite.GroundPieceParts(aroundOf(cells, cell), size, s.isBlank), &cell)
+		s.drawParts(screen, parts, size, image.Rectangle{Min: corner, Max: corner.Add(image.Pt(roomCell, roomCell))},
+			fullShown)
 	}
 	ui.StrokeRect(screen, patch, ui.Hairline, ui.ColorRule())
 }
@@ -179,7 +179,7 @@ func (s *State) asGroundPieces(docs frame.Docs, sprite art.Sprite, next plan) (p
 		if slices.Contains(next.pieces, int(joins)) {
 			continue
 		}
-		next.tiles, next.fresh = append(next.tiles, ids.ULID{}), append(next.fresh, data)
+		next.add(data)
 		next.pieces = append(next.pieces, int(joins))
 	}
 

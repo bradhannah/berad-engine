@@ -183,9 +183,15 @@ func (s *State) openPieces(ctx *frame.Context, wallID ids.ULID, held tiles.Defin
 	}
 	gesture, others := s.gesture(), art.TheFour()[1:]
 	s.makeTiles(ctx, gesture, len(others), nil, func(made []ids.ULID) {
+		// The sprite's one tile keeps its frames; the new pieces start
+		// with one each.
+		moves := art.CloneMoves(sprite.Moves)
+		if len(moves) > 0 {
+			moves = append(moves, slices.Repeat([]art.Motion{{Ticks: 0, Next: nil}}, len(made))...)
+		}
 		args := artplugin.ArrangeArgs{
 			Tiles: append([]ids.ULID{sprite.Tile}, made...), Arrange: art.ArrangePieces, Across: 0, Weights: nil,
-			Shuffle: 0, Pieces: joinsOf(others),
+			Shuffle: 0, Pieces: joinsOf(others), Moves: moves, Apart: sprite.Apart,
 		}
 		s.command(ctx, held.Sprite, artplugin.ArrangeEdit, gesture, args, func(protocol.Result, error) {
 			ctx.Requests.Open(spriteView, held.Sprite, false)

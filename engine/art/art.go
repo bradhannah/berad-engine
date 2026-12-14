@@ -36,12 +36,14 @@ const (
 // and moved colours' shadow records, of tiles loose colours, and of sprites
 // the template a sprite is drawn to; each reads version 1 unchanged.
 // Version 3 of sprites added further tiles and how a cell chooses among
-// them (increment 70), and reads versions 1 and 2 unchanged. Figures began
-// at version 1 (increment 86).
+// them (increment 70), and reads versions 1 and 2 unchanged. Version 4 of
+// sprites added each tile's frames and how cells keep time (increment 90),
+// and reads the versions before it unchanged. Figures began at version 1
+// (increment 86).
 const (
 	PaletteVersion  = 2
 	TileVersion     = 2
-	SpriteVersion   = 3
+	SpriteVersion   = 4
 	FigureVersion   = 1
 	SettingsVersion = 1
 	StandInsVersion = 1
@@ -141,10 +143,11 @@ func unchanged() map[int]content.Migration {
 // SpriteFormat returns the sprite format registration.
 func SpriteFormat() content.Format {
 	same := func(data json.RawMessage) (json.RawMessage, error) { return data, nil }
-	const first, second = 1, 2
+	const first, second, third = 1, 2, 3
 
 	return content.Format{
-		Name: SpriteFormatName, Current: SpriteVersion, Migrations: map[int]content.Migration{first: same, second: same},
+		Name: SpriteFormatName, Current: SpriteVersion,
+		Migrations: map[int]content.Migration{first: same, second: same, third: same},
 	}
 }
 

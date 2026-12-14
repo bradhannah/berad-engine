@@ -426,6 +426,20 @@ func (s *State) previewChanged(update client.Update, ctx *frame.Context) {
 	}
 }
 
+// previewClock is the tick of the preview the window shows, its own or
+// another window's of the zone, and whether it shows one: the frames of
+// what it draws turn by it (increment 90).
+func (s *State) previewClock() (uint64, bool) {
+	switch {
+	case s.preview != nil:
+		return s.preview.game.Ticks(), true
+	case s.remote != nil:
+		return s.remote.tick, true
+	}
+
+	return 0, false
+}
+
 // shownPlayer returns the player of this window's preview or of another
 // window's preview of the zone.
 func (s *State) shownPlayer() (protocol.PreviewEntity, bool) {

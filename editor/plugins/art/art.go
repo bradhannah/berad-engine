@@ -162,12 +162,14 @@ func (d *SpriteDocument) Encode() (json.RawMessage, error) {
 func (d *SpriteDocument) Clone() model.Document {
 	sprite := d.Sprite
 	sprite.More, sprite.Weights = slices.Clone(sprite.More), slices.Clone(sprite.Weights)
+	sprite.Pieces, sprite.Moves = slices.Clone(sprite.Pieces), art.CloneMoves(sprite.Moves)
 
 	return &SpriteDocument{Sprite: sprite}
 }
 
-// Parts lists the sprite's tiles.
-func (d *SpriteDocument) Parts() []ids.ULID { return d.Sprite.Tiles() }
+// Parts lists every drawing the sprite holds: its tiles, and the frames
+// after each.
+func (d *SpriteDocument) Parts() []ids.ULID { return d.Sprite.Held() }
 
 // References lists the template the sprite is drawn to, so deleting the
 // template shows the sprites drawn to it.

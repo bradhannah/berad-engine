@@ -50,7 +50,10 @@ func (h *Hands) Step(played *game.Game, held play.Direction, closeBox bool) game
 //     "north" or "east", and the screen shows that for it: for a player a
 //     figure shows, the slot whose sprite is drawn, with ":flipped" when
 //     it is turned over, as "faces:west:walk:east:flipped" (increment 86);
-//     for a player one sprite shows, "sprite", as "faces:west:sprite".
+//     for a player one sprite shows, "sprite", as "faces:west:sprite";
+//   - "frame:player=N" when the player shows the Nth frame of its sprite,
+//     and "frame:<what>:C,R=N" when that cell shows the Nth frame of its
+//     tile for a stand-in (increment 90).
 func State(state string, played *game.Game, screen *Screen, sound *Sound, floors []ids.ULID) (bool, bool) {
 	kind, value, _ := strings.Cut(state, ":")
 	switch kind {
@@ -76,6 +79,8 @@ func State(state string, played *game.Game, screen *Screen, sound *Sound, floors
 		_, leaving := played.Leaving()
 
 		return leaving, true
+	case "frame":
+		return screen.framed(value, played), true
 	case "faces":
 		player := played.Player()
 
@@ -108,4 +113,25 @@ func placed(kind, value string, played *game.Game, floors []ids.ULID) bool {
 	})
 
 	return found
+}
+
+// framed answers "frame:player=<number>", the frame of its sprite the
+// player shows, counted from one, and "frame:<what>:<col>,<row>=<number>",
+// the frame of its tile a cell shows for a stand-in.
+func (s *Screen) framed(value string, played *game.Game) bool {
+	what, number, _ := strings.Cut(value, "=")
+	if what == art.Player {
+		player := played.Player()
+		pose, shown := s.art.Pose(art.Player, actionOf(player.Moving()), player.Faces)
+
+		return shown && strconv.Itoa(s.art.Frame(pose, s.since(art.Player, pose.Sprite))) == number
+	}
+	key, where, _ := strings.Cut(what, ":")
+	var col, row int
+	if _, err := fmt.Sscanf(where, "%d,%d", &col, &row); err != nil {
+		return false
+	}
+	frame, shown := s.art.FrameAt(key, s.moment(col, row))
+
+	return shown && strconv.Itoa(frame) == number
 }

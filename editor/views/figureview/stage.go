@@ -55,10 +55,28 @@ type stage struct {
 	// as last laid out.
 	area image.Rectangle
 	cell int
+	// shown is the sprite the figure shows, and began the tick it began
+	// to: its frames turn from the first, as a game turns them
+	// (increment 90).
+	shown ids.ULID
+	began uint64
 }
 
 func newStage() *stage {
-	return &stage{run: nil, floor: nil, cols: 0, held: 0, area: ui.Zero(), cell: 0}
+	return &stage{
+		run: nil, floor: nil, cols: 0, held: 0, area: ui.Zero(), cell: 0, shown: ids.ULID{}, began: 0,
+	}
+}
+
+// since is how many ticks the figure has shown a sprite for, counted from
+// when it began to: as it started to walk, stopped or turned.
+func (g *stage) since(sprite ids.ULID) uint64 {
+	now := g.run.Tick()
+	if g.shown != sprite || g.began > now {
+		g.shown, g.began = sprite, now
+	}
+
+	return now - g.began
 }
 
 // fit gives the stage a floor so many cells across. When that changes the
@@ -188,7 +206,7 @@ func (s *State) drawStage(screen *ebiten.Image, _ frame.Docs, figure art.Figure)
 	slot := s.stage.slot()
 	shown, shows := figure.Shows(slot, s.art.Undrawn)
 	said := artplugin.SlotLabel(slot)
-	switch picture, held := s.art.Picture(shown.Sprite); {
+	switch picture, held := s.art.PictureAt(shown.Sprite, s.stage.since(shown.Sprite)); {
 	case shows && held:
 		figureart.DrawPicture(screen, picture, box, shown.Flipped, false)
 		if !shown.Own(slot) {

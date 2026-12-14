@@ -461,7 +461,7 @@ func (s *State) drawSlot(screen *ebiten.Image, held figureart.Holding) {
 // it does.
 func (s *State) slotTip(docs frame.Docs, cursor image.Point) (string, bool) {
 	board := &s.sits
-	if board.menu.IsOpen() {
+	if board.menu.IsOpen() || !cursor.In(s.strip.area) {
 		return "", false
 	}
 	for _, slot := range art.TheSlots() {

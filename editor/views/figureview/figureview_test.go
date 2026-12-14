@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -577,5 +578,43 @@ func TestAShortWindowLeavesTheStageOut(t *testing.T) {
 	f.click("slot:walk:east")
 	if !f.has("hand:walk:east") {
 		t.Fatal("the board still takes a slot in hand")
+	}
+}
+
+// TestTheFiguresFramesTurnOnTheStage gives the sprite for walking east a
+// second frame (increment 90): on the stage its frames turn from the first
+// as the figure starts to walk, each for its own length, as a game turns
+// them.
+func TestTheFiguresFramesTurnOnTheStage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, roomy)
+	walkEast := slotOf(t, "walk:east")
+	second := frametest.ID(200)
+	f.put(second, "Frame 2", &artplugin.TileDocument{Tile: tile(t, true)})
+	moving := art.OneTile(slotTile(walkEast), ids.ULID{})
+	moving.Moves = []art.Motion{{Ticks: 4, Next: []art.Frame{{Tile: second, Ticks: 4}}}}
+	f.docs.Put(slotSprite(walkEast), artplugin.SlotSpriteName("Hero", walkEast), &artplugin.SpriteDocument{Sprite: moving})
+	f.docs.Put(project.IndexID(), "Project", project.NewIndex(f.entries))
+	f.changed(slotSprite(walkEast))
+	f.frame(ui.NewInput(image.Pt(0, 0)))
+	if !f.has("faces:south:stand:south") || !f.has("frame:1") {
+		t.Fatal("standing, the figure shows the one frame of the sprite it stands with")
+	}
+	var walked []string
+	for range 8 {
+		f.hold(1, ui.KeyRight)
+		if !f.has("faces:east:walk:east") {
+			t.Fatalf("the figure walks east: after %d ticks", len(walked))
+		}
+		shown := "frame:1"
+		if f.has("frame:2") {
+			shown = "frame:2"
+		}
+		walked = append(walked, shown)
+	}
+	for tick, shown := range walked {
+		if want := "frame:" + strconv.Itoa(1+tick/4); shown != want {
+			t.Fatalf("walking, each frame shows for four ticks from the first: %v", walked)
+		}
 	}
 }

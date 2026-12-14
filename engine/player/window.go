@@ -162,6 +162,7 @@ func (w *Window) Update() error {
 			w.played, w.problem = nil, "The player's floor is not in the zone."
 		} else {
 			w.travel()
+			w.screen.Watch(w.played)
 			w.sound.Update(w.audio, w.audio, w.played, step)
 		}
 	}
