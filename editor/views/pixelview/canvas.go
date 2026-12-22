@@ -1,6 +1,7 @@
 package pixelview
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
@@ -477,7 +478,7 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	}
 	if problem != "" {
 		s.theme.DrawText(screen, s.theme.FitText(problem, room), left, top+ui.LineHeight, ui.ColorWarn())
-	} else if note := s.note(docs); note != "" {
+	} else if note := cmp.Or(s.selectedNote(docs), s.note(docs)); note != "" {
 		s.theme.DrawText(screen, s.theme.FitText(note, room), left, top+ui.LineHeight, ui.ColorMuted())
 	}
 	if !s.clearThem.Rect.Empty() {

@@ -26,6 +26,10 @@ const (
 	flipDownKey   = ui.Key("V")
 )
 
+// leastButtonH is how low the buttons get in a short window: a key's label
+// with its cap still fits.
+const leastButtonH = 18
+
 // whole is the left panel's buttons that act on what is selected or on the
 // tile in hand as a whole, and where their heading is.
 type whole struct {
@@ -52,8 +56,8 @@ func (w *whole) buttons() []*ui.Button {
 }
 
 // layoutWhole places the buttons one under another, below whatever the left
-// panel shows above, closer together in a window too short to keep them
-// apart.
+// panel shows above. In a window too short for them they close up, and then
+// are less high, so that all five show above the status bar.
 func (s *State) layoutWhole(top int) {
 	buttons := s.whole.buttons()
 	for _, button := range buttons {
@@ -65,11 +69,11 @@ func (s *State) layoutWhole(top int) {
 	top += panelGap
 	s.whole.heading = image.Pt(ui.Inset, top+ui.Gap)
 	top += headingSpace
-	room := s.size.Y - frame.StatusHeight - top - len(buttons)*ui.ButtonH
-	apart := max(0, min(ui.Gap, room/len(buttons)))
+	room := s.size.Y - frame.StatusHeight - top
+	each := max(leastButtonH, min(ui.ButtonH+ui.Gap, room/len(buttons)))
 	for _, button := range buttons {
-		button.Rect = image.Rect(ui.Inset, top, s.panelFull()-ui.Inset, top+ui.ButtonH)
-		top += ui.ButtonH + apart
+		button.Rect = image.Rect(ui.Inset, top, s.panelFull()-ui.Inset, top+min(ui.ButtonH, each))
+		top += each
 	}
 }
 

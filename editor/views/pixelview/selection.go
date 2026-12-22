@@ -399,21 +399,21 @@ func (h *selection) selectedSaid() string {
 	return said
 }
 
-// wayMoved says how far something moved, as "1 up" or "3 down and 2 left",
-// and nothing for no way at all.
+// wayMoved says how far something moved, as "up by 1" or "down by 3 and
+// left by 2", and nothing for no way at all.
 func wayMoved(moved image.Point) string {
 	var ways []string
 	switch {
 	case moved.Y < 0:
-		ways = append(ways, strconv.Itoa(-moved.Y)+" up")
+		ways = append(ways, "up by "+strconv.Itoa(-moved.Y))
 	case moved.Y > 0:
-		ways = append(ways, strconv.Itoa(moved.Y)+" down")
+		ways = append(ways, "down by "+strconv.Itoa(moved.Y))
 	}
 	switch {
 	case moved.X < 0:
-		ways = append(ways, strconv.Itoa(-moved.X)+" left")
+		ways = append(ways, "left by "+strconv.Itoa(-moved.X))
 	case moved.X > 0:
-		ways = append(ways, strconv.Itoa(moved.X)+" right")
+		ways = append(ways, "right by "+strconv.Itoa(moved.X))
 	}
 
 	return strings.Join(ways, " and ")

@@ -262,12 +262,33 @@ func (s *State) selectedInHand(docs frame.Docs) []string {
 	if s.selected == nil {
 		return nil
 	}
-	parts := []string{s.selected.selectedSaid() + " selected"}
-	if _, gone := s.nowhere(docs, s.selected, s.selected.step()); gone.all() > 0 {
-		parts = append(parts, s.lostSaid(docs, gone))
+	_, gone := s.nowhere(docs, s.selected, s.selected.step())
+	if gone.all() == 0 {
+		return []string{s.selected.selectedSaid() + " selected"}
+	}
+	said := strconv.Itoa(len(s.selected.step().pixels)) + " selected"
+	if gone.past > 0 {
+		said += ", " + strconv.Itoa(gone.past) + " past the edge"
+	}
+	if gone.blocked > 0 {
+		said += ", " + strconv.Itoa(gone.blocked) + " not allowed"
 	}
 
-	return parts
+	return []string{said}
+}
+
+// selectedNote says under the canvas what becomes of the selected pixels
+// that are painted nowhere where they are, while there are any.
+func (s *State) selectedNote(docs frame.Docs) string {
+	if s.selected == nil {
+		return ""
+	}
+	_, gone := s.nowhere(docs, s.selected, s.selected.step())
+	if gone.all() == 0 {
+		return ""
+	}
+
+	return s.lostSaid(docs, gone) + ", lost when you let go unless you move " + itOrThem(gone.all()) + " back."
 }
 
 // boxEdges is the outline of a box, as lines of no thickness along the

@@ -23,6 +23,10 @@ func (s *State) Problem(docs frame.Docs) string {
 	return s.problem(docs, size)
 }
 
+// SelectedNote is what the readout's second line says of the selected
+// pixels that are painted nowhere where they are.
+func (s *State) SelectedNote(docs frame.Docs) string { return s.selectedNote(docs) }
+
 // Note is what the readout's second line says when nothing is wrong.
 func (s *State) Note(docs frame.Docs) string { return s.note(docs) }
 

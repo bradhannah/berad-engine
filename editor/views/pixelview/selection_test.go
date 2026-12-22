@@ -9,6 +9,7 @@ import (
 	artplugin "github.com/bradhannah/berad-engine/editor/plugins/art"
 	"github.com/bradhannah/berad-engine/editor/protocol"
 	"github.com/bradhannah/berad-engine/editor/ui"
+	"github.com/bradhannah/berad-engine/editor/views/frame"
 	"github.com/bradhannah/berad-engine/editor/views/pixelview"
 	"github.com/bradhannah/berad-engine/engine/art"
 	"github.com/bradhannah/berad-engine/engine/ids"
@@ -148,7 +149,7 @@ func TestAClickSelectsAWholeThingAndTheArrowsMoveIt(t *testing.T) {
 	if !f.shows(figureOneUp) || !f.has("selected:5") || !f.has("selected-at:1,0") {
 		t.Fatalf("Up moves all five a pixel up, and they stay selected: %s", f.drawn())
 	}
-	if said := f.said(artplugin.PaintEdit); said != "Moved 5 pixels 1 up on Lantern" || f.steps() != 1 {
+	if said := f.said(artplugin.PaintEdit); said != "Moved 5 pixels up by 1 on Lantern" || f.steps() != 1 {
 		t.Fatalf("the move is one step, said in words: %q in %d", said, f.steps())
 	}
 	f.keys("Down")
@@ -192,6 +193,23 @@ func TestWhatIsPassedOverComesBack(t *testing.T) {
 	}
 }
 
+// dragOut presses on a pixel and drags so many pixels across and down,
+// off the tile if it is that far.
+func (f *fixture) dragOut(from string, across, down int) {
+	f.t.Helper()
+	start := f.at(from)
+	press := ui.NewInput(start)
+	press.Pressed, press.Down = true, true
+	f.frame(press)
+	end := ui.NewInput(start.Add(image.Pt(across, down).Mul(f.state.Zoom())))
+	end.Down = true
+	f.frame(end)
+	f.applyAll()
+	end.Down, end.Released = false, true
+	f.frame(end)
+	f.settle()
+}
+
 // TestADragMovesWhatIsSelectedAsOneStep: pressed on what is selected, a
 // drag moves it with the pointer, as one step of undo; and a press anywhere
 // else lets go of it, painting nothing.
@@ -204,11 +222,19 @@ func TestADragMovesWhatIsSelectedAsOneStep(t *testing.T) {
 	if !f.shows("6,1:5 4,3:3 3,4:3 4,4:4 5,5:4 5,6:4") || f.steps() != 1 || !f.has("selected:5") {
 		t.Fatalf("the figure follows the pointer, as one step: %s in %d", f.drawn(), f.steps())
 	}
-	if said := f.said(artplugin.PaintEdit); said != "Moved 5 pixels 2 down and 2 right on Lantern" {
+	if said := f.said(artplugin.PaintEdit); said != "Moved 5 pixels down by 2 and right by 2 on Lantern" {
 		t.Fatalf("the drag is said as a whole: %q", said)
 	}
+	f.dragOut("pixel:4,4", 0, -6)
+	if !f.shows("5,0:4 6,1:5") || !f.has("selected-lost:4") {
+		t.Fatalf("a drag goes on past the tile's edge: %s", f.drawn())
+	}
+	f.dragOut("pixel:5,0", 0, 6)
+	if !f.shows("6,1:5 4,3:3 3,4:3 4,4:4 5,5:4 5,6:4") || f.steps() != 3 {
+		t.Fatalf("dragged back, it is all there: %s", f.drawn())
+	}
 	f.click("pixel:0,7")
-	if !f.has("selected:0") || f.steps() != 1 {
+	if !f.has("selected:0") || f.steps() != 3 {
 		t.Fatal("a click on a clear pixel selects nothing and lets go")
 	}
 }
@@ -249,9 +275,11 @@ func TestPastTheEdgeAndBack(t *testing.T) {
 	if !f.shows(figureTwoUp) || !f.has("selected:5") || !f.has("selected-lost:1") {
 		t.Fatalf("two up, one pixel is past the edge: %s", f.drawn())
 	}
-	want := "state:hand:Lantern · Select · 5 pixels selected · 1 pixel past the tile's edge"
-	if _, said := f.ctx.Frame.LocateStatus(want); !said {
-		t.Fatal("the status bar counts what is past the edge")
+	want := "1 pixel past the tile's edge, lost when you let go unless you move it back."
+	if _, said := f.ctx.Frame.LocateStatus("state:hand:Lantern · Select · 5 selected, 1 past the edge"); !said ||
+		f.state.SelectedNote(f.docs) != want {
+		t.Fatalf("the status bar counts what is past the edge, and under the canvas it says what becomes of it: %q",
+			f.state.SelectedNote(f.docs))
 	}
 	f.keys("Down")
 	f.settle()
@@ -500,19 +528,20 @@ func TestAPiecePutTogetherIsNotSelectedFrom(t *testing.T) {
 }
 
 // TestThePanelsButtonsFitAShortWindow: the five buttons stand one under
-// another, inside the panel and clear of each other, in a window as short
-// as text at 150% leaves, with a rectangle's choice above them.
+// another, above the status bar and clear of each other, in a window of
+// 1200 × 832 at 150%, which leaves a view 800 × 522 points under its tabs,
+// with a rectangle's choice above them.
 func TestThePanelsButtonsFitAShortWindow(t *testing.T) {
 	t.Parallel()
 	f := selecting(t)
 	f.keys("R")
-	for _, size := range []image.Point{image.Pt(1200, 800), image.Pt(800, 554)} {
+	for _, size := range []image.Point{image.Pt(1200, 800), image.Pt(800, 522)} {
 		f.resize(size)
 		above := image.Rect(0, 0, 0, 0)
 		for _, part := range f.state.Toolbar() {
 			switch part.Name {
 			case "Filled", "Cut", "Copy", "Paste", "Flip horizontal", "Flip vertical":
-				if part.Rect.Empty() || part.Rect.Overlaps(above) || part.Rect.Max.Y > size.Y-30 || part.Rect.Min.Y < above.Max.Y {
+				if part.Rect.Empty() || part.Rect.Overlaps(above) || part.Rect.Max.Y > size.Y-frame.StatusHeight || part.Rect.Min.Y < above.Max.Y {
 					t.Fatalf("%s at %v, after %v, in a window of %v", part.Name, part.Rect, above, size)
 				}
 				above = part.Rect
@@ -596,7 +625,7 @@ func TestAHeldArrowKeyIsOneStep(t *testing.T) {
 	hold(ui.KeyDown, true)
 	hold(ui.KeyDown, true)
 	f.settle()
-	if f.steps() != 1 || !f.has("selected-at:1,4") || f.said(artplugin.PaintEdit) != "Moved 5 pixels 3 down on Lantern" {
+	if f.steps() != 1 || !f.has("selected-at:1,4") || f.said(artplugin.PaintEdit) != "Moved 5 pixels down by 3 on Lantern" {
 		t.Fatalf("held for three pixels, one step: %d, %q", f.steps(), f.said(artplugin.PaintEdit))
 	}
 	hold(ui.KeyDown, true)
