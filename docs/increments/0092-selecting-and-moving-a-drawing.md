@@ -116,7 +116,7 @@ Chosen while building, for its author to check:
 
 ## Step results
 
-Not in a pull request yet.
+In [pull request 65](https://github.com/bradhannah/berad-engine/pull/65).
 
 - **Selecting:** `TestAClickSelectsAWholeThingAndTheArrowsMoveIt` clicks a
   drawing of two colours, part of it touching only at a corner, and has all
@@ -181,7 +181,7 @@ Not in a pull request yet.
   moved up a pixel in a second frame, past the edge and back, and played,
   and at 150% dragged off two edges, cut, pasted and flipped. The whole
   real-window suite was not run while this was built.
-- **The whole suite, before the pull request was opened:** at its author's
+- **The whole suite, twice:** at its author's
   word, on 2026-12-22, it was run on `20c051b`, the last commit that changes
   code. `TestSelectMovesADrawingInAWindow` was first run ten times over, and
   passed each time. Of all 111 real-window walks 110 passed, and none was
@@ -189,8 +189,10 @@ Not in a pull request yet.
   in the ten seconds the walk gives it. That walk opens no sprite, and this
   increment changes nothing outside the Pixel editor. Run again it passed
   each time, 8 times on this branch and 26 on `main`, with 24 fixed seeds
-  between them. So the failure was not made to happen again, and its cause
-  is not known.
+  between them. The whole suite was then run a second time on the same
+  commit, and all 111 passed, none skipped, in about 22 minutes. So the
+  failure was not made to happen again, and its cause is not known. Select
+  was looked at once more on the copy after the review's fixes.
 
 ## Not in this increment
 
