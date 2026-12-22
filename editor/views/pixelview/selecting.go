@@ -114,7 +114,8 @@ func (s *State) selectKeys(input *ui.Input, ctx *frame.Context) {
 	if s.tool != ToolSelect {
 		return
 	}
-	if input.Consume(ui.KeyEscape, ui.Plain()) {
+	held := s.selected != nil || s.pointer.doing != pointingNothing
+	if held && input.Consume(ui.KeyEscape, ui.Plain()) {
 		s.escapeSelect(ctx)
 	}
 	if s.selected == nil || s.pointer.doing != pointingNothing {
@@ -250,6 +251,11 @@ func (s *State) selectReadout() string {
 	return fmt.Sprintf("Select a box from %d, %d to %d, %d · %d × %d", s.pointer.from.X, s.pointer.from.Y,
 		s.pointer.to.X, s.pointer.to.Y, area.Dx(), area.Dy())
 }
+
+// selectedHelp is what the line under the canvas says while something is
+// selected and the pointer is off the drawing.
+const selectedHelp = "The arrow keys move what is selected a pixel at a time, and dragging it moves it freely. " +
+	"Escape lets go."
 
 // boxing reports whether a box is being dragged out.
 func (s *State) boxing() bool {

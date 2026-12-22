@@ -337,7 +337,7 @@ func (s *State) letGo(ctx *frame.Context) {
 	if gone.all() == 0 {
 		return
 	}
-	ctx.Frame.Status("Let go: " + s.lostSaid(ctx.Docs, gone) + " " + isAre(gone.all()) + " lost. Cmd+Z brings " +
+	ctx.Frame.Status("Let go: " + s.lostSaid(ctx.Docs, gone) + " " + isAre(gone.all()) + " lost. Undo brings " +
 		itOrThem(gone.all()) + " back.")
 }
 

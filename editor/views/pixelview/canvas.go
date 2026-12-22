@@ -497,6 +497,8 @@ func (s *State) readoutLine(docs frame.Docs, size int) string {
 		return s.shapeReadout(docs)
 	case s.boxing():
 		return s.selectReadout()
+	case !s.hovering && s.selected != nil:
+		return selectedHelp
 	case !s.hovering:
 		return toolHelp(s.tool)
 	}

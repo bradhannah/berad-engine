@@ -289,7 +289,7 @@ func TestPastTheEdgeAndBack(t *testing.T) {
 	f.keys("Up")
 	f.settle()
 	f.keys("B")
-	want = "Let go: 1 pixel past the tile's edge is lost. Cmd+Z brings it back."
+	want = "Let go: 1 pixel past the tile's edge is lost. Undo brings it back."
 	if f.status() != want || !f.has("selected:0") || !f.has("tool:pencil") {
 		t.Fatalf("another tool lets go, and says what is lost: %q", f.status())
 	}
@@ -386,7 +386,7 @@ func TestPasteLandsInTheSamePlaceInAnotherFrame(t *testing.T) {
 	f.settle()
 	f.keys("Cmd+C")
 	f.click("frame:1")
-	want := "Let go: 1 pixel past the tile's edge is lost. Cmd+Z brings it back."
+	want := "Let go: 1 pixel past the tile's edge is lost. Undo brings it back."
 	if !f.shows(figureDrawn) || !f.has("selected:0") || f.status() != want {
 		t.Fatalf("another frame lets go, and says what is lost, and the first is as it was: %q, %s", f.status(), f.drawn())
 	}
