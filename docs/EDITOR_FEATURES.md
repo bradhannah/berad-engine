@@ -740,9 +740,22 @@ under consideration), **open** (undecided).
   the rectangle and the ellipse are in outline or filled, each its own;
   Shift keeps a shape regular, which is how a circle is drawn. The chosen
   colour paints and clear cuts out, and a template's refused pixels are
-  left out and counted. Select, thicker lines and a shape drawn from its
-  middle are not built. See
+  left out and counted. Thicker lines and a shape drawn from its middle
+  are not built. See
   [increment 69](increments/0069-shapes-and-a-tool-rail.md).
+- **Agreed (2026-12-22):** **one Select tool: a click selects a whole
+  thing, a drag a box,** as the Map's does. Its author asked for "a
+  rectangle select and a solid thing select (magic) tool", to "easily
+  select my hero sprite and move it upward in a second cell so I can
+  animate the movement up and down". What is selected moves as one, by the
+  arrow keys or by dragging it. It can **go past the tile's edge**: the
+  part past it shows faintly, comes back if it is moved back, and is lost
+  on letting go, which undo takes back. **Cut** joins Copy, Paste and the
+  two flips, and all five act on what is selected. (Rejected: two tools, a
+  box and a wand; and one tool with a choice of two under it.) That a
+  thing is every painted pixel that touches, whatever its colour, and what
+  lets go of it, were chosen while building, for its author to check. See
+  [increment 92](increments/0092-selecting-and-moving-a-drawing.md).
 - **Agreed (2026-12-06):** **a key switches a tool's choice of two.** Its
   author asked that "for rectange their should be a hotkey to change
   between fill and outline". F switches the tool in hand to the other of
@@ -1027,8 +1040,11 @@ its author on 2026-10-25, over several rounds of questions and wireframes:
   a flip is one step of undo, and leaves out, and counts, the pixels the
   sprite's template does not allow. A tile of another size is refused. The
   buttons, under the tools in the left panel, and the keys, Cmd+C, Cmd+V, H
-  and V, were chosen while building, for its author to check. See
-  [increment 85](increments/0085-a-characters-facings.md).
+  and V, were chosen while building, for its author to check. On 2026-12-22
+  its author said that Copy and Paste should have Cmd+C and Cmd+V, and
+  asked for Cut: it is Cmd+X, and every button now shows its key. See
+  [increment 85](increments/0085-a-characters-facings.md) and
+  [increment 92](increments/0092-selecting-and-moving-a-drawing.md).
 - **Candidate:** a folder names the template its new sprites are drawn to,
   once folders can carry settings; and families of pieces, such as a wall
   family made into a folder of its pieces, each with a template made from
