@@ -80,8 +80,8 @@ func (s *State) SetLeftWidth(width int) { s.left = width }
 
 // layoutLeft places the fold button, the tools and, for a rectangle or an
 // ellipse in hand, Outline and Filled side by side under them; and under
-// those, the buttons that copy, paste over and flip the tile in hand
-// (increment 85).
+// those, the buttons that cut, copy, paste and flip what is selected or the
+// tile in hand (increments 85 and 92).
 func (s *State) layoutLeft() {
 	s.fold.Layout(s.panelFull(), string(s.tool))
 	s.toolList.Rect, s.outline.Rect, s.solid.Rect = ui.Zero(), ui.Zero(), ui.Zero()
@@ -111,14 +111,14 @@ func (s *State) layoutLeft() {
 }
 
 // updateLeft folds the panel, takes a tool from the list or the rail,
-// chooses outline or filled for the shape in hand, and copies, pastes over
-// or flips the tile in hand.
+// chooses outline or filled for the shape in hand, and cuts, copies, pastes
+// or flips what is selected or the tile in hand.
 func (s *State) updateLeft(input *ui.Input, ctx *frame.Context) {
 	if tool, _ := s.fold.Update(input, ctx); tool != "" {
-		s.setTool(Tool(tool))
+		s.setTool(ctx, Tool(tool))
 	}
 	if s.toolList.Update(input).Changed {
-		s.setTool(Tool(s.toolList.Selected))
+		s.setTool(ctx, Tool(s.toolList.Selected))
 	}
 	switch {
 	case s.outline.Update(input):

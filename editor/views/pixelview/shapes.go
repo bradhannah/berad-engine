@@ -26,7 +26,7 @@ func shapePixels(tool Tool, from, end image.Point, filled bool) []image.Point {
 		return rectanglePixels(from, end, filled)
 	case ToolEllipse:
 		return ellipsePixels(from, end, filled)
-	case ToolPencil, ToolEraser, ToolFill, ToolEyedropper:
+	case ToolSelect, ToolPencil, ToolEraser, ToolFill, ToolEyedropper:
 	}
 
 	return nil

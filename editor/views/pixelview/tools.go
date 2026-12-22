@@ -25,10 +25,12 @@ const (
 	ToolEllipse    Tool = "ellipse"
 	ToolFill       Tool = "fill"
 	ToolEyedropper Tool = "eyedropper"
+	ToolSelect     Tool = "select"
 )
 
 // The tools' groups, by job, as the left panel heads them (increment 69).
 const (
+	groupSelect = "SELECT"
 	groupDraw   = "DRAW"
 	groupShapes = "SHAPES"
 	groupFill   = "FILL AND PICK"
@@ -46,6 +48,11 @@ type toolInfo struct {
 // that chooses it and the group it is listed under.
 func tools() []toolInfo {
 	return []toolInfo{
+		{
+			ToolSelect, "Select", "S",
+			"Click a drawing to select all of it, or drag a box round part of it. Drag what is selected to move it.",
+			groupSelect,
+		},
 		{ToolPencil, "Pencil", "B", "Drag to paint pixels in the chosen colour.", groupDraw},
 		{ToolEraser, "Eraser", "E", "Drag to clear pixels. F switches between a pixel and a box.", groupDraw},
 		{ToolLine, "Line", "L", "Drag to draw a line. Shift keeps it flat, upright or at 45 degrees.", groupShapes},

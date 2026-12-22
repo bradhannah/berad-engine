@@ -46,7 +46,7 @@ func (s *State) Toolbar() []frametest.Part {
 		{Name: "tools", Rect: s.toolList.Rect}, {Name: "Outline", Rect: s.outline.Rect},
 		{Name: "Filled", Rect: s.solid.Rect}, {Name: "zoom", Rect: zoom}, {Name: "Fit", Rect: s.zoomFit.Rect},
 		{Name: "template", Rect: s.overlay.Rect}, {Name: "Grid", Rect: s.grid.Rect},
-		{Name: "canvas", Rect: s.canvas()}, {Name: "Copy", Rect: s.whole.copyIt.Rect},
+		{Name: "canvas", Rect: s.canvas()}, {Name: "Cut", Rect: s.whole.cut.Rect}, {Name: "Copy", Rect: s.whole.copyIt.Rect},
 		{Name: "Paste", Rect: s.whole.paste.Rect}, {Name: "Flip horizontal", Rect: s.whole.across.Rect},
 		{Name: "Flip vertical", Rect: s.whole.downward.Rect},
 	}

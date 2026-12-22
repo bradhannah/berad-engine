@@ -93,7 +93,7 @@ func TestPasteRefusesWhatDoesNotFit(t *testing.T) {
 	before := len(f.requests.Commands)
 	f.keys("Cmd+V")
 	f.settle()
-	want := "Refused: No tile is on the clipboard. Copy one in the Pixel editor first."
+	want := "Refused: Nothing from the Pixel editor is on the clipboard. Cut or copy there first."
 	if got := f.status(); got != want || len(f.requests.Commands) != before {
 		t.Fatalf("pasting words: %q", got)
 	}
