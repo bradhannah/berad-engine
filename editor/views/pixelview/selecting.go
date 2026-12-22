@@ -33,16 +33,24 @@ const (
 
 // pointer is a press with Select that is not let go yet: the pixel pressed
 // and the one it reaches now. moved is how far what is selected has been
-// dragged, and stepped whether the drag has taken a step.
+// dragged, stepped whether the drag has taken a step, and painted whether
+// that has painted anything. losing says what was lost by letting go at the
+// press.
 type pointer struct {
-	doing    pointing
-	from, to image.Point
-	moved    image.Point
-	stepped  bool
+	doing            pointing
+	from, to         image.Point
+	moved            image.Point
+	stepped, painted bool
+	losing           string
 }
 
-func noPointer() pointer {
-	return pointer{doing: pointingNothing, from: image.Pt(0, 0), to: image.Pt(0, 0), moved: image.Pt(0, 0), stepped: false}
+func noPointer() pointer { return pressed(pointingNothing, image.Pt(0, 0), "") }
+
+// pressed is a press on a pixel.
+func pressed(doing pointing, pixel image.Point, losing string) pointer {
+	return pointer{
+		doing: doing, from: pixel, to: pixel, moved: image.Pt(0, 0), stepped: false, painted: false, losing: losing,
+	}
 }
 
 // outlineSelected and outlineEdge are how thick the blue round what is
@@ -74,22 +82,23 @@ func (s *State) updateSelect(input *ui.Input, ctx *frame.Context, pixel image.Po
 	switch {
 	case done.doing != pointingBox:
 	case done.from == done.to:
-		s.selectThing(ctx, done.from)
+		s.selectThing(ctx, done.from, done.losing)
 	default:
-		s.selectBox(ctx, box(done.from, done.to))
+		s.selectBox(ctx, box(done.from, done.to), done.losing)
 	}
 }
 
 // press begins a drag of what is selected, or a box.
 func (s *State) press(ctx *frame.Context, pixel image.Point) {
-	if s.selected != nil && s.selected.step().holds(pixel, s.selected.boxed) {
-		s.pointer = pointer{doing: pointingMove, from: pixel, to: pixel, moved: image.Pt(0, 0), stepped: false}
+	if s.selected != nil && !s.selected.unsettled() && s.selected.step().holds(pixel, s.selected.boxed) {
+		s.pointer = pressed(pointingMove, pixel, "")
 
 		return
 	}
+	losing, _ := s.losing(ctx.Docs)
 	s.letGo(ctx)
 	if _, _, ok := s.wholeTile(ctx); ok {
-		s.pointer = pointer{doing: pointingBox, from: pixel, to: pixel, moved: image.Pt(0, 0), stepped: false}
+		s.pointer = pressed(pointingBox, pixel, losing)
 	}
 }
 
@@ -97,12 +106,12 @@ func (s *State) press(ctx *frame.Context, pixel image.Point) {
 // of undo however far the drag goes.
 func (s *State) dragSelected(ctx *frame.Context) {
 	moved := s.pointer.to.Sub(s.pointer.from)
-	if moved == s.pointer.moved {
+	if moved == s.pointer.moved || s.selected.unsettled() {
 		return
 	}
 	next := s.selected.step().moved(moved.Sub(s.pointer.moved))
-	s.take(ctx, next, s.pointer.stepped, s.moveSaid(ctx.Docs, moved))
-	s.pointer.moved, s.pointer.stepped = moved, true
+	painted := s.take(ctx, next, s.pointer.stepped, s.moveSaid(ctx.Docs, moved))
+	s.pointer.moved, s.pointer.stepped, s.pointer.painted = moved, true, s.pointer.painted || painted
 }
 
 // selectKeys handles the arrow keys, which move what is selected a pixel
@@ -131,7 +140,9 @@ func (s *State) selectKeys(input *ui.Input, ctx *frame.Context) {
 
 				return
 			}
-			s.nudge(input, ctx, arrow.key, arrow.by)
+			if !s.selected.unsettled() {
+				s.nudge(input, ctx, arrow.key, arrow.by)
+			}
 		}
 	}
 }
@@ -166,16 +177,19 @@ func (s *State) nudge(input *ui.Input, ctx *frame.Context, key ui.Key, by image.
 	}
 }
 
-// escapeSelect puts back what is being dragged, by undoing the drag, drops
-// a box being dragged out, or lets go of what is selected.
+// escapeSelect puts back what is being dragged, by undoing the drag if it
+// painted anything, drops a box being dragged out, or lets go of what is
+// selected.
 func (s *State) escapeSelect(ctx *frame.Context) {
 	dragged := s.pointer
 	s.pointer = noPointer()
 	switch dragged.doing {
 	case pointingBox:
 	case pointingMove:
-		if dragged.stepped {
+		if dragged.painted {
 			ctx.Requests.Undo(ctx.Frame.ReportStep("Undid"))
+		} else if dragged.stepped {
+			s.selected.now--
 		}
 	case pointingNothing:
 		s.letGo(ctx)
@@ -185,7 +199,7 @@ func (s *State) escapeSelect(ctx *frame.Context) {
 // selectThing selects every painted pixel that touches the one clicked,
 // and those that touch them, across the tiles of a pattern. A clear pixel,
 // or one off the sheet, selects nothing.
-func (s *State) selectThing(ctx *frame.Context, clicked image.Point) {
+func (s *State) selectThing(ctx *frame.Context, clicked image.Point, losing string) {
 	sheet, read := s.readSheet(ctx.Docs)
 	if !read || sheet.at(clicked).IsClear() {
 		return
@@ -208,7 +222,7 @@ func (s *State) selectThing(ctx *frame.Context, clicked image.Point) {
 		area = area.Union(box(at, at))
 	}
 	s.lift(ctx.Docs, sheet, pixels, area, false)
-	ctx.Frame.Status("Selected " + s.selected.selectedSaid() + " of " + s.drawingSaid(ctx.Docs))
+	ctx.Frame.Status("Selected " + s.selected.selectedSaid() + " of " + s.drawingSaid(ctx.Docs) + after(losing))
 }
 
 // touching lists the ways from a pixel to the eight round it.
@@ -220,7 +234,7 @@ func touching() []image.Point {
 
 // selectBox selects the painted pixels in a box. One with none in it
 // selects nothing, and says so.
-func (s *State) selectBox(ctx *frame.Context, area image.Rectangle) {
+func (s *State) selectBox(ctx *frame.Context, area image.Rectangle, losing string) {
 	sheet, read := s.readSheet(ctx.Docs)
 	area = area.Intersect(sheet.bounds)
 	if !read || area.Empty() {
@@ -236,12 +250,12 @@ func (s *State) selectBox(ctx *frame.Context, area image.Rectangle) {
 		}
 	}
 	if len(pixels) == 0 {
-		ctx.Frame.Status("Nothing is painted in that box, so nothing is selected")
+		ctx.Frame.Status("Nothing is painted in that box, so nothing is selected" + after(losing))
 
 		return
 	}
 	s.lift(ctx.Docs, sheet, pixels, area, true)
-	ctx.Frame.Status("Selected " + s.selected.selectedSaid() + " of " + s.drawingSaid(ctx.Docs))
+	ctx.Frame.Status("Selected " + s.selected.selectedSaid() + " of " + s.drawingSaid(ctx.Docs) + after(losing))
 }
 
 // selectReadout is the line under the canvas while a box is dragged out.

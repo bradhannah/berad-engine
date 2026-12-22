@@ -94,9 +94,9 @@ func (s *State) updateWhole(input *ui.Input, ctx *frame.Context) {
 }
 
 // wholeKeys handles the buttons' keys. None does anything while what is
-// selected is being dragged.
+// selected is being dragged, or a box dragged out.
 func (s *State) wholeKeys(input *ui.Input, ctx *frame.Context) {
-	if s.pointer.doing == pointingMove {
+	if s.pointer.doing != pointingNothing {
 		return
 	}
 	switch {
@@ -185,16 +185,20 @@ func (s *State) flipTile(ctx *frame.Context, across bool) {
 		}
 
 		return held.At(pixel.X, last-pixel.Y)
-	}, "Flipped "+name+" "+way, name+" is the same flipped "+way)
+	}, repainted{step: "Flipped " + name + " " + way, same: name + " is the same flipped " + way, also: ""})
 }
 
+// repainted is what is said of a tile painted as a whole: the step, as
+// History lists it too; a tile that is already so; and what the status bar
+// adds to either.
+type repainted struct{ step, same, also string }
+
 // repaint paints a tile so that each of its pixels is what wanted gives,
-// as one paint and one step of undo, and says so; unchanged says it of a
-// tile that is already so. A pixel the sprite's template does not allow is
+// as one paint and one step of undo, and says so. A pixel the sprite's template does not allow is
 // left as it is, and counted, unless it is to be cleared.
 func (s *State) repaint(
 	ctx *frame.Context, tileID ids.ULID, held *art.Tile, wanted func(image.Point) (art.ColorRef, error),
-	says, unchanged string,
+	says repainted,
 ) {
 	size := held.Size()
 	limits := s.barrier(ctx.Docs, size)
@@ -216,7 +220,7 @@ func (s *State) repaint(
 		}
 	}
 	if len(painted) == 0 && skipped == 0 {
-		ctx.Frame.Status(unchanged)
+		ctx.Frame.Status(says.same + says.also)
 
 		return
 	}
@@ -226,9 +230,9 @@ func (s *State) repaint(
 
 		return
 	}
-	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says, artplugin.PaintArgs{Pixels: painted},
+	s.commandSaying(ctx, tileID, artplugin.PaintEdit, s.gesture(), says.step, artplugin.PaintArgs{Pixels: painted},
 		func() {
-			ctx.Frame.Status(says)
+			ctx.Frame.Status(says.step + says.also)
 			s.skipped(ctx, skipped)
 		})
 }

@@ -156,7 +156,7 @@ func (s *State) cutIt(ctx *frame.Context) {
 		return
 	}
 	held := s.selected
-	if !s.write(ctx, clipOf(held)) {
+	if held.unsettled() || !s.write(ctx, clipOf(held)) {
 		return
 	}
 	says := "Cut " + pixels(len(held.step().pixels)) + " from " + s.drawingSaid(ctx.Docs)
@@ -184,7 +184,7 @@ func (s *State) cutTile(ctx *frame.Context) {
 		return
 	}
 	s.repaint(ctx, tileID, held, func(image.Point) (art.ColorRef, error) { return clearColor(), nil },
-		"Cut "+name, name+" is clear")
+		repainted{step: "Cut " + name, same: name + " is clear", also: ""})
 }
 
 // pasteIt pastes what was cut or copied: pixels that were selected in the
@@ -232,10 +232,11 @@ func (s *State) pastePixels(ctx *frame.Context, text []byte) {
 
 		return
 	}
+	losing, _ := s.losing(ctx.Docs)
 	s.setTool(ctx, ToolSelect)
-	s.letGo(ctx)
+	s.forget()
 	pixels, area := clip.held(ontoSheet(area, sheet.bounds, size))
-	s.lay(ctx, sheet, pixels, area, clip.Boxed)
+	s.lay(ctx, sheet, pixels, area, clip.Boxed, after(losing))
 }
 
 // wholeSaid names the tile in hand as a whole, with its sprite.
@@ -267,18 +268,23 @@ func (s *State) pasteTile(ctx *frame.Context, text []byte) {
 
 		return
 	}
-	s.letGo(ctx)
+	losing, _ := s.losing(ctx.Docs)
+	s.forget()
 	name := s.wholeSaid(ctx.Docs)
 	s.repaint(ctx, tileID, held, func(pixel image.Point) (art.ColorRef, error) {
 		return source.At(pixel.X, pixel.Y)
-	}, "Pasted over "+name, name+" is already the same as the tile copied")
+	}, repainted{
+		step: "Pasted over " + name, same: name + " is already the same as the tile copied", also: after(losing),
+	})
 }
 
 // flipIt turns what is selected over, or with nothing selected the tile in
 // hand.
 func (s *State) flipIt(ctx *frame.Context, across bool) {
 	if s.selected != nil {
-		s.flipSelected(ctx, across)
+		if !s.selected.unsettled() {
+			s.flipSelected(ctx, across)
+		}
 
 		return
 	}

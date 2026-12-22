@@ -112,10 +112,27 @@ type selection struct {
 	// changed since the sheet was last compared with the step shown.
 	sending int
 	stale   bool
+	// waited counts the frames the sheet has shown none of the steps, since
+	// a document last changed.
+	waited int
 	// holding is the arrow key held down since the last step, whose repeats
 	// go on with that step.
 	holding ui.Key
 }
+
+// settleFrames is how many frames the sheet may show none of the steps
+// before what is selected is let go: an undo of a step of several paints,
+// as a drag's or one across a pattern's tiles is, reaches the window a
+// paint at a time, and a frame can fall between two of them.
+const settleFrames = 10
+
+// unsettled reports whether the sheet shows none of the steps, for now:
+// nothing is moved, turned over or cut meanwhile.
+func (h *selection) unsettled() bool { return h.waited > 0 }
+
+// changed has the sheet compared with the steps again, and the wait for
+// the rest of an undo begun afresh.
+func (h *selection) changed() { h.stale, h.waited = true, min(h.waited, 1) }
 
 // step is what is selected now.
 func (h *selection) step() carried { return h.steps[h.now] }
@@ -169,11 +186,15 @@ func (s *State) laid(docs frame.Docs, held *selection, step carried) sheetArt {
 }
 
 // nowhere lists a step's pixels that are painted nowhere, each where it
-// would be, and counts them.
+// would be, and counts them. It is asked several times a frame, so a step
+// all on the sheet of a sprite drawn to no template is not counted through.
 func (s *State) nowhere(docs frame.Docs, held *selection, step carried) ([]heldPixel, lost) {
-	becomes := s.landings(docs, held)
-	pixels := make([]heldPixel, 0, len(step.pixels))
+	var pixels []heldPixel
 	counted := lost{past: 0, blocked: 0}
+	if _, templated := s.templateID(docs); !templated && step.area.Add(step.by).In(held.under.bounds) {
+		return pixels, counted
+	}
+	becomes := s.landings(docs, held)
 	for _, pixel := range step.pixels {
 		place := pixel.at.Add(step.by)
 		switch becomes(place, pixel.color) {
@@ -201,8 +222,11 @@ func (s *State) lift(docs frame.Docs, sheet sheetArt, pixels []heldPixel, area i
 }
 
 // lay selects pixels that were on the clipboard and paints them over the
-// sheet, as one step of undo.
-func (s *State) lay(ctx *frame.Context, sheet sheetArt, pixels []heldPixel, area image.Rectangle, boxed bool) {
+// sheet, as one step of undo. losing is what is said of the pixels lost by
+// letting go of what was selected before.
+func (s *State) lay(
+	ctx *frame.Context, sheet sheetArt, pixels []heldPixel, area image.Rectangle, boxed bool, losing string,
+) {
 	s.hold(ctx.Docs, sheet, sheet, newCarried(pixels, area, boxed), boxed)
 	held := s.selected
 	says := "Pasted " + held.selectedSaid() + " on " + s.drawingSaid(ctx.Docs)
@@ -211,7 +235,7 @@ func (s *State) lay(ctx *frame.Context, sheet sheetArt, pixels []heldPixel, area
 	if _, gone := s.nowhere(ctx.Docs, held, held.step()); gone.all() > 0 {
 		says += ", " + s.lostSaid(ctx.Docs, gone)
 	}
-	ctx.Frame.Status(says)
+	ctx.Frame.Status(says + losing)
 }
 
 // hold selects a first step over a sheet as it was and what lies under it.
@@ -219,7 +243,7 @@ func (s *State) hold(docs frame.Docs, first, under sheetArt, step carried, boxed
 	size, _ := s.tileSize(docs)
 	s.selected = &selection{
 		boxed: boxed, drawings: s.sheetDrawings(docs), size: size, first: first, under: under,
-		steps: []carried{step}, now: 0, sending: 0, stale: false, holding: "",
+		steps: []carried{step}, now: 0, sending: 0, stale: false, waited: 0, holding: "",
 	}
 }
 
@@ -235,8 +259,10 @@ func (s *State) sheetNow(docs frame.Docs) (sheetArt, bool) {
 
 // take takes a step: it paints what the step changes, and says it. A step
 // that goes on with the one before it, as a drag's do, shares its place
-// among the steps and its undo.
-func (s *State) take(ctx *frame.Context, next carried, goesOn bool, says string) {
+// among the steps and its undo. It reports whether anything was painted: a
+// step that moves only what is past the edge paints nothing, and is none to
+// undo.
+func (s *State) take(ctx *frame.Context, next carried, goesOn bool, says string) bool {
 	held := s.selected
 	from := s.laid(ctx.Docs, held, held.step())
 	_, before := s.nowhere(ctx.Docs, held, held.step())
@@ -246,10 +272,13 @@ func (s *State) take(ctx *frame.Context, next carried, goesOn bool, says string)
 		held.now++
 	}
 	held.steps[held.now] = next
-	s.paintSelected(ctx, held, s.sheetChanges(ctx.Docs, from, s.laid(ctx.Docs, held, next)), says)
+	changed := s.sheetChanges(ctx.Docs, from, s.laid(ctx.Docs, held, next))
+	s.paintSelected(ctx, held, changed, says)
 	if _, after := s.nowhere(ctx.Docs, held, next); after.blocked > 0 && after.blocked != before.blocked {
 		ctx.Frame.Status(pixels(after.blocked) + " skipped: " + s.templateName(ctx.Docs) + " does not allow painting there")
 	}
+
+	return len(changed) > 0
 }
 
 // newStep begins another step of undo.
@@ -273,7 +302,9 @@ func (s *State) paintSelected(ctx *frame.Context, held *selection, changed []til
 
 // checkSelected lets go of what is selected once the canvas shows other
 // drawings, and after a change finds the step the sheet now shows, as an
-// undo or a redo leaves it.
+// undo or a redo leaves it. While it shows none of them, more of the undo
+// may be on its way; past settleFrames, or once the sheet is as it was
+// before anything was selected or pasted, it is let go.
 func (s *State) checkSelected(ctx *frame.Context) {
 	held := s.selected
 	if held == nil {
@@ -287,7 +318,6 @@ func (s *State) checkSelected(ctx *frame.Context) {
 	if !held.stale || held.sending > 0 {
 		return
 	}
-	held.stale = false
 	sheet, read := s.readSheet(ctx.Docs)
 	if !read {
 		s.forget()
@@ -297,13 +327,17 @@ func (s *State) checkSelected(ctx *frame.Context) {
 	for _, step := range nearest(held.now, len(held.steps)) {
 		if s.laid(ctx.Docs, held, held.steps[step]).equal(sheet) {
 			if step != held.now {
-				held.now, s.pointer = step, noPointer()
+				held.now, held.holding, s.pointer = step, "", noPointer()
 			}
+			held.stale, held.waited = false, 0
 
 			return
 		}
 	}
-	s.forget()
+	held.waited++
+	if held.waited > settleFrames || sheet.equal(held.first) {
+		s.forget()
+	}
 }
 
 // nearest lists the places of a list, the nearest to one of them first, and
@@ -327,18 +361,33 @@ func (s *State) forget() { s.selected, s.pointer = nil, noPointer() }
 // letGo lets go of what is selected, where it is, and says how many of its
 // pixels are lost by it.
 func (s *State) letGo(ctx *frame.Context) {
-	if s.selected == nil {
-		s.pointer = noPointer()
-
-		return
+	if losing, gone := s.losing(ctx.Docs); gone.all() > 0 {
+		ctx.Frame.Status("Let go: " + losing + " Undo brings " + itOrThem(gone.all()) + " back.")
 	}
-	_, gone := s.nowhere(ctx.Docs, s.selected, s.selected.step())
 	s.forget()
-	if gone.all() == 0 {
-		return
+}
+
+// losing says which pixels letting go of what is selected now would lose,
+// and counts them: nothing, when none would be.
+func (s *State) losing(docs frame.Docs) (string, lost) {
+	if s.selected == nil {
+		return "", lost{past: 0, blocked: 0}
 	}
-	ctx.Frame.Status("Let go: " + s.lostSaid(ctx.Docs, gone) + " " + isAre(gone.all()) + " lost. Undo brings " +
-		itOrThem(gone.all()) + " back.")
+	_, gone := s.nowhere(docs, s.selected, s.selected.step())
+	if gone.all() == 0 {
+		return "", gone
+	}
+
+	return s.lostSaid(docs, gone) + " " + isAre(gone.all()) + " lost.", gone
+}
+
+// after joins what is lost to what is said of the thing it was let go for.
+func after(losing string) string {
+	if losing == "" {
+		return ""
+	}
+
+	return ". " + losing
 }
 
 // lostSaid counts the pixels painted nowhere, and says where they are.

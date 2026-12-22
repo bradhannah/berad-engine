@@ -263,7 +263,7 @@ func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	s.takeKept(update)
 	if update.Event != nil || update.Snapshot != nil {
 		if s.selected != nil {
-			s.selected.stale = true
+			s.selected.changed()
 		}
 		s.syncSubscriptions(ctx)
 	}

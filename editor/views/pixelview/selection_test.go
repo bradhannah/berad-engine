@@ -83,6 +83,12 @@ func (f *fixture) undo() {
 // from the figure as it was drawn.
 func (f *fixture) restore(keep func(gesture string) bool) {
 	f.t.Helper()
+	f.restoreHolding("", keep)
+}
+
+// restoreHolding restores the tile while a key is held down.
+func (f *fixture) restoreHolding(holding ui.Key, keep func(gesture string) bool) {
+	f.t.Helper()
 	tile, err := art.NewTile(tileSize)
 	if err != nil {
 		f.t.Fatal(err)
@@ -111,7 +117,11 @@ func (f *fixture) restore(keep func(gesture string) bool) {
 	}
 	f.docs.Put(tileID, "Tile 1", &artplugin.TileDocument{Tile: tile})
 	f.changed(tileID)
-	f.frame(ui.NewInput(image.Pt(0, 0)))
+	input := ui.NewInput(image.Pt(0, 0))
+	if holding != "" {
+		input.Keys = []ui.Key{holding}
+	}
+	f.frame(input)
 }
 
 func (f *fixture) changed(document ids.ULID) {
@@ -320,7 +330,11 @@ func TestUndoKeepsWhatIsSelectedWhereItIs(t *testing.T) {
 	}
 	f.setPixels(grey(1), image.Pt(7, 7))
 	f.changed(tileID)
-	f.frame(ui.NewInput(image.Pt(0, 0)))
+	f.idle(1)
+	if !f.has("selected:5") {
+		t.Fatal("it waits, in case more of an undo is on its way")
+	}
+	f.idle(10)
 	if !f.has("selected:0") {
 		t.Fatal("something else painting the tile lets go of it")
 	}
@@ -631,5 +645,181 @@ func TestAHeldArrowKeyIsOneStep(t *testing.T) {
 	hold(ui.KeyDown, true)
 	if f.steps() != 2 {
 		t.Fatal("pressed again, another step")
+	}
+}
+
+// putBack makes the tile what the first paints sent make of it, as many as
+// said, and tells the window: an undo or a redo arrives a paint at a time.
+func (f *fixture) putBack(paints int) {
+	f.t.Helper()
+	left := paints
+	f.restore(func(string) bool {
+		left--
+
+		return left >= 0
+	})
+}
+
+// TestAnUndoThatArrivesInPartsKeepsWhatIsSelected: a drag is several paints
+// and one step of undo, and an undo of it reaches the window a paint at a
+// time. A frame between two of them shows the drawing where no step had it:
+// what is selected waits for the rest, moves nothing meanwhile, and is where
+// the drawing is once it is all there.
+func TestAnUndoThatArrivesInPartsKeepsWhatIsSelected(t *testing.T) {
+	t.Parallel()
+	f := selecting(t)
+	f.click("pixel:2,2")
+	f.drag("pixel:2,2", "pixel:2,3", "pixel:2,4", "pixel:4,4")
+	f.settle()
+	sent := len(f.requests.Commands)
+	if sent != 3 || f.steps() != 1 {
+		t.Fatalf("the drag is three paints and one step: %d, %d", sent, f.steps())
+	}
+	for _, paints := range []int{2, 1} {
+		f.putBack(paints)
+		if !f.has("selected:5") {
+			t.Fatalf("with %d of the paints still there, the figure stays selected", paints)
+		}
+		f.keys("Up")
+		f.keys("H")
+		f.keys("Cmd+X")
+		if len(f.requests.Commands) != sent {
+			t.Fatal("nothing is moved, flipped or cut until the undo is all there")
+		}
+	}
+	f.putBack(0)
+	if !f.shows(figureDrawn) || !f.has("selected:5") || !f.has("selected-at:1,1") {
+		t.Fatalf("the undo all there, it is selected where it was: %s", f.drawn())
+	}
+	f.keys("Up")
+	f.settle()
+	if !f.shows(figureOneUp) {
+		t.Fatalf("and moves on from there: %s", f.drawn())
+	}
+}
+
+// TestEscapeUndoesOnlyTheDrag: a drag that has painted nothing, since all it
+// drags is past the edge, is no step of undo. Escape puts it back without
+// undoing the step before it.
+func TestEscapeUndoesOnlyTheDrag(t *testing.T) {
+	t.Parallel()
+	f := selecting(t)
+	f.click("pixel:6,1")
+	f.keys("Up")
+	f.settle()
+	f.keys("Up")
+	f.settle()
+	if !f.has("selected-lost:1") || !f.has("selected-at:6,-1") {
+		t.Fatal("the pixel is past the edge")
+	}
+	start := f.at("pixel:6,0").Sub(image.Pt(0, f.at("pixel:6,1").Y-f.at("pixel:6,0").Y))
+	press := ui.NewInput(start)
+	press.Pressed, press.Down = true, true
+	f.frame(press)
+	further := ui.NewInput(start.Add(image.Pt(f.at("pixel:7,0").X-f.at("pixel:6,0").X, 0)))
+	further.Down = true
+	f.frame(further)
+	if !f.has("selected-at:7,-1") {
+		t.Fatal("it is dragged on past the edge")
+	}
+	further.Presses = []ui.Press{ui.ParsePress("Escape")}
+	f.frame(further)
+	if f.requests.Undos != 0 || !f.has("selected-at:6,-1") {
+		t.Fatalf("Escape puts it back where the drag began, and undoes nothing else: %d", f.requests.Undos)
+	}
+}
+
+// TestWhatIsLostIsSaidWithWhatFollows: selecting or pasting something else
+// lets go of what is selected, and says what is lost by it with its own
+// words, which would otherwise take its place in the status bar.
+func TestWhatIsLostIsSaidWithWhatFollows(t *testing.T) {
+	t.Parallel()
+	twoUp := func() *fixture {
+		f := selecting(t)
+		f.click("pixel:2,2")
+		f.keys("Cmd+C")
+		f.keys("Up")
+		f.settle()
+		f.keys("Up")
+		f.settle()
+
+		return f
+	}
+	for _, each := range []struct {
+		does func(f *fixture)
+		want string
+	}{
+		{
+			func(f *fixture) { f.click("pixel:6,1") },
+			"Selected 1 pixel of Lantern. 1 pixel past the tile's edge is lost.",
+		},
+		{
+			func(f *fixture) { f.drag("pixel:5,0", "pixel:7,2") },
+			"Selected 1 pixel in a box of 3 × 3 of Lantern. 1 pixel past the tile's edge is lost.",
+		},
+		{
+			func(f *fixture) { f.keys("Cmd+V") },
+			"Pasted 5 pixels on Lantern. 1 pixel past the tile's edge is lost.",
+		},
+		{
+			func(f *fixture) {
+				other := selecting(t)
+				other.keys("Cmd+C")
+				f.ctx.Clipboard = other.ctx.Clipboard
+				f.keys("Cmd+V")
+				f.settle()
+			},
+			"Pasted over Tile 1 of Lantern. 1 pixel past the tile's edge is lost.",
+		},
+	} {
+		f := twoUp()
+		each.does(f)
+		if f.status() != each.want {
+			t.Errorf("said %q, not %q", f.status(), each.want)
+		}
+	}
+}
+
+// TestNothingIsCutWhileABoxIsDraggedOut: Cmd+X, Cmd+V and the flips wait
+// until the button is let go.
+func TestNothingIsCutWhileABoxIsDraggedOut(t *testing.T) {
+	t.Parallel()
+	f := selecting(t)
+	press := ui.NewInput(f.at("pixel:0,0"))
+	press.Pressed, press.Down = true, true
+	f.frame(press)
+	for _, key := range []string{"Cmd+X", "H", "V", "Cmd+V"} {
+		held := ui.NewInput(f.at("pixel:4,4"))
+		held.Down, held.Presses = true, []ui.Press{ui.ParsePress(key)}
+		f.frame(held)
+	}
+	if sent := f.requests.Of(artplugin.PaintEdit); len(sent) != 0 {
+		t.Fatalf("nothing is painted while a box is dragged out: %d", len(sent))
+	}
+}
+
+// TestAnArrowKeyHeldThroughAnUndoStartsAStep: an undo ends the step a held
+// arrow key was going on with, so its next repeat is a step of its own.
+func TestAnArrowKeyHeldThroughAnUndoStartsAStep(t *testing.T) {
+	t.Parallel()
+	f := selecting(t)
+	f.click("pixel:2,2")
+	hold := func() {
+		input := ui.NewInput(image.Pt(0, 0))
+		input.Keys, input.Presses = []ui.Key{ui.KeyDown}, []ui.Press{{Key: ui.KeyDown, Mods: ui.Plain()}}
+		f.frame(input)
+		f.applyAll()
+	}
+	f.keys("Up")
+	f.settle()
+	hold()
+	hold()
+	before := f.steps()
+	commands := f.requests.Of(artplugin.PaintEdit)
+	last := commands[len(commands)-1].Command.Gesture
+	f.restoreHolding(ui.KeyDown, func(gesture string) bool { return gesture != last })
+	hold()
+	if f.steps() != before+1 {
+		t.Fatalf("the repeat after the undo is another step: %d then %d", before, f.steps())
 	}
 }

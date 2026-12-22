@@ -72,10 +72,12 @@ Chosen while building, for its author to check:
 - **Escape, a click on a clear pixel, another tool or another frame lets
   go.** Escape in the middle of a drag puts back what was dragged, by
   undoing the drag, and leaves it selected. Where letting go loses pixels,
-  the status bar says how many.
+  the status bar says how many, together with what was selected or pasted
+  next.
 - **What is selected follows undo and redo:** it is wherever the drawing
   now has it. Undone past where it was selected, or painted over in another
-  window, it is let go.
+  window, it is let go, the second after a sixth of a second, since the
+  rest of an undo may still be on its way.
 - **A pattern is one picture,** as it is to paint on: a thing is selected
   and moved across its tiles, and the edge is the pattern's own.
 - **Pixels moved where a template allows no painting** are treated as those
@@ -146,6 +148,21 @@ Not in a pull request yet.
   status bar, which the test had missed: it gave the view more height than
   the window does. The buttons now get less high there, and the test uses
   the window's own height.
+- **A review before the pull request** found five faults, each now with a
+  test that failed first.
+  - An undo of a drag, or of a step across a pattern's tiles, reaches the
+    window a paint at a time, and a frame between two of them could let go
+    of what was selected
+    (`TestAnUndoThatArrivesInPartsKeepsWhatIsSelected`).
+  - Escape in the middle of a drag that had painted nothing, all of it being
+    past the edge, undid the step before the drag
+    (`TestEscapeUndoesOnlyTheDrag`).
+  - What was lost by letting go was said, and at once covered by what was
+    selected or pasted next (`TestWhatIsLostIsSaidWithWhatFollows`).
+  - Cut, Paste and the flips worked by their keys while a box was being
+    dragged out (`TestNothingIsCutWhileABoxIsDraggedOut`).
+  - An arrow key held down through an undo went on with the step undone
+    (`TestAnArrowKeyHeldThroughAnUndoStartsAStep`).
 - **Checks:** `make check` passes. Twelve changes were seen to fail tests
   with the code broken on purpose, among them pixels that touch at a corner
   left out, a drawing that leaves a trail, an undo that what is selected
