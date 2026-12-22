@@ -1,6 +1,6 @@
 # Increment 92: Selecting and moving a drawing
 
-**Status:** Planned
+**Status:** Built
 
 The Pixel editor has a Select tool. A click on a drawing selects all of it,
 every painted pixel that touches; a drag selects what is painted in a box.
@@ -110,7 +110,7 @@ Chosen while building, for its author to check:
 | 2. Moving | The arrow keys and the drag, what lies under, the edge, templates and patterns, undo and redo | View tests | Built |
 | 3. Cut, Copy, Paste and the flips | Each on what is selected, the clipboard with its place, Cut of a whole tile | View tests | Built |
 | 4. What it looks like | The outline, the faint pixels, the five buttons, the lines under the canvas and in the status bar | A layout test and a look | Built |
-| 5. Checks | `make check`, the real-window walks it adds or touches, and a look at a copy of its author's project | All pass | Planned |
+| 5. Checks | `make check`, the real-window walks it adds or touches, and a look at a copy of its author's project | All pass | Built |
 
 ## Step results
 
@@ -146,6 +146,24 @@ Not in a pull request yet.
   status bar, which the test had missed: it gave the view more height than
   the window does. The buttons now get less high there, and the test uses
   the window's own height.
+- **Checks:** `make check` passes. Twelve changes were seen to fail tests
+  with the code broken on purpose, among them pixels that touch at a corner
+  left out, a drawing that leaves a trail, an undo that what is selected
+  does not follow, every move of a drag a step of its own, and pixels lost
+  past the edge without a word. `TestSelectMovesADrawingInAWindow`, a new
+  real-window walk, draws a figure of two colours, gives it a second frame,
+  selects it there with a click and moves it by an arrow key and by a drag
+  past the tile's edge, undoes and redoes, lets go and undoes that, selects
+  the head with a box, cuts it, pastes it in the first frame, and reads the
+  two saved frames. `TestSelectFitsASmallWindow` works in a small window
+  with text at 150%. Their six pictures were looked at, as earlier runs of
+  the same walks took them, before the last changes to the lines under the
+  canvas. With those two, all twenty real-window walks that open the Pixel
+  editor were run, and all pass. Select was also looked at on a copy of its
+  author's project: a character of 165 pixels selected with one click,
+  moved up a pixel in a second frame, past the edge and back, and played,
+  and at 150% dragged off two edges, cut, pasted and flipped. The whole
+  real-window suite was not run while this was built.
 
 ## Not in this increment
 
