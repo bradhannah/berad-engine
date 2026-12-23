@@ -176,6 +176,14 @@ game's project is.
   often it comes next when the one in hand ends. Play follows the numbers
   and marks the sequence showing, as a game does
   ([increment 91](docs/increments/0091-a-tiles-sequences.md)).
+- **Select:** in the Pixel editor, S takes Select. Click a drawing to select
+  all of it, or drag a box round part of it. The arrow keys move what is
+  selected a pixel at a time, and dragging it moves it freely, past the
+  tile's edge too: what is past it comes back if you move it back, and is
+  lost when you let go. Cut, Copy, Paste and the two flips, under the tools
+  with their keys, act on what is selected, and what is pasted lands in the
+  same place in another frame or another sprite
+  ([increment 92](docs/increments/0092-selecting-and-moving-a-drawing.md)).
 
 `Cmd+Z` / `Cmd+Shift+Z` undo and redo (a whole stroke is one step); `Cmd+N`
 opens another view of the same zone, and the views update live and share undo;

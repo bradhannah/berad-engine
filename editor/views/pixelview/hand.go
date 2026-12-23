@@ -62,6 +62,7 @@ func (s *State) handLine(docs frame.Docs) string {
 			parts = append(parts, "no colour")
 		}
 	}
+	parts = append(parts, s.selectedInHand(docs)...)
 	if s.hovering {
 		over := "pixel " + strconv.Itoa(s.hover.X) + ", " + strconv.Itoa(s.hover.Y)
 		if ref, read := s.pixelColor(docs, s.hover); read {

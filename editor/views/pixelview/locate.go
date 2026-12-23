@@ -154,7 +154,8 @@ func (s *State) locateUnder(widget string) (image.Point, bool) {
 // for none), "template:<name>" once it is drawn to that template
 // ("template:" for none), and "painted:<discouraged>,<not allowed>" once
 // that many pixels are painted where its template discourages them and
-// does not allow them. What it answers about the figure the sprite sits
+// does not allow them. hasSelected says what it answers about what is
+// selected. What it answers about the figure the sprite sits
 // in is on figureState.
 func (s *State) hasState(state string, docs frame.Docs) bool {
 	kind, value, _ := strings.Cut(state, ":")
@@ -171,6 +172,8 @@ func (s *State) hasState(state string, docs frame.Docs) bool {
 	case "arranged", "weights", "in-hand", piecesState, pieceState, pastState, "frames", frameState, "lengths",
 		"drawings", "keeps", "playing", "still", showingState, "strip", "sequences", "sequence", "next", "showing-sequence":
 		return s.hasTiles(kind, value, docs)
+	case selectedState, selectedAtState, selectedLostState:
+		return s.hasSelected(kind, value, docs)
 	case "color":
 		name, ok := s.colorName(docs, s.color)
 

@@ -85,6 +85,10 @@ type State struct {
 	// whether the rectangle and the ellipse are drawn filled, each its own.
 	shape  shape
 	filled map[Tool]bool
+	// selected is what Select has selected, nil while nothing is, and
+	// pointer a press with it that is not let go yet (increment 92).
+	selected *selection
+	pointer  pointer
 	// current is which of the sprite's tiles is in hand: the one the fill,
 	// the template's marks and the readout's warnings are about. sheetSize is
 	// how many tiles the canvas shows across and down, a pattern's grid or
@@ -135,8 +139,8 @@ type State struct {
 	fold           frame.Rail
 	left           int
 	outline, solid *ui.Button
-	// whole is the buttons that copy, paste over and flip the tile in hand
-	// (increment 85).
+	// whole is the buttons that cut, copy, paste and flip what is selected
+	// or the tile in hand (increments 85 and 92).
 	whole   whole
 	zoomOut *ui.Button
 	zoomIn  *ui.Button
@@ -176,7 +180,7 @@ func New(window, sprite ids.ULID, theme *ui.Theme) *State {
 		kept: protocol.PixelColours{Sprites: nil},
 		zoom: 0, pan: image.Pt(0, 0), wheel: 0,
 		stroke: stroke{active: false, count: 0, last: image.Pt(0, 0), skipped: 0, pixels: 0},
-		shape:  noShape(), filled: map[Tool]bool{},
+		shape:  noShape(), filled: map[Tool]bool{}, selected: nil, pointer: noPointer(),
 		current: 0, inFrame: map[ids.ULID]int{}, frames: newFramesRow(), play: playing{on: false, clock: 0},
 		inSeq: map[ids.ULID]int{}, turns: art.NewTurns(),
 		under:     ui.NewScroll(),
@@ -258,6 +262,9 @@ func (s *State) subscribe(document ids.ULID, ctx *frame.Context) {
 func (s *State) Changed(update client.Update, ctx *frame.Context) {
 	s.takeKept(update)
 	if update.Event != nil || update.Snapshot != nil {
+		if s.selected != nil {
+			s.selected.changed()
+		}
 		s.syncSubscriptions(ctx)
 	}
 }
@@ -481,6 +488,7 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 	s.cursor = input.Cursor
 	s.fold.Folded = !ctx.Frame.ShowLeft.On
 	s.layout(ctx.Docs)
+	s.checkSelected(ctx)
 	if s.templateMenu.IsOpen() {
 		s.updateTemplates(input, ctx)
 
@@ -515,20 +523,22 @@ func (s *State) Update(input *ui.Input, ctx *frame.Context) {
 }
 
 // keys handles the window's own keys while no text field has focus: Escape
-// while a shape is dragged out, which drops it; a tool's letter; copying,
-// pasting over and flipping the tile in hand; and zooming.
+// while a shape is dragged out, which drops it; a tool's letter; Select's
+// arrow keys and Escape; cutting, copying, pasting and flipping; and
+// zooming.
 func (s *State) keys(input *ui.Input, ctx *frame.Context) {
 	if s.shape.active && input.Consume(ui.KeyEscape, ui.Plain()) {
 		s.shape = noShape()
 	}
 	for _, info := range tools() {
 		if input.Consume(info.key, ui.Plain()) {
-			s.setTool(info.tool)
+			s.setTool(ctx, info.tool)
 		}
 	}
 	if hasChoice(s.tool) && input.Consume(choiceKey, ui.Plain()) {
 		s.switchChoice(ctx)
 	}
+	s.selectKeys(input, ctx)
 	s.wholeKeys(input, ctx)
 	switch {
 	case input.Consume(ui.KeyEqual, ui.Cmd()):
@@ -556,7 +566,11 @@ func (s *State) updateToolbar(input *ui.Input, ctx *frame.Context) {
 	s.overlay.Update(input)
 }
 
-func (s *State) setTool(tool Tool) {
+// setTool takes a tool. Another than Select lets go of what is selected.
+func (s *State) setTool(ctx *frame.Context, tool Tool) {
+	if tool != ToolSelect {
+		s.letGo(ctx)
+	}
 	s.tool = tool
 	s.stroke.active = false
 	s.shape = noShape()

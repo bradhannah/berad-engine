@@ -1,6 +1,7 @@
 package pixelview
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
@@ -217,7 +218,17 @@ func (s *State) updateCanvas(input *ui.Input, ctx *frame.Context) {
 	if input.Pressed && onTile {
 		s.takeInHand(pixel, size)
 	}
+	s.useTool(input, ctx, pixel, onTile)
+	if !input.Down {
+		s.stroke.active = false
+	}
+}
+
+// useTool runs the current tool at a pixel of the sheet.
+func (s *State) useTool(input *ui.Input, ctx *frame.Context, pixel image.Point, onTile bool) {
 	switch s.tool {
+	case ToolSelect:
+		s.updateSelect(input, ctx, pixel)
 	case ToolPencil, ToolEraser:
 		if s.erasesBox() {
 			// The Eraser set to a box is dragged out like a shape.
@@ -236,9 +247,6 @@ func (s *State) updateCanvas(input *ui.Input, ctx *frame.Context) {
 		if input.Pressed && onTile {
 			s.pick(ctx, pixel)
 		}
-	}
-	if !input.Down {
-		s.stroke.active = false
 	}
 }
 
@@ -390,6 +398,7 @@ func (s *State) drawTile(area *ebiten.Image, docs frame.Docs, size int) {
 	if s.shape.active {
 		s.drawPending(area, docs, size)
 	}
+	s.drawSelected(area, docs, size)
 	if s.hovering {
 		ui.StrokeRect(area, s.pixelRect(s.hover, size), hoverWidth, ui.ColorSelect())
 	}
@@ -451,18 +460,7 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	if !ok {
 		return
 	}
-	line := toolHelp(s.tool)
-	if s.shape.active {
-		line = s.shapeReadout(docs)
-	} else if s.hovering {
-		line = fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y) + s.tileUnder(docs, s.hover, size) +
-			s.shadowUnder(docs, s.hover, size)
-		if ref, found := s.pixelColor(docs, s.hover); found {
-			if name, named := s.colorName(docs, ref); named {
-				line += " · " + name
-			}
-		}
-	}
+	line := s.readoutLine(docs, size)
 	left := canvas.Min.X + ui.Inset
 	measure := s.measure(docs, size)
 	measured := canvas.Max.X - ui.Inset - s.theme.TextWidth(measure)
@@ -480,7 +478,7 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	}
 	if problem != "" {
 		s.theme.DrawText(screen, s.theme.FitText(problem, room), left, top+ui.LineHeight, ui.ColorWarn())
-	} else if note := s.note(docs); note != "" {
+	} else if note := cmp.Or(s.selectedNote(docs), s.note(docs)); note != "" {
 		s.theme.DrawText(screen, s.theme.FitText(note, room), left, top+ui.LineHeight, ui.ColorMuted())
 	}
 	if !s.clearThem.Rect.Empty() {
@@ -489,6 +487,30 @@ func (s *State) drawReadout(screen *ebiten.Image, docs frame.Docs) {
 	if !s.marks.Rect.Empty() {
 		s.marks.Draw(screen, s.theme)
 	}
+}
+
+// readoutLine is the readout's first line: what is being dragged out, the
+// pixel under the cursor, or the tool's help.
+func (s *State) readoutLine(docs frame.Docs, size int) string {
+	switch {
+	case s.shape.active:
+		return s.shapeReadout(docs)
+	case s.boxing():
+		return s.selectReadout()
+	case !s.hovering && s.selected != nil:
+		return selectedHelp
+	case !s.hovering:
+		return toolHelp(s.tool)
+	}
+	line := fmt.Sprintf("Pixel %d, %d", s.hover.X, s.hover.Y) + s.tileUnder(docs, s.hover, size) +
+		s.shadowUnder(docs, s.hover, size)
+	if ref, found := s.pixelColor(docs, s.hover); found {
+		if name, named := s.colorName(docs, ref); named {
+			line += " · " + name
+		}
+	}
+
+	return line
 }
 
 // measure says how large the sprite is: its tile's size, and for a sprite
