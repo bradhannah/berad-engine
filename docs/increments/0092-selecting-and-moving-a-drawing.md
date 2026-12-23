@@ -1,6 +1,6 @@
 # Increment 92: Selecting and moving a drawing
 
-**Status:** Built
+**Status:** Judged by its author on 2026-12-22
 
 The Pixel editor has a Select tool. A click on a drawing selects all of it,
 every painted pixel that touches; a drag selects what is painted in a box.
@@ -193,6 +193,14 @@ In [pull request 65](https://github.com/bradhannah/berad-engine/pull/65).
   commit, and all 111 passed, none skipped, in about 22 minutes. So the
   failure was not made to happen again, and its cause is not known. Select
   was looked at once more on the copy after the review's fixes.
+
+## Changed after its author tried it
+
+Tried by its author on 2026-12-22, on a copy of its author's project, in an
+editor built from the branch that was merged. Asked whether Select works the
+way its author wants, its author answered "yes it does". Nothing was
+changed. What was chosen while building, listed above, was not gone through
+point by point.
 
 ## Not in this increment
 
